@@ -116,6 +116,7 @@ enum StockCommand {
     Adjust {
         store: String,
         sku: String,
+        #[arg(allow_hyphen_values = true)]
         delta: i64,
         reason: String,
         external_reference: Option<String>,
