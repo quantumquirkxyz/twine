@@ -14,7 +14,7 @@ const U64_MAX = (1n << 64n) - 1n;
 const I64_MIN = -(1n << 63n);
 const I64_MAX = (1n << 63n) - 1n;
 
-type Product = { address: string; sku: string; name: string; price_minor: number; stock: number };
+type Product = { address: string; sku: string; name: string; price_minor: string; stock: string };
 type Movement = { signature: string; event_ordinal: number; slot: number; event_type: string; sku: string | null; actor_wallet: string | null; quantity_delta: string | null; resulting_stock: string | null; reason_code: string | null; external_reference: string | null };
 type Page<T> = { total: number; limit: number; offset: number; items: T[] };
 type Role = "owner" | "manager";
@@ -28,6 +28,7 @@ function encodeString(value: string): Buffer {
 }
 function encodeU64(value: bigint): Buffer { const bytes = Buffer.alloc(8); bytes.writeBigUInt64LE(value); return bytes; }
 function encodeI64(value: bigint): Buffer { const bytes = Buffer.alloc(8); bytes.writeBigInt64LE(value); return bytes; }
+function formatInteger(value: string): string { return BigInt(value).toLocaleString(); }
 function instruction(name: string, keys: { pubkey: PublicKey; isSigner: boolean; isWritable: boolean }[], args: Buffer[] = []) {
   const discriminator = Buffer.from(sha256(new TextEncoder().encode("global:" + name)).slice(0, 8));
   return new TransactionInstruction({ programId: PROGRAM_ID, keys, data: Buffer.concat([discriminator, ...args]) });
@@ -53,7 +54,7 @@ export default function App() {
   const [products, setProducts] = useState<Product[]>([]);
   const [movements, setMovements] = useState<Movement[]>([]);
   const [indexerStatus, setIndexerStatus] = useState<IndexerStatus | null>(null);
-  const [report, setReport] = useState<{ product_count: number; total_units: number; total_valuation_minor: number } | null>(null);
+  const [report, setReport] = useState<{ product_count: number; total_units: string; total_valuation_minor: string } | null>(null);
   const [sku, setSku] = useState("");
   const [stockSku, setStockSku] = useState("");
   const [name, setName] = useState("");
@@ -74,7 +75,7 @@ export default function App() {
     const [productPage, movementPage, inventoryReport, indexerHealth] = await Promise.all([
       api<Page<Product>>("/v1/stores/" + activeStore + "/products?limit=100", activeToken),
       api<Page<Movement>>("/v1/stores/" + activeStore + "/movements?limit=100", activeToken),
-      api<{ product_count: number; total_units: number; total_valuation_minor: number }>("/v1/stores/" + activeStore + "/report", activeToken),
+      api<{ product_count: number; total_units: string; total_valuation_minor: string }>("/v1/stores/" + activeStore + "/report", activeToken),
       api<IndexerStatus>("/v1/stores/" + activeStore + "/indexing-status", activeToken).catch(() => null),
     ]);
     setProducts(productPage.items); setMovements(movementPage.items); setReport(inventoryReport); setIndexerStatus(indexerHealth);
@@ -282,13 +283,13 @@ export default function App() {
     {connected && storeReady && token && <>
       <section className="metrics">
         <div className="metric"><span>Products</span><strong>{report?.product_count ?? products.length}</strong></div>
-        <div className="metric"><span>Units in stock</span><strong>{report?.total_units ?? "—"}</strong></div>
-        <div className="metric"><span>Inventory valuation</span><strong>{report ? report.total_valuation_minor.toLocaleString() : "—"}</strong><small>minor currency units</small></div>
+        <div className="metric"><span>Units in stock</span><strong>{report ? formatInteger(report.total_units) : "—"}</strong></div>
+        <div className="metric"><span>Inventory valuation</span><strong>{report ? formatInteger(report.total_valuation_minor) : "—"}</strong><small>minor currency units</small></div>
         <div className="metric"><span>Store role</span><strong>{role ?? "—"}</strong></div>
       </section>
       <section className="panel"><div className="section-head"><div><h2>Product catalog</h2><p>Authoritative product data from the Store's Product PDAs.</p></div><span className="pill">{products.length} loaded</span></div>
         <div className="table-wrap"><table><thead><tr><th>SKU</th><th>Product</th><th>Unit price</th><th>Stock</th><th>Actions</th></tr></thead><tbody>
-          {products.map(product => <tr key={product.address}><td className="mono">{product.sku}</td><td>{product.name}</td><td>{product.price_minor.toLocaleString()}</td><td>{product.stock.toLocaleString()}</td><td><button className="quiet" disabled={busy || product.stock !== 0} onClick={() => void deleteProduct(product.sku)}>Delete</button></td></tr>)}
+          {products.map(product => <tr key={product.address}><td className="mono">{product.sku}</td><td>{product.name}</td><td>{formatInteger(product.price_minor)}</td><td>{formatInteger(product.stock)}</td><td><button className="quiet" disabled={busy || BigInt(product.stock) !== 0n} onClick={() => void deleteProduct(product.sku)}>Delete</button></td></tr>)}
           {products.length === 0 && <tr><td colSpan={5} className="empty">No products registered.</td></tr>}
         </tbody></table></div>
       </section>
