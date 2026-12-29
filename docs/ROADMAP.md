@@ -2,6 +2,47 @@
 
 This roadmap turns the agreed product gaps into implementation stages with explicit exit criteria. Stages are ordered because the indexer depends on stable event contracts, and the UI depends on stable API use cases.
 
+## Platform milestones
+
+Twine is evolving from its current Solana inventory vertical into an
+open-source, Rust-first runtime and control plane for auditable AI-assisted
+trading systems. Each milestone is a public result, not a time estimate.
+
+### Foundation — Auditable Event and Policy Runtime
+
+Define and validate versioned typed event and command contracts, separate agent,
+strategy, policy, risk, and execution boundaries, and establish capability
+authorization and reproducible audit trails. Backtest and paper modes must use
+compatible contracts. Commands outside policy or risk limits must be rejected
+and tested. The milestone includes the relevant documentation and ADRs.
+
+### Research — Reproducible Strategy and Backtesting Loop
+
+Provide deterministic data and configuration inputs, strategy interfaces,
+replayable experiments, and comparable backtest results without implying
+profitability.
+
+### Simulation — Solana Paper-Trading Vertical Slice
+
+Deliver typed agent proposals, policy and risk validation, simulated Solana
+execution, reproducible event history, and no live-funds authority.
+
+### Operations — Risk, Authorization and Observability
+
+Harden capabilities, approvals, kill switches, revocation, operational
+telemetry, and audit review workflows.
+
+### Connectivity — Extensible Venue and Agent Adapters
+
+Add explicit adapters for additional venues, data sources, models, and external
+languages without moving core invariants out of Rust.
+
+### Execution — Controlled Live-Trading Readiness
+
+Define and verify the evidence, controls, approvals, and operational boundaries
+required before any controlled live-funds capability is considered. This
+milestone does not promise production trading.
+
 ## Current implementation status
 
 | Capability | Status | Remaining gate |
