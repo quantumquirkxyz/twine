@@ -60,6 +60,26 @@ sequenceDiagram
   D-->>I: Commit
 ```
 
+## Inventory movement event contract
+
+New integrations should use the reason-coded `adjust_stock` instruction. It emits a versioned `InventoryMovementRecorded` event while legacy `increase_stock` and `decrease_stock` instructions continue emitting the original `StockChanged` event and an additional movement event tagged `LegacyUnspecified`.
+
+```mermaid
+sequenceDiagram
+  actor A as Authorized owner / manager
+  participant C as CLI / wallet client
+  participant P as Anchor program
+  participant E as Event stream
+  A->>C: Choose signed delta, reason, optional reference
+  C->>P: Wallet-signed adjust_stock
+  P->>P: Validate signer, direction, reference, and stock bounds
+  P->>P: Apply checked stock delta
+  P-->>E: InventoryMovementRecorded v1
+  P-->>C: Transaction result
+```
+
+Reason/direction constraints are enforced on-chain: purchase, return, and transfer-in require a positive delta; sale, damage, and transfer-out require a negative delta; correction permits either non-zero direction. External references are optional and limited to 64 UTF-8 bytes. They must not contain personal data.
+
 ## Trust boundaries and consistency
 
 1. **Wallet boundary:** a challenge must be fresh, single-use, bound to the wallet, and verified against the exact signed message.
