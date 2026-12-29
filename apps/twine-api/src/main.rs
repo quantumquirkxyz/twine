@@ -439,6 +439,7 @@ async fn authorize_store(
             "account is not owned by the configured Twine program".to_owned(),
         ));
     }
+    validate_store_address(&account.data, store_address, state.chain.program_id())?;
     let role = decode_store_role(&account.data, wallet)?;
     Ok((wallet, role))
 }
@@ -503,12 +504,49 @@ fn authenticated_wallet(
     Ok(decoded.claims.sub)
 }
 
+fn validate_store_address(
+    data: &[u8],
+    address: Pubkey,
+    program_id: Pubkey,
+) -> Result<(), ApiError> {
+    if data.len() != 580 {
+        return Err(ApiError::BadRequest(
+            "unexpected Store account size".to_owned(),
+        ));
+    }
+    let discriminator = Sha256::digest(b"account:Store");
+    if data[..8] != discriminator[..8] {
+        return Err(ApiError::BadRequest(
+            "invalid Store account discriminator".to_owned(),
+        ));
+    }
+    let owner = Pubkey::new_from_array(
+        data[8..40]
+            .try_into()
+            .map_err(|_| ApiError::BadRequest("malformed Store owner".to_owned()))?,
+    );
+    let (expected_address, _) =
+        Pubkey::find_program_address(&[b"store", owner.as_ref()], &program_id);
+    if address != expected_address {
+        return Err(ApiError::BadRequest(
+            "Store address does not match its owner PDA".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 fn decode_store_role(data: &[u8], wallet: Pubkey) -> Result<&'static str, ApiError> {
     // Anchor discriminator (8), owner (32), bump (1), manager_count (1),
     // then 16 fixed-width Pubkeys. Total account allocation is 580 bytes.
     if data.len() != 580 {
         return Err(ApiError::BadRequest(
             "unexpected Store account size".to_owned(),
+        ));
+    }
+    let discriminator = Sha256::digest(b"account:Store");
+    if data[..8] != discriminator[..8] {
+        return Err(ApiError::BadRequest(
+            "invalid Store account discriminator".to_owned(),
         ));
     }
     let owner = Pubkey::new_from_array(
@@ -623,6 +661,21 @@ mod tests {
             decode_store_role(&data, stranger),
             Err(ApiError::Forbidden)
         ));
+    }
+
+    #[test]
+    fn store_account_must_match_its_owner_pda_and_discriminator() {
+        let owner = Pubkey::new_unique();
+        let program_id = Pubkey::new_unique();
+        let (store, _) = Pubkey::find_program_address(&[b"store", owner.as_ref()], &program_id);
+        let data = encoded_store(owner, &[]);
+        assert!(validate_store_address(&data, store, program_id).is_ok());
+        assert!(validate_store_address(&data, Pubkey::new_unique(), program_id).is_err());
+
+        let mut malformed = data;
+        malformed[0] ^= 0xff;
+        assert!(validate_store_address(&malformed, store, program_id).is_err());
+        assert!(decode_store_role(&malformed, owner).is_err());
     }
 
     #[test]
