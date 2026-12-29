@@ -29,8 +29,8 @@ flowchart TB
   RPC --> P[Anchor program]
   P --> S[(Store PDA)]
   P --> PR[(Product PDAs)]
-  P -. emits events .-> IX[Event indexer - planned]
-  IX --> DB[(PostgreSQL read projection - planned)]
+  P -. emits events .-> IX[Event indexer]
+  IX --> DB[(PostgreSQL read projection)]
   API -. historical queries .-> DB
   API -->|current authoritative state| RPC
 ```
