@@ -26,3 +26,51 @@ The API listens on port 3000 inside the container. The default compose mapping e
 - Back up operational configuration and document incident response.
 
 The supplied container configuration is a starting point, not a complete production security baseline.
+
+
+## Devnet deployment procedure and release gates
+
+This is an operator runbook, not evidence that a deployment has occurred. The checked-in program ID is a Localnet placeholder. CI does not deploy to Devnet or Mainnet.
+
+Before deploying, require passing workspace tests, Clippy, web build, PostgreSQL integration tests, Anchor host tests, and Anchor local-validator tests on the exact release commit. Run a full Localnet scenario covering Store initialization, manager lifecycle, product create/update/delete, reason-coded stock movements, authorization failures, indexed history, and Product PDA reconciliation. Verify the generated IDL and program ID match the binary.
+
+Run from the `programs/` directory using a dedicated deployer keypair stored outside the repository and outside container images:
+
+```sh
+solana config set --url https://api.devnet.solana.com
+solana config set --keypair ~/.config/solana/twine-devnet-deployer.json
+solana balance
+mkdir -p target/deploy
+solana-keygen new --no-bip39-passphrase -o target/deploy/twine_program-keypair.json
+anchor keys sync
+anchor build
+anchor test
+```
+
+Review `declare_id!`, `Anchor.toml`, generated IDL, and program keypair before deployment. Deploy only after an operator explicitly approves the exact commit and program ID:
+
+```sh
+anchor deploy --provider.cluster devnet --provider.wallet ~/.config/solana/twine-devnet-deployer.json
+solana program show <PROGRAM_ID>
+```
+
+Capture source commit, program ID, deployment slot, binary hash, IDL hash, and migration version in the release record. Do not commit keypairs or secrets. IDL publication or upgrade-authority changes are separate reviewed operations.
+
+### Runtime configuration
+
+Configure secrets through the deployment environment or a secret manager, never by committing `.env`:
+
+- `TWINE_RPC_URL`: trusted Devnet RPC URL.
+- `TWINE_PROGRAM_ID`: verified deployed program ID.
+- `TWINE_CLUSTER=devnet`.
+- `TWINE_INDEXER_START_SLOT`: program deployment slot for bounded initial backfill.
+- `DATABASE_URL` and `POSTGRES_PASSWORD`: private PostgreSQL credentials.
+- `JWT_SECRET`: random secret of at least 32 bytes.
+- `TWINE_WEB_ORIGIN`: exact HTTPS browser origin.
+- `VITE_SOLANA_RPC_URL`, `VITE_TWINE_PROGRAM_ID`, and `VITE_TWINE_API_URL`: browser build-time values.
+
+The indexer currently uses one active poller per (cluster, program ID) and a full filtered `getProgramAccounts` response for reconciliation. Validate that the RPC provider supports this response size before onboarding large stores. The API rate limiter uses the direct TCP peer IP; expose it only behind a trusted ingress configured to prevent direct untrusted access.
+
+### Mainnet gate
+
+Mainnet deployment remains out of scope until separate release approval, independent security review, upgrade-authority policy, operational on-call plan, backup/restore drill, load test, and Devnet soak period are complete. Never share private keys in chat or add them to the repository.
