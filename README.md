@@ -46,6 +46,7 @@ flowchart TB
 - Store account allocation is exactly 580 bytes.
 - Product PDA derivation uses normalized SKU UTF-8 bytes.
 - Walk-in buyer sentinel is [0; 32].
+- New stock adjustments emit versioned `InventoryMovementRecorded` events with signer, signed delta, resulting stock, reason code, and an optional bounded external reference. Legacy stock instructions remain supported and are marked `LegacyUnspecified` in the new event contract.
 
 ## Build and test
 
