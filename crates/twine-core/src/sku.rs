@@ -99,7 +99,7 @@ mod tests {
                     normalized,
                     "normalization must be idempotent for {candidate:?}"
                 );
-                assert!(normalized.as_bytes().len() <= MAX_SKU_BYTES);
+                assert!(normalized.len() <= MAX_SKU_BYTES);
                 assert_eq!(normalized.as_str(), normalized.as_str().to_uppercase());
             }
         }
