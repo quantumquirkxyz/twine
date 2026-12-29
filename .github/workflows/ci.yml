@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   test:
-    name: Workspace tests
+    name: Workspace and Anchor host tests
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -20,7 +20,13 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      - name: Run tests
+      - name: Check workspace formatting
+        run: cargo fmt --all -- --check
+      - name: Check Anchor formatting
+        run: cargo fmt --manifest-path programs/Cargo.toml --all -- --check
+      - name: Run workspace tests
         run: cargo test --workspace --all-targets
+      - name: Run Anchor program unit tests
+        run: cargo test --manifest-path programs/Cargo.toml --workspace
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets -- -A clippy::pedantic

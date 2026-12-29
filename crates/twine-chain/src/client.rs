@@ -1,7 +1,7 @@
 //! Blocking Solana RPC client bridged into async callers.
 
 use crate::ChainError;
-use solana_client::rpc_client::RpcClient;
+use solana_client::{\n    rpc_client::RpcClient,\n    rpc_config::RpcProgramAccountsConfig,\n    rpc_filter::{Memcmp, RpcFilterType},\n};
 use solana_sdk::{
     account::Account,
     hash::Hash,
@@ -48,6 +48,30 @@ impl ChainClient {
             .await
             .map_err(|error| ChainError(format!("RPC worker failed: {error}")))?
             .map_err(|error| ChainError(format!("send and confirm transaction: {error}")))
+    }
+
+    /// Fetch program accounts whose serialized Product.store field matches the
+    /// supplied Store PDA. Product.store begins after the 8-byte Anchor
+    /// account discriminator.
+    pub async fn get_products_for_store(
+        &self,
+        store: Pubkey,
+    ) -> Result<Vec<(Pubkey, Account)>, ChainError> {
+        let rpc = Arc::clone(&self.rpc);
+        let program_id = self.program_id;
+        tokio::task::spawn_blocking(move || {
+            let config = RpcProgramAccountsConfig {
+                filters: Some(vec![RpcFilterType::Memcmp(Memcmp::new_raw_bytes(
+                    8,
+                    store.to_bytes().to_vec(),
+                ))]),
+                ..RpcProgramAccountsConfig::default()
+            };
+            rpc.get_program_accounts_with_config(&program_id, config)
+        })
+        .await
+        .map_err(|error| ChainError(format!("RPC worker failed: {error}")))?
+        .map_err(|error| ChainError(format!("list products for store {store}: {error}")))
     }
 
     /// Build, sign, submit, and confirm one instruction using the supplied

@@ -1,34 +1,55 @@
 # Twine
 
-Twine is a Rust workspace for Web3 inventory management on Solana. The target architecture separates the domain model, chain integration, command-line interface, and HTTP API.
+Twine is a Rust workspace for Web3 inventory management on Solana. The architecture separates the domain model, Solana integration, command-line client, HTTP API, and Anchor program.
 
-> **Implementation status:** workspace migration is in progress. The original banking exercise is preserved under `examples/banking_system/`. The inventory, Solana program, API, authentication, and deployment layers are being introduced incrementally; do not treat this branch as production-ready.
+> **Status:** foundational implementation is in place on the feature branch. The root Rust workspace and Anchor host unit tests are being validated in CI. Deployment readiness still requires a real program keypair/ID, validator-backed integration tests, operational secret storage, and production infrastructure hardening.
 
 ## Workspace
 
 | Path | Responsibility |
 | --- | --- |
-| `crates/twine-core` | Chain-agnostic inventory domain and validation |
-| `crates/twine-chain` | Solana RPC and program integration |
-| `apps/twine-cli` | Command-line interface |
-| `apps/twine-api` | HTTP API and authentication boundary |
-| `programs/twine-program` | Anchor on-chain program (separate Anchor workspace) |
+| `crates/twine-core` | Chain-agnostic SKU, product, store, inventory, and report domain |
+| `crates/twine-chain` | Solana RPC adapter, PDA derivation, and Anchor account decoding |
+| `apps/twine-cli` | Clap transaction CLI; `comfy-table` is the sole table renderer |
+| `apps/twine-api` | Axum wallet challenge/JWT authentication, live role checks, products, JSON/CSV reports |
+| `programs/twine-program` | Standalone Anchor program and host-side unit tests |
 | `examples/banking_system` | Preserved original Rust banking exercise |
 
-## Requirements
+## Core invariants
 
-- Rust toolchain compatible with the workspace MSRV (1.82 or newer).
-- Solana and Anchor toolchains for the on-chain program and validator workflows.
+- SKU values are normalized to uppercase and limited to 32 UTF-8 bytes.
+- Product price must be greater than zero and is represented off-chain in integer minor units.
+- A Store supports at most 16 managers; the owner cannot also be a manager.
+- Product deletion is permitted only when stock is zero.
+- Store account allocation is exactly 580 bytes.
+- Product PDA derivation uses the normalized SKU's raw UTF-8 bytes.
+- Walk-in buyer sentinel is `[0; 32]`.
 
-## Build
+See [architecture decisions](docs/adr/) for the accepted decisions and [development guide](docs/DEVELOPMENT.md).
+
+## Build and test
+
+From the repository root:
 
 ```sh
-cargo check --workspace
-cargo test --workspace
+cargo fmt --all -- --check
+cargo test --workspace --all-targets
+cargo clippy --workspace --all-targets -- -A clippy::pedantic
 ```
 
-The Anchor program is managed separately from the root Cargo workspace and will have its own build/test instructions when its implementation is added.
+For the standalone Anchor workspace:
 
-## Project status
+```sh
+cd programs
+cargo test --workspace
+anchor build
+anchor test
+```
 
-This repository is under active architectural migration. Features are documented as implemented only after code and corresponding tests are present. Chain-dependent tests require a configured Solana test validator and are not implied by a successful workspace build.
+## Local execution
+
+- CLI usage: [apps/twine-cli/README.md](apps/twine-cli/README.md)
+- API configuration and routes: [apps/twine-api/README.md](apps/twine-api/README.md)
+- Docker deployment: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+
+The checked-in program ID is a development placeholder. Generate and deploy a program keypair before sending transactions to a non-local cluster. This repository is not represented as production-ready.

@@ -1,5 +1,6 @@
 use axum::{
-    extract::{Path, State},
+    body::Body,
+    extract::{Path, Query, State},
     http::{header, Method, Request, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -20,7 +21,8 @@ use std::{
 };
 use tokio::net::TcpListener;
 use tower_http::trace::TraceLayer;
-use twine_chain::{ChainClient, ChainError};
+use twine_chain::{ChainClient, ChainError, OnChainProduct};
+use twine_core::{Inventory, InventoryReport, Product, Sku};
 
 const JWT_TTL_SECONDS: u64 = 15 * 60;
 const CHALLENGE_TTL_SECONDS: u64 = 5 * 60;
@@ -125,6 +127,20 @@ struct AuthorizationResponse {
     role: &'static str,
 }
 
+#[derive(Debug, Serialize)]
+struct ProductView {
+    address: String,
+    sku: String,
+    name: String,
+    price_minor: u64,
+    stock: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct ReportQuery {
+    format: Option<String>,
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
@@ -153,6 +169,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/v1/auth/challenge", post(create_challenge))
         .route("/v1/auth/verify", post(verify_challenge))
         .route("/v1/stores/:store/authorization", get(check_store_authorization))
+        .route("/v1/stores/:store/products", get(list_products))
+        .route("/v1/stores/:store/report", get(get_inventory_report))
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn_with_state(state.clone(), rate_limit_middleware))
         .with_state(state);
@@ -214,21 +232,115 @@ async fn verify_challenge(
     Ok(Json(TokenResponse { access_token: token, token_type: "Bearer", expires_in: JWT_TTL_SECONDS }))
 }
 
+
 async fn check_store_authorization(
     State(state): State<AppState>,
     Path(store_address): Path<String>,
     headers: axum::http::HeaderMap,
 ) -> Result<Json<AuthorizationResponse>, ApiError> {
-    let wallet = parse_wallet(&authenticated_wallet(&headers, &state)?)?;
-    let store_address = parse_wallet(&store_address)?;
-    // Identity comes from the JWT, but permissions are re-read from chain on
-    // every request. JWT claims are never treated as role grants.
+    let store = parse_wallet(&store_address)?;
+    let (wallet, role) = authorize_store(&state, &headers, store).await?;
+    Ok(Json(AuthorizationResponse { store: store.to_string(), wallet: wallet.to_string(), role }))
+}
+
+async fn list_products(
+    State(state): State<AppState>,
+    Path(store_address): Path<String>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<Vec<ProductView>>, ApiError> {
+    let store = parse_wallet(&store_address)?;
+    authorize_store(&state, &headers, store).await?;
+    let accounts = state.chain.get_products_for_store(store).await?;
+    let mut products = Vec::with_capacity(accounts.len());
+    for (address, account) in accounts {
+        let product = OnChainProduct::decode(address, &account.data)
+            .map_err(|error| ApiError::Upstream(error.to_string()))?;
+        if product.store != store {
+            return Err(ApiError::Upstream("Product account references a different Store".to_owned()));
+        }
+        products.push(ProductView {
+            address: product.address.to_string(),
+            sku: product.sku,
+            name: product.name,
+            price_minor: product.price,
+            stock: product.stock,
+        });
+    }
+    products.sort_by(|left, right| left.sku.cmp(&right.sku));
+    Ok(Json(products))
+}
+
+async fn get_inventory_report(
+    State(state): State<AppState>,
+    Path(store_address): Path<String>,
+    Query(query): Query<ReportQuery>,
+    headers: axum::http::HeaderMap,
+) -> Result<Response, ApiError> {
+    let store = parse_wallet(&store_address)?;
+    authorize_store(&state, &headers, store).await?;
+    let accounts = state.chain.get_products_for_store(store).await?;
+    let mut inventory = Inventory::new();
+    for (address, account) in accounts {
+        let on_chain = OnChainProduct::decode(address, &account.data)
+            .map_err(|error| ApiError::Upstream(error.to_string()))?;
+        if on_chain.store != store {
+            return Err(ApiError::Upstream("Product account references a different Store".to_owned()));
+        }
+        let sku = Sku::parse(&on_chain.sku)
+            .map_err(|error| ApiError::Upstream(format!("invalid on-chain SKU: {error}")))?;
+        let product = Product::new(sku.clone(), on_chain.name, on_chain.price)
+            .map_err(|error| ApiError::Upstream(format!("invalid on-chain Product: {error}")))?;
+        inventory.register(product)
+            .map_err(|error| ApiError::Upstream(format!("invalid inventory state: {error}")))?;
+        if on_chain.stock > 0 {
+            inventory.add_stock(&sku, on_chain.stock)
+                .map_err(|error| ApiError::Upstream(format!("invalid on-chain stock: {error}")))?;
+        }
+    }
+    let report = InventoryReport::from_inventory(&inventory)
+        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    match query.format.as_deref().unwrap_or("json") {
+        "json" => Ok((StatusCode::OK, Json(report)).into_response()),
+        "csv" => Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, "text/csv; charset=utf-8")
+            .body(Body::from(report_to_csv(&report)))
+            .map_err(|error| ApiError::Internal(error.to_string())),
+        _ => Err(ApiError::BadRequest("format must be json or csv".to_owned())),
+    }
+}
+
+async fn authorize_store(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+    store_address: Pubkey,
+) -> Result<(Pubkey, &'static str), ApiError> {
+    let wallet = parse_wallet(&authenticated_wallet(headers, state)?)?;
     let account = state.chain.get_account(store_address).await?;
     if account.owner != state.chain.program_id() {
         return Err(ApiError::BadRequest("account is not owned by the configured Twine program".to_owned()));
     }
     let role = decode_store_role(&account.data, wallet)?;
-    Ok(Json(AuthorizationResponse { store: store_address.to_string(), wallet: wallet.to_string(), role }))
+    Ok((wallet, role))
+}
+
+fn report_to_csv(report: &InventoryReport) -> String {
+    let mut output = String::from("sku,name,unit_price_minor,quantity,line_value_minor\n");
+    for product in &report.products {
+        output.push_str(&format!(
+            "{},{},{},{},{}\n",
+            csv_escape(&product.sku),
+            csv_escape(&product.name),
+            product.unit_price_minor,
+            product.quantity,
+            product.line_value_minor,
+        ));
+    }
+    output
+}
+
+fn csv_escape(value: &str) -> String {
+    format!("\"{}\"", value.replace("\"", "\"\""))
 }
 
 fn authenticated_wallet(headers: &axum::http::HeaderMap, state: &AppState) -> Result<String, ApiError> {
