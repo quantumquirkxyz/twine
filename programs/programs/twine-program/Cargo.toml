@@ -21,7 +21,7 @@ anchor-lang = "=0.32.2"
 
 # Keep the SBF dependency graph compatible with the bundled platform-tools
 # Cargo toolchain (1.84). Newer transitive releases require edition 2024.
-blake3 = "=1.8.2"
+blake3 = "=1.8.9"
 constant_time_eq = "=0.6.2"
 base64ct = "=1.7.3"
 indexmap = "=2.11.4"
