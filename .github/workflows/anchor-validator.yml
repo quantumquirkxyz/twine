@@ -1,0 +1,74 @@
+name: Anchor local validator
+
+on:
+  push:
+    branches: ["main", "feat/**"]
+    paths:
+      - "programs/**"
+      - ".github/workflows/anchor-validator.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "programs/**"
+      - ".github/workflows/anchor-validator.yml"
+
+concurrency:
+  group: twine-anchor-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validator:
+    name: Build and test Anchor program on local validator
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.0
+
+      - name: Install Solana CLI
+        run: |
+          sh -c "$(curl -sSfL https://release.anza.xyz/v2.3.0/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Solana SBF build tools
+        run: cargo-build-sbf --version
+
+      - name: Install Anchor CLI
+        run: |
+          cargo install --git https://github.com/coral-xyz/anchor --rev bcc23b3d avm --locked --force
+          avm install 0.32.2
+          avm use 0.32.2
+          anchor --version
+
+      - name: Configure ephemeral Localnet wallets and program ID
+        working-directory: programs
+        run: |
+          mkdir -p "$HOME/.config/solana" target/deploy
+          solana-keygen new --no-bip39-passphrase --force --silent --outfile "$HOME/.config/solana/id.json"
+          solana-keygen new --no-bip39-passphrase --force --silent --outfile target/deploy/twine_program-keypair.json
+          anchor keys sync
+
+      - name: Resolve Anchor lockfile
+        working-directory: programs
+        run: cargo generate-lockfile
+
+      - name: Install TypeScript test dependencies
+        working-directory: programs
+        run: |
+          corepack enable
+          yarn install --frozen-lockfile --non-interactive
+
+      - name: Run Anchor validator integration tests
+        working-directory: programs
+        run: anchor test
