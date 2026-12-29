@@ -2,25 +2,23 @@
 # yarn lockfile v1
 
 
-"@babel/runtime@^7.29.7":
-  version "7.29.20"
-  resolved "https://registry.yarnpkg.com/@babel/runtime/-/runtime-7.29.20.tgz#76c66c3663ede8bdd57081980007a5938f78331c"
-  integrity sha512-Q7uQeXR2XfuvErVZpkPQR71QDIuQ7jNCDgERD8JWLWyREcNj3MGHnt8DMstJPlCnwx5SwNcDsg7ZB/5GqcW+LQ==
-
-"@coral-xyz/anchor-errors@^0.31.1":
-  version "0.31.1"
-  resolved "https://registry.yarnpkg.com/@coral-xyz/anchor-errors/-/anchor-errors-0.31.1.tgz#d635cbac2533973ae6bfb5d3ba1de89ce5aece2d"
-  integrity sha512-NhNEku4F3zzUSBtrYz84FzYWm48+9OvmT1Hhnwr6GnPQry2dsEqH/ti/7ASjjpoFTWRnPXrjAIT1qM6Isop+LQ==
-
-"@coral-xyz/anchor@0.31.1":
-  version "0.31.1"
-  resolved "https://registry.yarnpkg.com/@coral-xyz/anchor/-/anchor-0.31.1.tgz#0fdeebf45a3cb2e47e8ebbb815ca98542152962c"
-  integrity sha512-QUqpoEK+gi2S6nlYc2atgT2r41TT3caWr/cPUEL8n8Md9437trZ68STknq897b82p5mW0XrTBNOzRbmIRJtfsA==
+"@anchor-lang/borsh@^0.32.2":
+  version "0.32.3"
+  resolved "https://registry.yarnpkg.com/@anchor-lang/borsh/-/borsh-0.32.3.tgz#5af4a51a09bab8e4541e888d1047041c4bb93cc2"
+  integrity sha512-ro40e8I3l8EcS0n+6k3qNyutZu48rbq7xVf9Rs8u/qm4Vg7vx20DmUUzxHn5BOKdlJSxkbLoKJSNTnMq8PQ8jQ==
   dependencies:
-    "@coral-xyz/anchor-errors" "^0.31.1"
-    "@coral-xyz/borsh" "^0.31.1"
+    bn.js "^5.1.2"
+    buffer-layout "^1.2.0"
+
+"@anchor-lang/core@0.32.2":
+  version "0.32.2"
+  resolved "https://registry.yarnpkg.com/@anchor-lang/core/-/core-0.32.2.tgz#2e48dc05a05e89db942535965419d1830a45bd44"
+  integrity sha512-I1L83T3iEw2FKms/yVKHt2N/HMYyTBmqYNzMjVlZ+bvX2KCVYvH0o75TgddlVcVOA/hdY8WzHzG0xR0e6Ucpug==
+  dependencies:
+    "@anchor-lang/borsh" "^0.32.2"
+    "@anchor-lang/errors" "^0.32.2"
     "@noble/hashes" "^1.3.1"
-    "@solana/web3.js" "^1.69.0"
+    "@solana/web3.js" "1.99.0"
     bn.js "^5.1.2"
     bs58 "^4.0.1"
     buffer-layout "^1.2.2"
@@ -31,13 +29,15 @@
     superstruct "^0.15.4"
     toml "^3.0.0"
 
-"@coral-xyz/borsh@^0.31.1":
-  version "0.31.1"
-  resolved "https://registry.yarnpkg.com/@coral-xyz/borsh/-/borsh-0.31.1.tgz#5328e1e0921b75d7f4a62dd3f61885a938bc7241"
-  integrity sha512-9N8AU9F0ubriKfNE3g1WF0/4dtlGXoBN/hd1PvbNBamBNwRgHxH4P+o3Zt7rSEloW1HUs6LfZEchlx9fW7POYw==
-  dependencies:
-    bn.js "^5.1.2"
-    buffer-layout "^1.2.0"
+"@anchor-lang/errors@^0.32.2":
+  version "0.32.3"
+  resolved "https://registry.yarnpkg.com/@anchor-lang/errors/-/errors-0.32.3.tgz#27e8d9541e65447a1ffdd0b8d29ab60c17a49f4c"
+  integrity sha512-MiV9QqYmISu4RqzbfCritFYzLfuiuim6GYQi3EpxXQgNwy4LZ5YDzcocAQk0eMw51nrQIXRydMdp08E16CLbyA==
+
+"@babel/runtime@^7.29.7":
+  version "7.29.20"
+  resolved "https://registry.yarnpkg.com/@babel/runtime/-/runtime-7.29.20.tgz#76c66c3663ede8bdd57081980007a5938f78331c"
+  integrity sha512-Q7uQeXR2XfuvErVZpkPQR71QDIuQ7jNCDgERD8JWLWyREcNj3MGHnt8DMstJPlCnwx5SwNcDsg7ZB/5GqcW+LQ==
 
 "@noble/curves@^1.9.7":
   version "1.9.8"
@@ -81,7 +81,7 @@
     chalk "5.6.2"
     commander "14.0.2"
 
-"@solana/web3.js@^1.69.0":
+"@solana/web3.js@1.99.0":
   version "1.99.0"
   resolved "https://registry.yarnpkg.com/@solana/web3.js/-/web3.js-1.99.0.tgz#864ce3fefe03b258c430e31e6672b422426821f7"
   integrity sha512-QZYQ2T1z6xWisoyALPq25i/QZTsRlM02BABtAsfaQ1p8wX4SdTfxrKTRue/ZZqrhNVh5oL7T/DUFiTS9DRgxow==
