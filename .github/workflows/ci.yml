@@ -17,6 +17,22 @@ jobs:
   test:
     name: Workspace, Anchor host tests, and container build
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgres://twine:twine@localhost:5432/twine
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: twine
+          POSTGRES_PASSWORD: twine
+          POSTGRES_DB: twine
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U twine -d twine"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
