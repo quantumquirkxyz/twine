@@ -12,44 +12,41 @@ use rand::{distributions::Alphanumeric, Rng};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use solana_sdk::{pubkey::Pubkey, signature::Signature};
+use sqlx::{postgres::PgPoolOptions, PgPool, Row};
+#[cfg(test)]
+use std::collections::HashMap;
+#[cfg(test)]
+use std::sync::Mutex;
 use std::{
-    collections::HashMap,
     env,
     net::SocketAddr,
     str::FromStr,
-    sync::{Arc, Mutex},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
 };
 use tokio::net::TcpListener;
-use tower_http::trace::TraceLayer;
+use tower_http::{cors::CorsLayer, trace::TraceLayer};
 use twine_chain::{ChainClient, ChainError, OnChainProduct};
-use twine_core::{Inventory, InventoryReport, Product, ProductReport, Sku};
+use twine_core::{Inventory, InventoryReport, Product, Sku};
 
 const JWT_TTL_SECONDS: u64 = 15 * 60;
 const CHALLENGE_TTL_SECONDS: u64 = 5 * 60;
 const MAX_MANAGERS: usize = 16;
-const MAX_ACTIVE_CHALLENGES: usize = 10_000;
-const MAX_RATE_LIMIT_BUCKETS: usize = 100_000;
-const RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
+const MAX_ACTIVE_CHALLENGES: i64 = 10_000;
+const RATE_LIMIT_WINDOW_SECONDS: i64 = 60;
 
 #[derive(Clone)]
 struct AppState {
     chain: ChainClient,
     jwt_secret: Arc<String>,
-    challenges: Arc<Mutex<HashMap<Pubkey, Challenge>>>,
-    rate_limits: Arc<Mutex<HashMap<String, RateBucket>>>,
+    database: Option<PgPool>,
+    cluster: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Challenge {
     message: String,
     expires_at: u64,
-}
-
-#[derive(Clone)]
-struct RateBucket {
-    started_at: Instant,
-    requests: u16,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -139,8 +136,18 @@ struct ProductView {
     address: String,
     sku: String,
     name: String,
-    price_minor: u64,
-    stock: u64,
+    // Decimal strings preserve the full u64 range in JavaScript clients.
+    price_minor: String,
+    stock: String,
+}
+
+#[derive(Debug, Serialize)]
+struct ProductReportView {
+    sku: String,
+    name: String,
+    unit_price_minor: String,
+    quantity: String,
+    line_value_minor: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -156,6 +163,39 @@ struct ListQuery {
     offset: Option<usize>,
 }
 
+#[derive(Debug, Deserialize)]
+struct MovementQuery {
+    sku: Option<String>,
+    limit: Option<usize>,
+    offset: Option<usize>,
+}
+
+#[derive(Debug, Serialize)]
+struct IndexerStatusView {
+    observed_slot: u64,
+    last_reconciled_slot: u64,
+    last_indexed_slot: u64,
+    indexing_lag_slots: u64,
+    event_projection_mismatches: u64,
+    healthy: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct MovementView {
+    signature: String,
+    event_ordinal: i32,
+    slot: u64,
+    event_type: String,
+    schema_version: i16,
+    sku: Option<String>,
+    actor_wallet: Option<String>,
+    quantity_delta: Option<String>,
+    resulting_stock: Option<String>,
+    reason_code: Option<String>,
+    external_reference: Option<String>,
+    payload: serde_json::Value,
+}
+
 #[derive(Debug, Serialize)]
 struct Page<T> {
     total: usize,
@@ -167,11 +207,11 @@ struct Page<T> {
 #[derive(Debug, Serialize)]
 struct InventoryReportPage {
     product_count: usize,
-    total_units: u64,
-    total_valuation_minor: u64,
+    total_units: String,
+    total_valuation_minor: String,
     limit: usize,
     offset: usize,
-    products: Vec<ProductReport>,
+    products: Vec<ProductReportView>,
 }
 
 #[tokio::main]
@@ -191,16 +231,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if jwt_secret.as_bytes().len() < 32 {
         return Err("JWT_SECRET must contain at least 32 bytes".into());
     }
+    let database_url = env::var("DATABASE_URL")
+        .map_err(|_| "DATABASE_URL must be configured for inventory history")?;
+    let database = PgPoolOptions::new()
+        .max_connections(10)
+        .connect(&database_url)
+        .await?;
+    sqlx::migrate!("../twine-indexer/migrations")
+        .run(&database)
+        .await?;
+    let cluster = env::var("TWINE_CLUSTER").unwrap_or_else(|_| "localnet".to_owned());
+    let web_origin: axum::http::HeaderValue = env::var("TWINE_WEB_ORIGIN")
+        .unwrap_or_else(|_| "http://localhost:5173".to_owned())
+        .parse()?;
 
     let state = AppState {
         chain: ChainClient::new(rpc_url, program_id),
         jwt_secret: Arc::new(jwt_secret),
-        challenges: Arc::new(Mutex::new(HashMap::new())),
-        rate_limits: Arc::new(Mutex::new(HashMap::new())),
+        database: Some(database),
+        cluster,
     };
 
     let app = Router::new()
         .route("/health", get(health))
+        .route("/ready", get(readiness))
         .route("/v1/auth/challenge", post(create_challenge))
         .route("/v1/auth/verify", post(verify_challenge))
         .route(
@@ -208,8 +262,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             get(check_store_authorization),
         )
         .route("/v1/stores/:store/products", get(list_products))
+        .route("/v1/stores/:store/movements", get(list_movements))
+        .route("/v1/stores/:store/indexing-status", get(get_indexer_status))
         .route("/v1/stores/:store/report", get(get_inventory_report))
         .layer(TraceLayer::new_for_http())
+        .layer(
+            CorsLayer::new()
+                .allow_origin(web_origin)
+                .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+                .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
+        )
         .layer(middleware::from_fn_with_state(
             state.clone(),
             rate_limit_middleware,
@@ -235,13 +297,30 @@ async fn health() -> Json<ApiMessage> {
     })
 }
 
+async fn readiness(State(state): State<AppState>) -> Result<Json<serde_json::Value>, ApiError> {
+    let database = state
+        .database
+        .as_ref()
+        .ok_or_else(|| ApiError::Internal("readiness database is not configured".to_owned()))?;
+    let _: i32 = sqlx::query_scalar("SELECT 1")
+        .fetch_one(database)
+        .await
+        .map_err(|_| ApiError::Upstream("database is not ready".to_owned()))?;
+    Ok(Json(
+        serde_json::json!({ "status": "ready", "cluster": state.cluster }),
+    ))
+}
+
 async fn create_challenge(
     State(state): State<AppState>,
     Json(payload): Json<ChallengeRequest>,
 ) -> Result<Json<ChallengeResponse>, ApiError> {
     let wallet = parse_wallet(&payload.wallet)?;
     let now = unix_time();
-    let challenge = issue_or_reuse_challenge(&state.challenges, wallet, now)?;
+    let database = state.database.as_ref().ok_or_else(|| {
+        ApiError::Internal("authentication database is not configured".to_owned())
+    })?;
+    let challenge = issue_or_reuse_challenge_db(database, wallet, now).await?;
     Ok(Json(ChallengeResponse {
         wallet: wallet.to_string(),
         message: challenge.message,
@@ -251,6 +330,7 @@ async fn create_challenge(
 
 /// Reuses an unexpired challenge for a wallet instead of replacing a challenge
 /// that may already be in the process of being signed by its owner.
+#[cfg(test)]
 fn issue_or_reuse_challenge(
     challenges: &Mutex<HashMap<Pubkey, Challenge>>,
     wallet: Pubkey,
@@ -263,7 +343,7 @@ fn issue_or_reuse_challenge(
     if let Some(challenge) = active.get(&wallet) {
         return Ok(challenge.clone());
     }
-    if active.len() >= MAX_ACTIVE_CHALLENGES {
+    if active.len() as i64 >= MAX_ACTIVE_CHALLENGES {
         return Err(ApiError::TooManyRequests);
     }
 
@@ -281,12 +361,136 @@ fn issue_or_reuse_challenge(
     Ok(challenge)
 }
 
+async fn issue_or_reuse_challenge_db(
+    database: &PgPool,
+    wallet: Pubkey,
+    now: u64,
+) -> Result<Challenge, ApiError> {
+    let nonce: String = rand::thread_rng()
+        .sample_iter(&Alphanumeric)
+        .take(32)
+        .map(char::from)
+        .collect();
+    let candidate = Challenge {
+        message: format!("Sign in to Twine\nWallet: {wallet}\nNonce: {nonce}\nIssued At: {now}"),
+        expires_at: now + CHALLENGE_TTL_SECONDS,
+    };
+    let now_i64 = i64::try_from(now)
+        .map_err(|_| ApiError::Internal("system clock is outside supported range".to_owned()))?;
+    let mut tx = database
+        .begin()
+        .await
+        .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?;
+    sqlx::query("DELETE FROM auth_challenges WHERE expires_at <= $1 OR (consumed_at IS NOT NULL AND consumed_at <= $2)")
+        .bind(now_i64)
+        .bind(now_i64.saturating_sub(600))
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?;
+    let inserted = sqlx::query("INSERT INTO auth_challenges (wallet, message, expires_at) VALUES ($1,$2,$3) ON CONFLICT (wallet) DO NOTHING")
+        .bind(wallet.to_string())
+        .bind(&candidate.message)
+        .bind(i64::try_from(candidate.expires_at).map_err(|_| ApiError::Internal("challenge expiry overflow".to_owned()))?)
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?;
+
+    let current = sqlx::query_as::<_, (String, i64, Option<i64>)>(
+        "SELECT message, expires_at, consumed_at FROM auth_challenges WHERE wallet = $1 FOR UPDATE",
+    )
+    .bind(wallet.to_string())
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?;
+
+    if inserted.rows_affected() == 1 {
+        let active_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM auth_challenges WHERE consumed_at IS NULL AND expires_at > $1",
+        )
+        .bind(now_i64)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?;
+        if active_count > MAX_ACTIVE_CHALLENGES {
+            return Err(ApiError::TooManyRequests);
+        }
+    }
+
+    let challenge = if current.2.is_none() && current.1 > now_i64 {
+        Challenge {
+            message: current.0,
+            expires_at: u64::try_from(current.1).unwrap_or_default(),
+        }
+    } else {
+        let active_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM auth_challenges WHERE consumed_at IS NULL AND expires_at > $1",
+        )
+        .bind(now_i64)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?;
+        if active_count >= MAX_ACTIVE_CHALLENGES {
+            return Err(ApiError::TooManyRequests);
+        }
+        sqlx::query("UPDATE auth_challenges SET message = $2, expires_at = $3, consumed_at = NULL, created_at = NOW() WHERE wallet = $1")
+            .bind(wallet.to_string())
+            .bind(&candidate.message)
+            .bind(i64::try_from(candidate.expires_at).map_err(|_| ApiError::Internal("challenge expiry overflow".to_owned()))?)
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?;
+        candidate
+    };
+    tx.commit()
+        .await
+        .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?;
+    Ok(challenge)
+}
+
+async fn verify_and_consume_challenge_db(
+    database: &PgPool,
+    wallet: Pubkey,
+    encoded_signature: &str,
+) -> Result<(), ApiError> {
+    let row = sqlx::query_as::<_, (String, i64)>(
+        "SELECT message, expires_at FROM auth_challenges WHERE wallet = $1 AND consumed_at IS NULL",
+    )
+    .bind(wallet.to_string())
+    .fetch_optional(database)
+    .await
+    .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?
+    .ok_or_else(|| ApiError::Unauthorized("no active challenge for wallet".to_owned()))?;
+    let now = unix_time();
+    if row.1 <= i64::try_from(now).unwrap_or(i64::MAX) {
+        return Err(ApiError::Unauthorized("challenge expired".to_owned()));
+    }
+    verify_wallet_signature(wallet, &row.0, encoded_signature)?;
+    let consumed = sqlx::query(
+        "UPDATE auth_challenges SET consumed_at = $3 WHERE wallet = $1 AND message = $2 AND consumed_at IS NULL AND expires_at > $3",
+    )
+    .bind(wallet.to_string())
+    .bind(row.0)
+    .bind(i64::try_from(now).unwrap_or(i64::MAX))
+    .execute(database)
+    .await
+    .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?;
+    if consumed.rows_affected() != 1 {
+        return Err(ApiError::Unauthorized(
+            "challenge was replaced or already consumed".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 async fn verify_challenge(
     State(state): State<AppState>,
     Json(payload): Json<VerifyRequest>,
 ) -> Result<Json<TokenResponse>, ApiError> {
     let wallet = parse_wallet(&payload.wallet)?;
-    verify_and_consume_challenge(&state.challenges, wallet, &payload.signature)?;
+    let database = state.database.as_ref().ok_or_else(|| {
+        ApiError::Internal("authentication database is not configured".to_owned())
+    })?;
+    verify_and_consume_challenge_db(database, wallet, &payload.signature).await?;
 
     let issued_at = unix_time();
     let claims = Claims {
@@ -334,6 +538,9 @@ async fn list_products(
     for (address, account) in accounts {
         let product = OnChainProduct::decode(address, &account.data)
             .map_err(|error| ApiError::Upstream(error.to_string()))?;
+        product
+            .validate(state.chain.program_id())
+            .map_err(|error| ApiError::Upstream(error.to_string()))?;
         if product.store != store {
             return Err(ApiError::Upstream(
                 "Product account references a different Store".to_owned(),
@@ -343,8 +550,8 @@ async fn list_products(
             address: product.address.to_string(),
             sku: product.sku,
             name: product.name,
-            price_minor: product.price,
-            stock: product.stock,
+            price_minor: product.price.to_string(),
+            stock: product.stock.to_string(),
         });
     }
     products.sort_by(|left, right| left.sku.cmp(&right.sku));
@@ -356,6 +563,139 @@ async fn list_products(
         limit,
         offset,
         items,
+    }))
+}
+
+async fn list_movements(
+    State(state): State<AppState>,
+    Path(store_address): Path<String>,
+    Query(query): Query<MovementQuery>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<Page<MovementView>>, ApiError> {
+    let store = parse_wallet(&store_address)?;
+    authorize_store(&state, &headers, store).await?;
+    let sku = query
+        .sku
+        .map(|value| Sku::parse(value).map(|parsed| parsed.to_string()))
+        .transpose()
+        .map_err(|error| ApiError::BadRequest(format!("invalid SKU filter: {error}")))?;
+
+    let database = state
+        .database
+        .as_ref()
+        .ok_or_else(|| ApiError::Internal("history database is not configured".to_owned()))?;
+    let total: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM inventory_events WHERE cluster = $1 AND store_address = $2 AND event_type IN ('InventoryMovementRecorded', 'StockChanged') AND ($3::text IS NULL OR sku = $3)",
+    )
+    .bind(&state.cluster)
+    .bind(store.to_string())
+    .bind(sku.as_deref())
+    .fetch_one(database)
+    .await
+    .map_err(|_| ApiError::Internal("inventory history query failed".to_owned()))?;
+    let total = usize::try_from(total)
+        .map_err(|_| ApiError::Internal("inventory history count is invalid".to_owned()))?;
+    let (limit, offset) = page_window(total, query.limit, query.offset)?;
+
+    let rows = sqlx::query(
+        "SELECT signature, event_ordinal, slot, event_type, schema_version, sku, actor_wallet, quantity_delta::text AS quantity_delta, resulting_stock::text AS resulting_stock, reason_code, external_reference, payload FROM inventory_events WHERE cluster = $1 AND store_address = $2 AND event_type IN ('InventoryMovementRecorded', 'StockChanged') AND ($3::text IS NULL OR sku = $3) ORDER BY slot DESC, event_ordinal DESC, id DESC LIMIT $4 OFFSET $5",
+    )
+    .bind(&state.cluster)
+    .bind(store.to_string())
+    .bind(sku.as_deref())
+    .bind(i64::try_from(limit).map_err(|_| ApiError::BadRequest("limit is too large".to_owned()))?)
+    .bind(i64::try_from(offset).map_err(|_| ApiError::BadRequest("offset is too large".to_owned()))?)
+    .fetch_all(database)
+    .await
+    .map_err(|_| ApiError::Internal("inventory history query failed".to_owned()))?;
+
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        let slot: i64 = row
+            .try_get("slot")
+            .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?;
+        items.push(MovementView {
+            signature: row
+                .try_get("signature")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            event_ordinal: row
+                .try_get("event_ordinal")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            slot: u64::try_from(slot)
+                .map_err(|_| ApiError::Internal("invalid history slot".to_owned()))?,
+            event_type: row
+                .try_get("event_type")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            schema_version: row
+                .try_get("schema_version")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            sku: row
+                .try_get("sku")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            actor_wallet: row
+                .try_get("actor_wallet")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            quantity_delta: row
+                .try_get("quantity_delta")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            resulting_stock: row
+                .try_get("resulting_stock")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            reason_code: row
+                .try_get("reason_code")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            external_reference: row
+                .try_get("external_reference")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            payload: row
+                .try_get("payload")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+        });
+    }
+
+    Ok(Json(Page {
+        total,
+        limit,
+        offset,
+        items,
+    }))
+}
+
+async fn get_indexer_status(
+    State(state): State<AppState>,
+    Path(store_address): Path<String>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<IndexerStatusView>, ApiError> {
+    let store = parse_wallet(&store_address)?;
+    authorize_store(&state, &headers, store).await?;
+    let database = state
+        .database
+        .as_ref()
+        .ok_or_else(|| ApiError::Internal("history database is not configured".to_owned()))?;
+    let program_id = state.chain.program_id().to_string();
+    let row = sqlx::query_as::<_, (i64, i64, i64, Option<i64>, bool)>(
+        "SELECT h.observed_slot, h.last_reconciled_slot, h.event_projection_mismatches, c.last_processed_slot, (h.indexing_error IS NULL AND h.reconciliation_error IS NULL AND h.last_indexed_at > NOW() - INTERVAL '120 seconds' AND h.last_reconciled_at > NOW() - INTERVAL '120 seconds') AS healthy FROM indexer_health h LEFT JOIN indexer_cursors c ON c.cluster = h.cluster AND c.program_id = h.program_id WHERE h.cluster = $1 AND h.program_id = $2",
+    )
+    .bind(&state.cluster)
+    .bind(program_id)
+    .fetch_optional(database)
+    .await
+    .map_err(|_| ApiError::Internal("indexer status query failed".to_owned()))?
+    .ok_or_else(|| ApiError::Upstream("indexer has not completed its first reconciliation".to_owned()))?;
+    let observed_slot = u64::try_from(row.0)
+        .map_err(|_| ApiError::Internal("invalid indexer status".to_owned()))?;
+    let last_reconciled_slot = u64::try_from(row.1)
+        .map_err(|_| ApiError::Internal("invalid indexer status".to_owned()))?;
+    let last_indexed_slot = u64::try_from(row.3.unwrap_or_default())
+        .map_err(|_| ApiError::Internal("invalid indexer cursor".to_owned()))?;
+    Ok(Json(IndexerStatusView {
+        observed_slot,
+        last_reconciled_slot,
+        last_indexed_slot,
+        indexing_lag_slots: observed_slot.saturating_sub(last_indexed_slot),
+        event_projection_mismatches: u64::try_from(row.2)
+            .map_err(|_| ApiError::Internal("invalid mismatch count".to_owned()))?,
+        healthy: row.4,
     }))
 }
 
@@ -371,6 +711,9 @@ async fn get_inventory_report(
     let mut inventory = Inventory::new();
     for (address, account) in accounts {
         let on_chain = OnChainProduct::decode(address, &account.data)
+            .map_err(|error| ApiError::Upstream(error.to_string()))?;
+        on_chain
+            .validate(state.chain.program_id())
             .map_err(|error| ApiError::Upstream(error.to_string()))?;
         if on_chain.store != store {
             return Err(ApiError::Upstream(
@@ -395,8 +738,8 @@ async fn get_inventory_report(
     let (limit, offset) = page_window(report.product_count, query.limit, query.offset)?;
     let page = InventoryReportPage {
         product_count: report.product_count,
-        total_units: report.total_units,
-        total_valuation_minor: report.total_valuation_minor,
+        total_units: report.total_units.to_string(),
+        total_valuation_minor: report.total_valuation_minor.to_string(),
         limit,
         offset,
         products: report
@@ -404,6 +747,13 @@ async fn get_inventory_report(
             .into_iter()
             .skip(offset)
             .take(limit)
+            .map(|product| ProductReportView {
+                sku: product.sku,
+                name: product.name,
+                unit_price_minor: product.unit_price_minor.to_string(),
+                quantity: product.quantity.to_string(),
+                line_value_minor: product.line_value_minor.to_string(),
+            })
             .collect(),
     };
     match query.format.as_deref().unwrap_or("json") {
@@ -489,6 +839,7 @@ fn csv_escape(value: &str) -> String {
     format!("\"{}\"", safe_value.replace("\"", "\"\""))
 }
 
+#[cfg(test)]
 fn verify_and_consume_challenge(
     challenges: &Mutex<HashMap<Pubkey, Challenge>>,
     wallet: Pubkey,
@@ -638,16 +989,24 @@ async fn rate_limit_middleware(
     request: Request<axum::body::Body>,
     next: Next,
 ) -> Response {
+    if request.uri().path() == "/health" {
+        return next.run(request).await;
+    }
     let is_get = request.method() == Method::GET;
     let peer = request
         .extensions()
         .get::<axum::extract::ConnectInfo<SocketAddr>>()
         .map(|connect| rate_limit_peer(connect.0))
         .unwrap_or_else(|| "unknown-client".to_owned());
-    if !allow_rate_limit(&state, &peer, is_get) {
-        return ApiError::TooManyRequests.into_response();
+    let Some(database) = state.database.as_ref() else {
+        return ApiError::Internal("rate-limit database is not configured".to_owned())
+            .into_response();
+    };
+    match allow_rate_limit_db(database, &peer, is_get).await {
+        Ok(true) => next.run(request).await,
+        Ok(false) => ApiError::TooManyRequests.into_response(),
+        Err(_) => ApiError::Internal("rate-limit state unavailable".to_owned()).into_response(),
     }
-    next.run(request).await
 }
 
 fn rate_limit_peer(peer: SocketAddr) -> String {
@@ -656,35 +1015,38 @@ fn rate_limit_peer(peer: SocketAddr) -> String {
     peer.ip().to_string()
 }
 
-fn allow_rate_limit(state: &AppState, peer: &str, is_get: bool) -> bool {
-    let limit: u16 = if is_get { 300 } else { 60 };
+async fn allow_rate_limit_db(
+    database: &PgPool,
+    peer: &str,
+    is_get: bool,
+) -> Result<bool, sqlx::Error> {
+    let limit: i32 = if is_get { 300 } else { 60 };
     let key = format!("{peer}:{}", if is_get { "get" } else { "mutating" });
-    let now = Instant::now();
-    match state.rate_limits.lock() {
-        Ok(mut buckets) => {
-            // Expired peers are removed on every request. The hard cap also
-            // bounds memory if a burst contains many unique peer addresses.
-            buckets.retain(|_, bucket| now.duration_since(bucket.started_at) < RATE_LIMIT_WINDOW);
-            if !buckets.contains_key(&key) && buckets.len() >= MAX_RATE_LIMIT_BUCKETS {
-                return false;
-            }
-            let bucket = buckets.entry(key).or_insert(RateBucket {
-                started_at: now,
-                requests: 0,
-            });
-            if now.duration_since(bucket.started_at) >= RATE_LIMIT_WINDOW {
-                bucket.started_at = now;
-                bucket.requests = 0;
-            }
-            if bucket.requests >= limit {
-                false
-            } else {
-                bucket.requests += 1;
-                true
-            }
-        }
-        Err(_) => false,
+    let now = i64::try_from(unix_time()).unwrap_or(i64::MAX);
+    sqlx::query(
+        "INSERT INTO api_rate_limits (bucket_key, window_started_at, request_count, expires_at) VALUES ($1,$2,0,$3) ON CONFLICT (bucket_key) DO NOTHING",
+    )
+    .bind(&key)
+    .bind(now)
+    .bind(now.saturating_add(RATE_LIMIT_WINDOW_SECONDS))
+    .execute(database)
+    .await?;
+
+    let allowed = sqlx::query_scalar::<_, i32>(
+        "UPDATE api_rate_limits SET          window_started_at = CASE WHEN window_started_at <= $2 - 60 THEN $2 ELSE window_started_at END,          request_count = CASE WHEN window_started_at <= $2 - 60 THEN 1 ELSE request_count + 1 END,          expires_at = $2 + 60, updated_at = NOW()          WHERE bucket_key = $1 AND (window_started_at <= $2 - 60 OR request_count < $3)          RETURNING request_count",
+    )
+    .bind(&key)
+    .bind(now)
+    .bind(limit)
+    .fetch_optional(database)
+    .await?;
+    if now % RATE_LIMIT_WINDOW_SECONDS < 2 {
+        sqlx::query("DELETE FROM api_rate_limits WHERE expires_at < $1")
+            .bind(now)
+            .execute(database)
+            .await?;
     }
+    Ok(allowed.is_some())
 }
 
 fn parse_wallet(value: &str) -> Result<Pubkey, ApiError> {
@@ -784,8 +1146,8 @@ mod tests {
         let state = AppState {
             chain: ChainClient::new("http://127.0.0.1:8899", Pubkey::new_unique()),
             jwt_secret: Arc::new(secret.to_owned()),
-            challenges: Arc::new(Mutex::new(HashMap::new())),
-            rate_limits: Arc::new(Mutex::new(HashMap::new())),
+            database: None,
+            cluster: "test".to_owned(),
         };
         let mut headers = axum::http::HeaderMap::new();
         headers.insert(
@@ -797,6 +1159,38 @@ mod tests {
             wallet.to_string()
         );
     }
+    #[test]
+    fn api_inventory_values_serialize_as_decimal_strings_without_u64_loss() {
+        let product = ProductView {
+            address: "product".to_owned(),
+            sku: "MAX".to_owned(),
+            name: "Maximum".to_owned(),
+            price_minor: u64::MAX.to_string(),
+            stock: u64::MAX.to_string(),
+        };
+        let encoded = serde_json::to_value(product).unwrap();
+        assert_eq!(encoded["price_minor"], u64::MAX.to_string());
+        assert_eq!(encoded["stock"], u64::MAX.to_string());
+
+        let report = InventoryReportPage {
+            product_count: 1,
+            total_units: u64::MAX.to_string(),
+            total_valuation_minor: u64::MAX.to_string(),
+            limit: 100,
+            offset: 0,
+            products: vec![ProductReportView {
+                sku: "MAX".to_owned(),
+                name: "Maximum".to_owned(),
+                unit_price_minor: u64::MAX.to_string(),
+                quantity: u64::MAX.to_string(),
+                line_value_minor: u64::MAX.to_string(),
+            }],
+        };
+        let encoded = serde_json::to_value(report).unwrap();
+        assert_eq!(encoded["total_units"], u64::MAX.to_string());
+        assert_eq!(encoded["products"][0]["quantity"], u64::MAX.to_string());
+    }
+
     #[test]
     fn csv_export_neutralizes_spreadsheet_formula_fields() {
         for value in [
@@ -817,16 +1211,16 @@ mod tests {
     fn csv_export_quotes_fields_and_escapes_embedded_quotes() {
         let report = InventoryReportPage {
             product_count: 1,
-            total_units: 2,
-            total_valuation_minor: 500,
+            total_units: "2".to_owned(),
+            total_valuation_minor: "500".to_owned(),
             limit: 100,
             offset: 0,
-            products: vec![twine_core::ProductReport {
+            products: vec![ProductReportView {
                 sku: "SKU,1".to_owned(),
                 name: "Widget \"Pro\"".to_owned(),
-                unit_price_minor: 250,
-                quantity: 2,
-                line_value_minor: 500,
+                unit_price_minor: "250".to_owned(),
+                quantity: "2".to_owned(),
+                line_value_minor: "500".to_owned(),
             }],
         };
         let csv = report_to_csv(&report);
@@ -837,8 +1231,8 @@ mod tests {
         AppState {
             chain: ChainClient::new("http://127.0.0.1:8899", Pubkey::new_unique()),
             jwt_secret: Arc::new(secret.to_owned()),
-            challenges: Arc::new(Mutex::new(HashMap::new())),
-            rate_limits: Arc::new(Mutex::new(HashMap::new())),
+            database: None,
+            cluster: "test".to_owned(),
         }
     }
 
@@ -915,43 +1309,6 @@ mod tests {
     }
 
     #[test]
-    fn rate_limit_buckets_are_pruned_and_hard_capped() {
-        let state = test_state("unit-test-secret-with-sufficient-entropy");
-        {
-            let mut buckets = state.rate_limits.lock().unwrap();
-            buckets.insert(
-                "expired:get".to_owned(),
-                RateBucket {
-                    started_at: Instant::now() - RATE_LIMIT_WINDOW - Duration::from_secs(1),
-                    requests: 1,
-                },
-            );
-        }
-        assert!(allow_rate_limit(&state, "fresh-peer", false));
-        let buckets = state.rate_limits.lock().unwrap();
-        assert!(!buckets.contains_key("expired:get"));
-        drop(buckets);
-
-        let mut buckets = state.rate_limits.lock().unwrap();
-        buckets.clear();
-        for index in 0..MAX_RATE_LIMIT_BUCKETS {
-            buckets.insert(
-                format!("peer-{index}:mutating"),
-                RateBucket {
-                    started_at: Instant::now(),
-                    requests: 1,
-                },
-            );
-        }
-        drop(buckets);
-        assert!(!allow_rate_limit(&state, "new-peer-at-capacity", false));
-        assert_eq!(
-            state.rate_limits.lock().unwrap().len(),
-            MAX_RATE_LIMIT_BUCKETS
-        );
-    }
-
-    #[test]
     fn wallet_signature_verification_accepts_only_the_signing_wallet() {
         let signer = Keypair::new();
         let message = "Sign in to Twine\\nNonce: test";
@@ -1000,18 +1357,6 @@ mod tests {
         assert_eq!(rate_limit_peer(first), rate_limit_peer(second));
     }
 
-    #[test]
-    fn rate_limits_are_separate_for_get_and_mutating_routes() {
-        let state = test_state("unit-test-secret-with-sufficient-entropy");
-        for _ in 0..60 {
-            assert!(allow_rate_limit(&state, "127.0.0.1", false));
-        }
-        assert!(!allow_rate_limit(&state, "127.0.0.1", false));
-        for _ in 0..300 {
-            assert!(allow_rate_limit(&state, "127.0.0.1", true));
-        }
-        assert!(!allow_rate_limit(&state, "127.0.0.1", true));
-    }
     #[test]
     fn pagination_validates_limits_and_clamps_offsets() {
         assert_eq!(page_window(40, None, None).unwrap(), (100, 0));

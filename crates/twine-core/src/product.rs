@@ -3,10 +3,14 @@
 use crate::Sku;
 use std::fmt;
 
+/// Maximum product-name size shared with the Anchor account layout.
+pub const MAX_PRODUCT_NAME_BYTES: usize = 64;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProductError {
     InvalidPrice,
     EmptyName,
+    NameTooLong { actual: usize, maximum: usize },
 }
 
 impl fmt::Display for ProductError {
@@ -14,6 +18,12 @@ impl fmt::Display for ProductError {
         match self {
             Self::InvalidPrice => write!(f, "price must be greater than zero"),
             Self::EmptyName => write!(f, "product name cannot be empty"),
+            Self::NameTooLong { actual, maximum } => {
+                write!(
+                    f,
+                    "product name is {actual} UTF-8 bytes; maximum is {maximum}"
+                )
+            }
         }
     }
 }
@@ -34,6 +44,12 @@ impl Product {
         let name = name.into().trim().to_owned();
         if name.is_empty() {
             return Err(ProductError::EmptyName);
+        }
+        if name.len() > MAX_PRODUCT_NAME_BYTES {
+            return Err(ProductError::NameTooLong {
+                actual: name.len(),
+                maximum: MAX_PRODUCT_NAME_BYTES,
+            });
         }
         if price_minor == 0 {
             return Err(ProductError::InvalidPrice);
@@ -67,5 +83,18 @@ mod tests {
             Product::new(sku, "Widget", 0),
             Err(ProductError::InvalidPrice)
         );
+    }
+
+    #[test]
+    fn enforces_product_name_utf8_byte_limit() {
+        let sku = Sku::parse("SKU-1").unwrap();
+        assert!(Product::new(sku.clone(), "W".repeat(64), 1).is_ok());
+        assert!(matches!(
+            Product::new(sku, "W".repeat(65), 1),
+            Err(ProductError::NameTooLong {
+                actual: 65,
+                maximum: 64,
+            })
+        ));
     }
 }

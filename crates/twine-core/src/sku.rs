@@ -82,6 +82,30 @@ mod tests {
     }
 
     #[test]
+    fn normalization_is_idempotent_and_respects_the_byte_contract() {
+        let candidates = [
+            "sku-1",
+            "Ab_123",
+            "é",
+            "ß",
+            "mixed.case-42",
+            "12345678901234567890123456789012",
+        ];
+
+        for candidate in candidates {
+            if let Ok(normalized) = Sku::parse(candidate) {
+                assert_eq!(
+                    Sku::parse(normalized.as_str()).unwrap(),
+                    normalized,
+                    "normalization must be idempotent for {candidate:?}"
+                );
+                assert!(normalized.as_str().len() <= MAX_SKU_BYTES);
+                assert_eq!(normalized.as_str(), normalized.as_str().to_uppercase());
+            }
+        }
+    }
+
+    #[test]
     fn rejects_empty_and_control_characters() {
         assert_eq!(Sku::parse("  "), Err(SkuError::Empty));
         assert!(matches!(

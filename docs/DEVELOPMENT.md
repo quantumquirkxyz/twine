@@ -42,3 +42,19 @@ export TWINE_KEYPAIR=~/.config/solana/id.json
 ```
 
 The checked-in program ID is a development placeholder. Generate and deploy a program keypair before expecting transactions to succeed.
+
+## Local API and indexer stack
+
+Set `JWT_SECRET` (at least 32 random bytes) and `POSTGRES_PASSWORD`, start a Solana local validator with the Twine program deployed, then run:
+
+```sh
+docker compose up --build
+```
+
+Compose starts PostgreSQL, the confirmed-event indexer, and the API. The indexer and API apply the same versioned SQL migrations. Configure `TWINE_RPC_URL`, `TWINE_PROGRAM_ID`, `TWINE_CLUSTER`, and optionally `TWINE_INDEXER_START_SLOT` in the environment. The checked-in program address is only a Localnet placeholder; deploy the program locally before sending transactions.
+
+The indexer currently reconciles the full filtered Product PDA set every 60 seconds and records event-versus-account stock mismatches. It is a single-active-instance service: cursor and event writes are transactional and replay-safe, but multi-instance leader election and provider-specific pagination for large account sets remain unimplemented.
+
+## Shared API state
+
+The API and indexer share the PostgreSQL migration set. Wallet challenges are stored with expiry and atomic consumption; rate-limit counters are stored in `api_rate_limits` and shared across API replicas. The current rate limiter uses the direct TCP peer IP and deliberately does not trust arbitrary forwarded headers. If deploying behind a reverse proxy, configure a trusted network edge and ensure the API is not directly reachable from untrusted clients.

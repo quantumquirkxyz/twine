@@ -104,6 +104,51 @@ describe("twine-program", () => {
     expect(registered.price.toNumber()).to.equal(250);
     expect(registered.stock.toNumber()).to.equal(0);
 
+    const activeManager = managers[1];
+    await program.methods
+      .updateProduct("Manager Edit", new BN(300))
+      .accounts({ store, product, authority: activeManager.publicKey })
+      .signers([activeManager])
+      .rpc();
+
+    const outsider = Keypair.generate();
+    await expectFailure(
+      program.methods
+        .updateProduct("Unauthorized Edit", new BN(301))
+        .accounts({ store, product, authority: outsider.publicKey })
+        .signers([outsider])
+        .rpc()
+    );
+
+    await program.methods
+      .removeManager(activeManager.publicKey)
+      .accounts({ store, owner })
+      .rpc();
+    await expectFailure(
+      program.methods
+        .updateProduct("Revoked Edit", new BN(302))
+        .accounts({ store, product, authority: activeManager.publicKey })
+        .signers([activeManager])
+        .rpc()
+    );
+
+    await expectFailure(
+      program.methods
+        .updateProduct("Invalid", new BN(0))
+        .accounts({ store, product, authority: owner })
+        .rpc()
+    );
+
+    await program.methods
+      .updateProduct("Widget Pro", new BN(375))
+      .accounts({ store, product, authority: owner })
+      .rpc();
+
+    const updated = await program.account.product.fetch(product);
+    expect(updated.name).to.equal("Widget Pro");
+    expect(updated.price.toNumber()).to.equal(375);
+    expect(updated.stock.toNumber()).to.equal(0);
+
     await expectFailure(
       program.methods
         .increaseStock(new BN(0))
@@ -115,6 +160,33 @@ describe("twine-program", () => {
       .increaseStock(new BN(5))
       .accounts({ store, product, authority: owner })
       .rpc();
+
+    await program.methods
+      .adjustStock(new BN(2), { purchase: {} }, "PO-2026-001")
+      .accounts({ store, product, authority: owner })
+      .rpc();
+    const afterPurchase = await program.account.product.fetch(product);
+    expect(afterPurchase.stock.toNumber()).to.equal(7);
+
+    await expectFailure(
+      program.methods
+        .adjustStock(new BN(1), { sale: {} }, null)
+        .accounts({ store, product, authority: owner })
+        .rpc()
+    );
+    await expectFailure(
+      program.methods
+        .adjustStock(new BN(1), { purchase: {} }, "X".repeat(65))
+        .accounts({ store, product, authority: owner })
+        .rpc()
+    );
+
+    await program.methods
+      .adjustStock(new BN(-2), { sale: {} }, null)
+      .accounts({ store, product, authority: owner })
+      .rpc();
+    const afterSale = await program.account.product.fetch(product);
+    expect(afterSale.stock.toNumber()).to.equal(5);
 
     await expectFailure(
       program.methods

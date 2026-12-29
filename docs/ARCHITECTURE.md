@@ -1,0 +1,146 @@
+# Architecture
+
+## System context
+
+Twine is an inventory system whose write authority is a Solana Anchor program. Wallet signatures authorize transactions. The HTTP API authenticates wallet ownership for read access and resolves current store roles against chain state. The indexer polls confirmed transactions for the configured program ID and maintains a query-optimized, rebuildable projection.
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    C[CLI]
+    W[Wallet-connected web UI]
+  end
+  subgraph Services
+    A[Axum API]
+    I[Confirmed-event indexer]
+  end
+  subgraph Solana
+    R[RPC]
+    P[Twine Anchor program]
+    ST[(Store PDA)]
+    PD[(Product PDA set)]
+    P --> ST
+    P --> PD
+  end
+  subgraph Read_model
+    Q[(PostgreSQL)]
+  end
+  C -->|signed instructions| R
+  W --> A
+  A -->|wallet role and current state| R
+  R --> P
+  P -->|committed logs| I
+  I -->|idempotent projection| Q
+  A -->|historical read queries| Q
+```
+
+## Write lifecycle
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor M as Owner / manager
+  participant C as CLI or UI
+  participant R as Solana RPC
+  participant P as Anchor program
+  participant I as Indexer
+  participant D as PostgreSQL
+
+  M->>C: Request stock or catalog change
+  C->>C: Validate input and derive PDAs
+  C->>R: Submit wallet-signed transaction
+  R->>P: Execute instruction
+  P->>P: Verify signer, role, account seeds and invariants
+  P->>P: Commit account state and emit event
+  P-->>R: Transaction result
+  R-->>C: Signature / confirmation
+  R-->>I: Confirmed transaction history via RPC
+  I->>I: Decode, deduplicate and order event
+  I->>D: Upsert event and update projection
+  D-->>I: Commit
+```
+
+## Inventory movement event contract
+
+New integrations should use the reason-coded `adjust_stock` instruction. It emits a versioned `InventoryMovementRecorded` event while legacy `increase_stock` and `decrease_stock` instructions continue emitting the original `StockChanged` event and an additional movement event tagged `LegacyUnspecified`.
+
+```mermaid
+sequenceDiagram
+  actor A as Authorized owner / manager
+  participant C as CLI / wallet client
+  participant P as Anchor program
+  participant E as Event stream
+  A->>C: Choose signed delta, reason, optional reference
+  C->>P: Wallet-signed adjust_stock
+  P->>P: Validate signer, direction, reference, and stock bounds
+  P->>P: Apply checked stock delta
+  P-->>E: InventoryMovementRecorded v1
+  P-->>C: Transaction result
+```
+
+Reason/direction constraints are enforced on-chain: purchase, return, and transfer-in require a positive delta; sale, damage, and transfer-out require a negative delta; correction permits either non-zero direction. External references are optional and limited to 64 UTF-8 bytes. They must not contain personal data.
+
+## Reconciliation lifecycle
+
+```mermaid
+flowchart TD
+  RPC[Confirmed Solana RPC] --> GPA[getProgramAccounts: Product discriminator]
+  GPA --> Decode[Decode Product account data]
+  Decode --> PDA[Verify Store/SKU PDA derivation]
+  PDA -->|valid snapshot| Upsert[Upsert product_projection]
+  Upsert --> Prune[Remove stale projection rows at or before snapshot slot]
+  Prune --> Compare[Compare latest movement stock with on-chain stock]
+  Compare --> Health[(indexer_health)]
+  Health --> API[Authenticated indexing-status API]
+```
+
+The indexer performs a full Product-account snapshot every 60 seconds. This currently assumes the configured RPC provider can return the full filtered account set in one `getProgramAccounts` response. Providers that impose result-size limits require pagination or a dedicated account scan before large inventories are supported.
+
+## Trust boundaries and consistency
+
+1. **Wallet boundary:** a challenge must be fresh, single-use, bound to the wallet, and verified against the exact signed message.
+2. **On-chain boundary:** only the program can mutate authoritative state. Every instruction validates signer authority, PDA relationships, and domain invariants.
+3. **Indexer boundary:** chain events are untrusted input until program ID, signature, transaction status, slot, and event decoding are validated.
+4. **Projection boundary:** event ingestion is at-least-once. Enforce a unique event identity using cluster, signature, and event ordinal; make projection updates idempotent.
+5. **Reconciliation:** projection cursors and materialized stock must be checked against on-chain accounts. A discrepancy is observable and repairable by replay; it is never resolved by writing stale projection values back to chain.
+
+## Inventory event envelope
+
+The versioned movement event carries enough context to explain a stock mutation without embedding sensitive personal data:
+
+- schema version and event kind;
+- store and product identity (normalized SKU and/or PDA);
+- authorized actor wallet;
+- signed quantity delta and resulting stock;
+- reason code and optional bounded external reference;
+- transaction signature and event ordinal, supplied by the indexer rather than trusted as caller-provided program data.
+
+Buyer/customer identity should be modeled only when product requirements and the privacy model justify it. The existing walk-in sentinel is not a substitute for a general actor field.
+
+
+## Indexer ownership and health
+
+```mermaid
+sequenceDiagram
+  participant A as Indexer A
+  participant B as Indexer B
+  participant DB as PostgreSQL
+  A->>DB: Acquire session advisory lease
+  DB-->>A: Granted
+  B->>DB: Try same cluster/program lease
+  DB-->>B: Denied
+  loop Poll interval
+    A->>DB: Verify lease session is alive
+    A->>DB: Commit events and cursor atomically
+    A->>DB: Update indexing heartbeat
+  end
+  A->>DB: Reconcile Product snapshot
+  A->>DB: Update reconciliation heartbeat
+  Note over DB: API health requires both recent heartbeats and no stage errors
+```
+
+The indexer lease is keyed by cluster and program ID. Polling and reconciliation health are tracked independently so success in one subsystem cannot clear an error in the other. The worker fails closed if its lease connection is lost.
+
+## Deployment topology
+
+A production deployment should separate the API, indexer, and database operationally. Use a managed PostgreSQL service with migrations and backups, shared challenge/rate-limit storage for multiple API replicas, a dedicated RPC provider, TLS termination, secret management, structured logs, metrics, and alerting. Localnet remains the default developer environment until a real program ID and deployment process are approved.

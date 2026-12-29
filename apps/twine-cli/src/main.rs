@@ -89,6 +89,12 @@ enum ProductCommand {
         name: String,
         price: u64,
     },
+    Update {
+        store: String,
+        sku: String,
+        name: String,
+        price: u64,
+    },
     Delete {
         store: String,
         sku: String,
@@ -106,6 +112,14 @@ enum StockCommand {
         store: String,
         sku: String,
         quantity: u64,
+    },
+    Adjust {
+        store: String,
+        sku: String,
+        #[arg(allow_hyphen_values = true)]
+        delta: i64,
+        reason: String,
+        external_reference: Option<String>,
     },
 }
 
@@ -284,6 +298,35 @@ async fn main() -> Result<(), Box<dyn Error>> {
                         &[product.to_string(), sku.to_string()],
                     );
                 }
+                ProductCommand::Update {
+                    store,
+                    sku,
+                    name,
+                    price,
+                } => {
+                    let store = parse_pubkey(&store, "store")?;
+                    let sku = Sku::parse(sku)?;
+                    let name = name.trim().to_owned();
+                    Product::new(sku.clone(), name.clone(), price)?;
+                    if name.as_bytes().len() > 64 {
+                        return Err("product name exceeds 64 UTF-8 bytes".into());
+                    }
+                    let (product, _) = derive_product_pda(&store, &sku, &program_id);
+                    let mut args = Vec::new();
+                    encode_string(&name, &mut args);
+                    args.extend_from_slice(&price.to_le_bytes());
+                    let instruction = anchor_instruction(
+                        program_id,
+                        "update_product",
+                        vec![
+                            AccountMeta::new_readonly(store, false),
+                            AccountMeta::new(product, false),
+                            AccountMeta::new_readonly(authority, true),
+                        ],
+                        &args,
+                    );
+                    submit(&chain, instruction, signer).await?;
+                }
                 ProductCommand::Delete { store, sku } => {
                     let store = parse_pubkey(&store, "store")?;
                     let sku = Sku::parse(sku)?;
@@ -306,35 +349,103 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let signer = payer(cli.keypair.as_deref())?;
             let authority = signer.pubkey();
             let chain = ChainClient::new(cli.rpc_url, program_id);
-            let (store_text, sku_text, quantity, instruction_name) = match command {
+            match command {
                 StockCommand::Add {
                     store,
                     sku,
                     quantity,
-                } => (store, sku, quantity, "increase_stock"),
+                } => {
+                    if quantity == 0 {
+                        return Err("quantity must be greater than zero".into());
+                    }
+                    let store = parse_pubkey(&store, "store")?;
+                    let sku = Sku::parse(sku)?;
+                    let (product, _) = derive_product_pda(&store, &sku, &program_id);
+                    let instruction = anchor_instruction(
+                        program_id,
+                        "increase_stock",
+                        vec![
+                            AccountMeta::new_readonly(store, false),
+                            AccountMeta::new(product, false),
+                            AccountMeta::new_readonly(authority, true),
+                        ],
+                        &quantity.to_le_bytes(),
+                    );
+                    submit(&chain, instruction, signer).await?;
+                }
                 StockCommand::Remove {
                     store,
                     sku,
                     quantity,
-                } => (store, sku, quantity, "decrease_stock"),
-            };
-            if quantity == 0 {
-                return Err("quantity must be greater than zero".into());
+                } => {
+                    if quantity == 0 {
+                        return Err("quantity must be greater than zero".into());
+                    }
+                    let store = parse_pubkey(&store, "store")?;
+                    let sku = Sku::parse(sku)?;
+                    let (product, _) = derive_product_pda(&store, &sku, &program_id);
+                    let instruction = anchor_instruction(
+                        program_id,
+                        "decrease_stock",
+                        vec![
+                            AccountMeta::new_readonly(store, false),
+                            AccountMeta::new(product, false),
+                            AccountMeta::new_readonly(authority, true),
+                        ],
+                        &quantity.to_le_bytes(),
+                    );
+                    submit(&chain, instruction, signer).await?;
+                }
+                StockCommand::Adjust {
+                    store,
+                    sku,
+                    delta,
+                    reason,
+                    external_reference,
+                } => {
+                    if delta == 0 {
+                        return Err("stock delta must be non-zero".into());
+                    }
+                    let reason_code = match reason.as_str() {
+                        "purchase" => 1u8,
+                        "sale" => 2,
+                        "return" => 3,
+                        "damage" => 4,
+                        "transfer-in" => 5,
+                        "transfer-out" => 6,
+                        "correction" => 7,
+                        _ => return Err("reason must be purchase, sale, return, damage, transfer-in, transfer-out, or correction".into()),
+                    };
+                    if let Some(reference) = external_reference.as_ref() {
+                        if reference.trim().is_empty() || reference.as_bytes().len() > 64 {
+                            return Err("external reference must contain 1..=64 UTF-8 bytes".into());
+                        }
+                    }
+                    let store = parse_pubkey(&store, "store")?;
+                    let sku = Sku::parse(sku)?;
+                    let (product, _) = derive_product_pda(&store, &sku, &program_id);
+                    let mut args = delta.to_le_bytes().to_vec();
+                    args.push(reason_code);
+                    match external_reference {
+                        Some(reference) => {
+                            args.push(1);
+                            encode_string(&reference, &mut args);
+                        }
+                        None => args.push(0),
+                    }
+                    let instruction = anchor_instruction(
+                        program_id,
+                        "adjust_stock",
+                        vec![
+                            AccountMeta::new_readonly(store, false),
+                            AccountMeta::new(product, false),
+                            AccountMeta::new_readonly(authority, true),
+                        ],
+                        &args,
+                    );
+                    submit(&chain, instruction, signer).await?;
+                }
             }
-            let store = parse_pubkey(&store_text, "store")?;
-            let sku = Sku::parse(sku_text)?;
-            let (product, _) = derive_product_pda(&store, &sku, &program_id);
-            let instruction = anchor_instruction(
-                program_id,
-                instruction_name,
-                vec![
-                    AccountMeta::new_readonly(store, false),
-                    AccountMeta::new(product, false),
-                    AccountMeta::new_readonly(authority, true),
-                ],
-                &quantity.to_le_bytes(),
-            );
-            submit(&chain, instruction, signer).await?;
         }
     }
 
@@ -357,6 +468,27 @@ mod tests {
             "SKU-1",
             "Widget",
             "250"
+        ])
+        .is_ok());
+        assert!(Cli::try_parse_from([
+            "twine",
+            "product",
+            "update",
+            "Store111111111111111111111111111111111111",
+            "SKU-1",
+            "Widget Pro",
+            "375"
+        ])
+        .is_ok());
+        assert!(Cli::try_parse_from([
+            "twine",
+            "stock",
+            "adjust",
+            "Store111111111111111111111111111111111111",
+            "SKU-1",
+            "-3",
+            "sale",
+            "ORDER-42"
         ])
         .is_ok());
     }
