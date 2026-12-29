@@ -874,7 +874,10 @@ mod tests {
         }
         drop(buckets);
         assert!(!allow_rate_limit(&state, "new-peer-at-capacity", false));
-        assert_eq!(state.rate_limits.lock().unwrap().len(), MAX_RATE_LIMIT_BUCKETS);
+        assert_eq!(
+            state.rate_limits.lock().unwrap().len(),
+            MAX_RATE_LIMIT_BUCKETS
+        );
     }
 
     #[test]
