@@ -642,12 +642,18 @@ async fn rate_limit_middleware(
     let peer = request
         .extensions()
         .get::<axum::extract::ConnectInfo<SocketAddr>>()
-        .map(|connect| connect.0.to_string())
+        .map(|connect| rate_limit_peer(connect.0))
         .unwrap_or_else(|| "unknown-client".to_owned());
     if !allow_rate_limit(&state, &peer, is_get) {
         return ApiError::TooManyRequests.into_response();
     }
     next.run(request).await
+}
+
+fn rate_limit_peer(peer: SocketAddr) -> String {
+    // Source ports are ephemeral and change across TCP connections. Rate
+    // limiting must follow the client IP rather than an individual socket.
+    peer.ip().to_string()
 }
 
 fn allow_rate_limit(state: &AppState, peer: &str, is_get: bool) -> bool {
@@ -799,7 +805,7 @@ mod tests {
             "-1+2",
             "@SUM(A1)",
             "  =1+1",
-            "\\t@SUM(A1)",
+            "\t@SUM(A1)",
         ] {
             let escaped = csv_escape(value);
             assert!(escaped.starts_with("\"'"), "unsafe CSV cell: {value:?}");
@@ -985,6 +991,13 @@ mod tests {
             authenticated_wallet(&expired_headers, &state),
             Err(ApiError::Unauthorized(_))
         ));
+    }
+
+    #[test]
+    fn rate_limit_peer_ignores_ephemeral_source_port() {
+        let first: SocketAddr = "203.0.113.10:41000".parse().unwrap();
+        let second: SocketAddr = "203.0.113.10:52000".parse().unwrap();
+        assert_eq!(rate_limit_peer(first), rate_limit_peer(second));
     }
 
     #[test]
