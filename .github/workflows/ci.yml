@@ -54,6 +54,11 @@ jobs:
           corepack enable
           yarn install --non-interactive
           yarn tsc --noEmit
+      - name: Install and build wallet web client
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefix apps/twine-web
+          npm ci --no-audit --no-fund --prefix apps/twine-web
+          npm run build --prefix apps/twine-web
       - name: Format Rust sources
         run: |
           cargo fmt --all
@@ -63,7 +68,7 @@ jobs:
         if: startsWith(github.ref, 'refs/heads/feat/')
         run: |
           git add -u
-          git add Cargo.lock programs/Cargo.lock programs/yarn.lock
+          git add Cargo.lock programs/Cargo.lock programs/yarn.lock apps/twine-web/package-lock.json
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
