@@ -1,5 +1,3 @@
-BEGIN;
-
 CREATE TABLE IF NOT EXISTS indexed_transactions (
     cluster TEXT NOT NULL,
     signature TEXT NOT NULL,
@@ -62,4 +60,3 @@ CREATE TABLE IF NOT EXISTS product_projection (
     UNIQUE (cluster, store_address, sku)
 );
 
-COMMIT;
