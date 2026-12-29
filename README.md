@@ -39,6 +39,9 @@ flowchart TB
 
 **Authority rule:** Solana accounts remain the source of truth for current ownership, manager authorization, product attributes, and stock. PostgreSQL is a rebuildable read model for event history and search; it must never independently authorize a mutation or silently override on-chain state.
 
+
+The indexer uses a PostgreSQL advisory lease per cluster/program pair to prevent competing workers from advancing the same cursor. Its poll and reconciliation heartbeats are independent. API inventory quantities and monetary minor-unit values are emitted as decimal strings so JavaScript clients preserve the full on-chain `u64` range.
+
 ## Current invariants
 
 - SKU values are normalized to uppercase and limited to 32 UTF-8 bytes.
