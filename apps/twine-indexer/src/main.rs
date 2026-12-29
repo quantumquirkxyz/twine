@@ -976,6 +976,13 @@ async fn main() -> Result<()> {
 
     let mut last_reconciliation = Instant::now() - Duration::from_secs(60);
     loop {
+        // Fail closed if the dedicated lease session has disconnected. A
+        // disconnected PostgreSQL session releases its advisory lock.
+        let _: i32 = sqlx::query_scalar("SELECT 1")
+            .fetch_one(&mut leader_connection)
+            .await
+            .context("indexer leader lease connection was lost")?;
+
         match run_once(&client, &pool, &config).await {
             Ok(count) => {
                 if let Err(heartbeat_error) =
