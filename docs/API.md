@@ -39,3 +39,9 @@ The API requires `DATABASE_URL` and `TWINE_CLUSTER` to query the matching indexe
 
 - `GET /v1/stores/{store}/indexing-status` returns the last confirmed Product PDA snapshot slot, last indexed transaction slot, estimated slot lag, and the count of mismatches between the latest movement event stock and reconciled on-chain Product stock.
 - This endpoint is Store-authenticated. A missing status row means the indexer has not completed its first reconciliation yet.
+
+## Authentication and shared limits
+
+Wallet challenges are persisted in PostgreSQL, expire after five minutes, and are consumed atomically after signature verification. The JWT lifetime is 15 minutes. Challenge replay protection and rate-limit counters are shared across API instances through the database.
+
+Rate limits are 300 GET requests and 60 non-GET requests per client IP per rolling 60-second window. The API uses the direct TCP peer address. When deployed behind a reverse proxy, configure network-level client-IP handling at the trusted edge; the API does not trust arbitrary `X-Forwarded-For` values. Configure `TWINE_WEB_ORIGIN` to the exact browser origin allowed by CORS.
