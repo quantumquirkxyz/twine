@@ -17,7 +17,7 @@ twine-chain = { path = "../../crates/twine-chain" }
 clap = { version = "4.5", features = ["derive", "env"] }
 comfy-table = "7.1"
 sha2 = "0.11"
-solana-sdk = "2.1.21"
+solana-sdk = "5.0.0"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints]
