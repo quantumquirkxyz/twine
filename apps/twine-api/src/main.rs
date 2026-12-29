@@ -10,6 +10,7 @@ use axum::{
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
 use rand::{distributions::Alphanumeric, Rng};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use solana_sdk::{pubkey::Pubkey, signature::Signature};
 use std::{
     collections::HashMap,
@@ -515,7 +516,9 @@ mod tests {
     use super::*;
 
     fn encoded_store(owner: Pubkey, managers: &[Pubkey]) -> Vec<u8> {
+        let discriminator = Sha256::digest(b"account:Store");
         let mut data = vec![0_u8; 580];
+        data[..8].copy_from_slice(&discriminator[..8]);
         data[8..40].copy_from_slice(owner.as_ref());
         data[41] = managers.len() as u8;
         for (index, manager) in managers.iter().enumerate() {
@@ -585,4 +588,23 @@ mod tests {
             wallet.to_string()
         );
     }
+    #[test]
+    fn csv_export_quotes_fields_and_escapes_embedded_quotes() {
+        let report = InventoryReport {
+            product_count: 1,
+            total_units: 2,
+            total_valuation_minor: 500,
+            products: vec![twine_core::ProductReport {
+                sku: "SKU,1".to_owned(),
+                name: "Widget \"Pro\"".to_owned(),
+                unit_price_minor: 250,
+                quantity: 2,
+                line_value_minor: 500,
+            }],
+        };
+        let csv = report_to_csv(&report);
+        assert!(csv.contains("\"SKU,1\""));
+        assert!(csv.contains("\"Widget \"\"Pro\"\"\""));
+    }
+
 }
