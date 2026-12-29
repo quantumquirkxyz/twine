@@ -359,7 +359,7 @@ async fn issue_or_reuse_challenge_db(
         .execute(&mut *tx)
         .await
         .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?;
-    sqlx::query("INSERT INTO auth_challenges (wallet, message, expires_at) VALUES ($1,$2,$3) ON CONFLICT (wallet) DO NOTHING")
+    let inserted = sqlx::query("INSERT INTO auth_challenges (wallet, message, expires_at) VALUES ($1,$2,$3) ON CONFLICT (wallet) DO NOTHING")
         .bind(wallet.to_string())
         .bind(&candidate.message)
         .bind(i64::try_from(candidate.expires_at).map_err(|_| ApiError::Internal("challenge expiry overflow".to_owned()))?)
@@ -374,6 +374,19 @@ async fn issue_or_reuse_challenge_db(
     .fetch_one(&mut *tx)
     .await
     .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?;
+
+    if inserted.rows_affected() == 1 {
+        let active_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM auth_challenges WHERE consumed_at IS NULL AND expires_at > $1",
+        )
+        .bind(now_i64)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?;
+        if active_count > MAX_ACTIVE_CHALLENGES {
+            return Err(ApiError::TooManyRequests);
+        }
+    }
 
     let challenge = if current.2.is_none() && current.1 > now_i64 {
         Challenge { message: current.0, expires_at: u64::try_from(current.1).unwrap_or_default() }
@@ -963,7 +976,7 @@ async fn allow_rate_limit_db(database: &PgPool, peer: &str, is_get: bool) -> Res
     .bind(limit)
     .fetch_optional(database)
     .await?;
-    if now % RATE_LIMIT_WINDOW_SECONDS == 0 {
+    if now % RATE_LIMIT_WINDOW_SECONDS < 2 {
         sqlx::query("DELETE FROM api_rate_limits WHERE expires_at < $1")
             .bind(now)
             .execute(database)
