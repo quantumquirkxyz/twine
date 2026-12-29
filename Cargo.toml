@@ -1,8 +1,23 @@
-[package]
-name = "twine"
+[workspace]
+resolver = "2"
+members = [
+    "crates/twine-core",
+    "crates/twine-chain",
+    "apps/twine-cli",
+    "apps/twine-api",
+]
+exclude = ["programs", "examples/banking_system"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2021"
-description = "A small demonstration of ownership, borrowing, and references via string concatenation."
 license = "MIT"
+repository = "https://github.com/quantumquirkxyz/twine"
+rust-version = "1.82"
 
-[dependencies]
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = "warn"
+pedantic = "warn"

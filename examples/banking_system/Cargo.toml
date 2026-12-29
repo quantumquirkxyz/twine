@@ -1,0 +1,11 @@
+[package]
+name = "banking-system-example"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "twine"
+path = "src/lib.rs"
+
+[dependencies]

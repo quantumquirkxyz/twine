@@ -1,0 +1,73 @@
+name: Rust CI
+
+on:
+  push:
+    branches: ["main", "feat/**"]
+  pull_request:
+    branches: ["main"]
+
+concurrency:
+  group: twine-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Workspace, Anchor host tests, and container build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: Generate workspace lockfiles
+        run: |
+          cargo generate-lockfile
+          cargo generate-lockfile --manifest-path programs/Cargo.toml
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install Anchor test dependencies and type-check
+        working-directory: programs
+        run: |
+          corepack enable
+          yarn install --non-interactive
+          yarn tsc --noEmit
+      - name: Format Rust sources
+        run: |
+          cargo fmt --all
+          cargo fmt --manifest-path programs/Cargo.toml --all
+          cargo fmt --manifest-path examples/banking_system/Cargo.toml --all
+      - name: Persist lockfiles and formatting on feature branches
+        if: startsWith(github.ref, 'refs/heads/feat/')
+        run: |
+          git add -u
+          git add Cargo.lock programs/Cargo.lock programs/yarn.lock
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "build: lock workspace dependencies and format Rust sources"
+            git fetch origin "${GITHUB_REF_NAME}"
+            git rebase "origin/${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+      - name: Verify formatting
+        run: |
+          cargo fmt --all -- --check
+          cargo fmt --manifest-path programs/Cargo.toml --all -- --check
+          cargo fmt --manifest-path examples/banking_system/Cargo.toml --all -- --check
+      - name: Run workspace tests
+        run: cargo test --workspace --all-targets --locked
+      - name: Test preserved banking example
+        run: cargo test --manifest-path examples/banking_system/Cargo.toml
+      - name: Run Anchor program unit tests
+        run: cargo test --manifest-path programs/Cargo.toml --workspace --locked
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -A clippy::pedantic
+      - name: Build API container
+        run: docker build --tag twine-api:ci .

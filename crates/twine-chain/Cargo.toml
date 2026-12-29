@@ -1,0 +1,18 @@
+[package]
+name = "twine-chain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Solana RPC and PDA integration for Twine"
+
+[dependencies]
+twine-core = { path = "../twine-core" }
+solana-client = "2.1.21"
+solana-sdk = "2.1.21"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "sync", "macros"] }
+
+[lints]
+workspace = true

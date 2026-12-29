@@ -1,0 +1,9 @@
+/target
+/programs/target
+/programs/node_modules
+/programs/yarn-error.log
+.env
+.env.*
+!.env.example
+.anchor/
+.DS_Store

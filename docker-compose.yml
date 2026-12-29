@@ -1,0 +1,16 @@
+services:
+  twine-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: twine-api:local
+    ports:
+      - "${TWINE_API_PORT:-3000}:3000"
+    environment:
+      TWINE_API_ADDR: 0.0.0.0:3000
+      TWINE_RPC_URL: ${TWINE_RPC_URL:-http://host.docker.internal:8899}
+      TWINE_PROGRAM_ID: ${TWINE_PROGRAM_ID:-Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in your environment}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

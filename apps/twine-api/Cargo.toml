@@ -1,0 +1,25 @@
+[package]
+name = "twine-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Twine HTTP API"
+
+[dependencies]
+twine-core = { path = "../../crates/twine-core" }
+twine-chain = { path = "../../crates/twine-chain" }
+axum = "0.7"
+jsonwebtoken = "9"
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+solana-sdk = "2.1.21"
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.5", features = ["trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[lints]
+workspace = true
