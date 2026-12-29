@@ -338,7 +338,8 @@ fn decode_program_logs(logs: &[String], program_id: &str) -> Result<Vec<(i32, Ev
                 let current_ordinal = ordinal;
                 ordinal = ordinal.checked_add(1).context("event ordinal overflow")?;
                 let bytes = BASE64.decode(encoded)?;
-                if let Some(event) = decode_event(&bytes)? {
+                if let Some(mut event) = decode_event(&bytes)? {
+                    event.payload["raw_event_base64"] = json!(encoded);
                     events.push((current_ordinal, event));
                 }
             }
@@ -537,13 +538,51 @@ async fn persist_transaction(
     .execute(&mut *tx)
     .await?;
 
-    for (ordinal, event) in events {
-        persist_event(&mut tx, &config.cluster, &info.signature, slot, ordinal, event).await?;
+    for (ordinal, event) in &events {
+        if event.event_type == "StockChanged" {
+            let has_versioned_movement = events.iter().any(|(_, candidate)| {
+                candidate.event_type == "InventoryMovementRecorded"
+                    && candidate.store_address == event.store_address
+                    && candidate.sku == event.sku
+                    && candidate.quantity_delta == event.quantity_delta
+                    && candidate.resulting_stock == event.resulting_stock
+            });
+            if has_versioned_movement {
+                // The legacy event is emitted alongside the canonical event
+                // for compatibility. Do not double-count it in the history API.
+                continue;
+            }
+        }
+        persist_event(
+            &mut tx,
+            &config.cluster,
+            &info.signature,
+            slot,
+            *ordinal,
+            clone_event_record(event),
+        )
+        .await?;
     }
 
     persist_cursor(&mut tx, config, slot, &info.signature).await?;
     tx.commit().await?;
     Ok(())
+}
+
+fn clone_event_record(event: &EventRecord) -> EventRecord {
+    EventRecord {
+        event_type: event.event_type,
+        store_address: event.store_address.clone(),
+        product_address: event.product_address.clone(),
+        sku: event.sku.clone(),
+        schema_version: event.schema_version,
+        actor_wallet: event.actor_wallet.clone(),
+        quantity_delta: event.quantity_delta.clone(),
+        resulting_stock: event.resulting_stock.clone(),
+        reason_code: event.reason_code.clone(),
+        external_reference: event.external_reference.clone(),
+        payload: event.payload.clone(),
+    }
 }
 
 async fn persist_event(
