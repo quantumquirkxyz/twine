@@ -110,10 +110,11 @@ export default function App() {
         setStoreInput(address);
         const account = await connection.getAccountInfo(deriveStore(publicKey), "confirmed");
         if (cancelled) return;
-        setStoreReady(Boolean(account));
+        setStoreReady(false);
         if (account) {
           const authorization = await api<{ role: Role }>("/v1/stores/" + address + "/authorization", verified.access_token);
           setRole(authorization.role);
+          setStoreReady(true);
           await refresh(verified.access_token, address);
           setStatus("Wallet authenticated. Current inventory is loaded from Solana; history is indexed asynchronously.");
         } else {
@@ -164,13 +165,14 @@ export default function App() {
     setBusy(true); setError("");
     try {
       const selected = new PublicKey(storeInput.trim());
+      setStoreAddress(selected.toBase58());
+      setStoreReady(false);
+      setRole(null);
       const account = await connection.getAccountInfo(selected, "confirmed");
       if (!account) {
-        setStoreReady(false); setRole(null);
         throw new Error("No Store account exists at the supplied address.");
       }
       const authorization = await api<{ role: Role }>("/v1/stores/" + selected.toBase58() + "/authorization", token);
-      setStoreAddress(selected.toBase58());
       setStoreReady(true);
       setRole(authorization.role);
       await refresh(token, selected.toBase58());
