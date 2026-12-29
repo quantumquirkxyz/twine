@@ -27,7 +27,7 @@ use std::{
 use tokio::net::TcpListener;
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
 use twine_chain::{ChainClient, ChainError, OnChainProduct};
-use twine_core::{Inventory, InventoryReport, Product, ProductReport, Sku};
+use twine_core::{Inventory, InventoryReport, Product, Sku};
 
 const JWT_TTL_SECONDS: u64 = 15 * 60;
 const CHALLENGE_TTL_SECONDS: u64 = 5 * 60;
@@ -1153,6 +1153,38 @@ mod tests {
             wallet.to_string()
         );
     }
+    #[test]
+    fn api_inventory_values_serialize_as_decimal_strings_without_u64_loss() {
+        let product = ProductView {
+            address: "product".to_owned(),
+            sku: "MAX".to_owned(),
+            name: "Maximum".to_owned(),
+            price_minor: u64::MAX.to_string(),
+            stock: u64::MAX.to_string(),
+        };
+        let encoded = serde_json::to_value(product).unwrap();
+        assert_eq!(encoded["price_minor"], u64::MAX.to_string());
+        assert_eq!(encoded["stock"], u64::MAX.to_string());
+
+        let report = InventoryReportPage {
+            product_count: 1,
+            total_units: u64::MAX.to_string(),
+            total_valuation_minor: u64::MAX.to_string(),
+            limit: 100,
+            offset: 0,
+            products: vec![ProductReportView {
+                sku: "MAX".to_owned(),
+                name: "Maximum".to_owned(),
+                unit_price_minor: u64::MAX.to_string(),
+                quantity: u64::MAX.to_string(),
+                line_value_minor: u64::MAX.to_string(),
+            }],
+        };
+        let encoded = serde_json::to_value(report).unwrap();
+        assert_eq!(encoded["total_units"], u64::MAX.to_string());
+        assert_eq!(encoded["products"][0]["quantity"], u64::MAX.to_string());
+    }
+
     #[test]
     fn csv_export_neutralizes_spreadsheet_formula_fields() {
         for value in [
