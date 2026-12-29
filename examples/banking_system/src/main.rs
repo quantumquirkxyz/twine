@@ -42,14 +42,10 @@ fn main() {
     let checking_balance = checking.balance();
     println!(
         "Account {} ({}): balance = {:.2}",
-        savings.account_number,
-        savings.holder_name,
-        savings_balance
+        savings.account_number, savings.holder_name, savings_balance
     );
     println!(
         "Account {} ({}): balance = {:.2}",
-        checking.account_number,
-        checking.holder_name,
-        checking_balance
+        checking.account_number, checking.holder_name, checking_balance
     );
 }
