@@ -1,5 +1,24 @@
-# Solana program
+# Solana / Anchor workspace
 
-The Anchor program is intentionally maintained outside the root Cargo workspace so Anchor's generated workspace and toolchain configuration do not interfere with the Rust application workspace.
+This directory is an independent Anchor workspace. It is deliberately excluded from the root application Cargo workspace.
 
-The program crate will be added in a subsequent implementation stage.
+## Layout
+
+- `Cargo.toml`: standalone Anchor Cargo workspace.
+- `Anchor.toml`: Anchor CLI configuration.
+- `programs/twine-program`: on-chain inventory program.
+- `tests/twine.ts`: local-validator integration tests.
+- `package.json`: TypeScript test tooling.
+
+## Commands
+
+From this directory:
+
+```sh
+yarn install
+cargo test --workspace
+anchor build
+anchor test
+```
+
+The root CI runs Anchor host-side Rust unit tests and TypeScript type-checking. Running `anchor test` with a local validator is the end-to-end instruction validation step.
