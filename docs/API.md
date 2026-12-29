@@ -23,3 +23,14 @@ The caller's wallet is extracted from the JWT. The API reads the current Store a
 - Add `?format=csv` to export the report page as CSV. CSV begins with a metadata comment containing the full-report totals and page window, followed by the product rows.
 
 Report totals are computed over the complete Store inventory before pagination. Product rows are deterministically ordered by SKU. All prices and valuations use integer minor currency units; currency and exponent are deployment-level business configuration.
+
+## Inventory movement history
+
+- `GET /v1/stores/{store}/movements` returns confirmed, indexed events for a Store.
+- Add `?sku=SKU-1` to filter by normalized SKU.
+- Pagination uses `limit` (default 100, range 1–500) and `offset`.
+- Each row includes transaction signature, event ordinal, slot, event type, schema version, actor when known, signed quantity delta, resulting stock, reason code, optional external reference, and decoded payload.
+- History is an eventually consistent projection. It can lag Solana confirmation; current stock and authorization continue to come from Solana accounts.
+- The endpoint is restricted to the Store owner and currently authorized managers. A revoked manager loses access because role checks are performed against current chain state.
+
+The API requires `DATABASE_URL` and `TWINE_CLUSTER` to query the matching indexer projection. It applies the shared SQL migrations at startup.
