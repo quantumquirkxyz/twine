@@ -538,6 +538,9 @@ async fn list_products(
     for (address, account) in accounts {
         let product = OnChainProduct::decode(address, &account.data)
             .map_err(|error| ApiError::Upstream(error.to_string()))?;
+        product
+            .validate(state.chain.program_id())
+            .map_err(|error| ApiError::Upstream(error.to_string()))?;
         if product.store != store {
             return Err(ApiError::Upstream(
                 "Product account references a different Store".to_owned(),
@@ -708,6 +711,9 @@ async fn get_inventory_report(
     let mut inventory = Inventory::new();
     for (address, account) in accounts {
         let on_chain = OnChainProduct::decode(address, &account.data)
+            .map_err(|error| ApiError::Upstream(error.to_string()))?;
+        on_chain
+            .validate(state.chain.program_id())
             .map_err(|error| ApiError::Upstream(error.to_string()))?;
         if on_chain.store != store {
             return Err(ApiError::Upstream(
