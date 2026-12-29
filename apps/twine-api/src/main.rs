@@ -244,6 +244,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let app = Router::new()
         .route("/health", get(health))
+        .route("/ready", get(readiness))
         .route("/v1/auth/challenge", post(create_challenge))
         .route("/v1/auth/verify", post(verify_challenge))
         .route(
@@ -284,6 +285,16 @@ async fn health() -> Json<ApiMessage> {
     Json(ApiMessage {
         message: "twine-api is alive".to_owned(),
     })
+}
+
+async fn readiness(State(state): State<AppState>) -> Result<Json<serde_json::Value>, ApiError> {
+    let database = state.database.as_ref()
+        .ok_or_else(|| ApiError::Internal("readiness database is not configured".to_owned()))?;
+    let _: i32 = sqlx::query_scalar("SELECT 1")
+        .fetch_one(database)
+        .await
+        .map_err(|_| ApiError::Upstream("database is not ready".to_owned()))?;
+    Ok(Json(serde_json::json!({ "status": "ready", "cluster": state.cluster })))
 }
 
 async fn create_challenge(
@@ -951,6 +962,9 @@ async fn rate_limit_middleware(
     request: Request<axum::body::Body>,
     next: Next,
 ) -> Response {
+    if request.uri().path() == "/health" {
+        return next.run(request).await;
+    }
     let is_get = request.method() == Method::GET;
     let peer = request
         .extensions()
