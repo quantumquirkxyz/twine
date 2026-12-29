@@ -1,32 +1,50 @@
 # Twine indexer
 
-This directory contains the initial PostgreSQL projection schema for the planned event indexer. It is not yet a running indexer service.
+The `twine-indexer` binary polls Solana's confirmed transaction history for the configured program ID and maintains an append-only PostgreSQL event projection.
 
-## Schema
+## Runtime
 
-Apply migrations in lexical order using a migration runner. The first migration provides:
+Required environment:
 
-- transaction identity and execution metadata;
-- immutable, uniquely identified program event records;
-- durable per-program ingestion cursors;
-- a rebuildable product projection;
-- indexes for store, product, and actor movement-history queries.
+- `DATABASE_URL`: PostgreSQL connection string.
+- `TWINE_RPC_URL`: Solana JSON-RPC endpoint.
+- `TWINE_PROGRAM_ID`: deployed program address (defaults to the checked-in Localnet placeholder).
+- `TWINE_CLUSTER`: projection namespace such as `localnet`, `devnet`, or `mainnet-beta`.
 
-The event identity is (cluster, signature, event_ordinal). Consumers must insert transaction metadata and events in one database transaction. Duplicate delivery must be treated as a successful no-op only after verifying that the existing identity has the same payload.
+Optional:
 
-## Required ingestion behavior
+- `TWINE_INDEXER_START_SLOT`: initial backfill boundary when no cursor exists (default `0`, meaning all available history).
+- `TWINE_INDEXER_POLL_INTERVAL_MS`: polling interval, minimum 250 ms (default `2000`).
+- `RUST_LOG`: tracing filter.
 
-1. Subscribe or poll for transactions involving the configured program ID.
-2. Fetch and verify transaction metadata; ignore failed transactions.
-3. Decode only events emitted by the configured program ID.
-4. Preserve slot, signature, event ordinal, raw payload, and schema version.
-5. Insert event rows idempotently and advance the cursor atomically.
-6. Update projections in the same transaction as event insertion.
-7. Reconcile projected product stock against on-chain Product accounts.
-8. Expose indexing lag and reconciliation mismatches as health signals.
+At startup the service applies embedded SQL migrations. It scans signature pages backwards until it reaches the persisted signature cursor, then processes the unindexed range oldest-first. A missing cursor signature causes a hard error rather than silently skipping a possible gap. Failed transactions are not written to the event tables, but their signatures advance the cursor so the poller does not retry them forever.
 
-The indexer must not submit inventory mutations and must not be used as an authorization source. Solana accounts remain authoritative.
+Each successful transaction, its decoded events, and the cursor advancement are committed in one PostgreSQL transaction. Duplicate event delivery is idempotent only when the existing event identity has the same JSON payload; a conflicting payload stops ingestion. The process is designed as a single active poller per (cluster, program ID); do not run multiple replicas against the same cursor without adding a database lease/advisory lock.
 
-## Status
+## Event decoding
 
-The migration is a schema foundation only. The poller/subscriber, decoder, migration runner, replay engine, API integration, and end-to-end tests remain required before Stage 2 can be considered complete.
+The decoder verifies that a `Program data:` log line was emitted while the configured program ID is the active invocation. It tracks event ordinal across all data logs emitted by that program, preserves raw event fields in JSONB, and decodes the known Anchor event discriminators:
+
+- `StoreInitialized`
+- `ManagerChanged`
+- `ProductRegistered`
+- `ProductUpdated`
+- `StockChanged`
+- `InventoryMovementRecorded` schema version 1
+- `ProductDeleted`
+
+Unsupported movement schema versions and malformed recognized events stop the current cycle without advancing the cursor. Unknown event discriminators are skipped while retaining their ordinal position.
+
+The `InventoryMovementRecorded` wire layout and reason enum discriminants are specified in [ADR 0006](../../docs/adr/0006-versioned-inventory-movement-events.md).
+
+## Local execution
+
+```sh
+DATABASE_URL=postgres://twine:twine@localhost:5432/twine \
+TWINE_RPC_URL=http://127.0.0.1:8899 \
+TWINE_PROGRAM_ID=Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b \
+TWINE_CLUSTER=localnet \
+cargo run -p twine-indexer
+```
+
+The current service provides confirmed event ingestion and a rebuildable history table. Product account reconciliation, materialized product projections, historical API endpoints, and multi-instance leasing remain separate completion gates; the presence of the initial `product_projection` table does not imply those capabilities are implemented.
