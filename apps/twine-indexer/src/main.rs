@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use solana_sdk::pubkey::Pubkey;
-use sqlx::{postgres::PgPoolOptions, PgPool, Postgres, Transaction};
+use sqlx::{postgres::{PgConnection, PgPoolOptions}, Connection, PgPool, Postgres, Transaction};
 use std::{
     env,
     str::FromStr,
@@ -869,16 +869,45 @@ async fn run_once(client: &Client, pool: &PgPool, config: &Config) -> Result<usi
     Ok(processed)
 }
 
-async fn record_indexer_error(pool: &PgPool, config: &Config, message: &str) -> Result<()> {
-    let message: String = message.chars().take(512).collect();
+async fn record_indexer_poll_success(pool: &PgPool, config: &Config) -> Result<()> {
     sqlx::query(
-        "INSERT INTO indexer_health (cluster, program_id, last_error) VALUES ($1,$2,$3)          ON CONFLICT (cluster, program_id) DO UPDATE SET last_error=EXCLUDED.last_error, updated_at=NOW()",
+        "UPDATE indexer_health SET last_indexed_at = NOW(), indexing_error = NULL, \
+         last_error = CASE WHEN reconciliation_error IS NULL THEN NULL ELSE last_error END, \
+         updated_at = NOW() WHERE cluster = $1 AND program_id = $2",
     )
     .bind(&config.cluster)
     .bind(&config.program_id)
-    .bind(message)
     .execute(pool)
     .await?;
+    Ok(())
+}
+
+async fn record_indexer_error(
+    pool: &PgPool,
+    config: &Config,
+    stage: &str,
+    message: &str,
+) -> Result<()> {
+    let message: String = message.chars().take(512).collect();
+    let query = match stage {
+        "indexing" => {
+            "INSERT INTO indexer_health (cluster, program_id, last_error, indexing_error) \
+             VALUES ($1, $2, $3, $3) ON CONFLICT (cluster, program_id) DO UPDATE SET \
+             last_error = EXCLUDED.last_error, indexing_error = EXCLUDED.indexing_error, updated_at = NOW()"
+        }
+        "reconciliation" => {
+            "INSERT INTO indexer_health (cluster, program_id, last_error, reconciliation_error) \
+             VALUES ($1, $2, $3, $3) ON CONFLICT (cluster, program_id) DO UPDATE SET \
+             last_error = EXCLUDED.last_error, reconciliation_error = EXCLUDED.reconciliation_error, updated_at = NOW()"
+        }
+        _ => bail!("unknown indexer health stage: {stage}"),
+    };
+    sqlx::query(query)
+        .bind(&config.cluster)
+        .bind(&config.program_id)
+        .bind(message)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -923,6 +952,20 @@ async fn main() -> Result<()> {
         .await?;
     sqlx::migrate!("./migrations").run(&pool).await?;
 
+    // Hold a dedicated PostgreSQL session for the worker lifetime. This
+    // session-level advisory lock prevents replicas racing the same cursor.
+    let mut leader_connection = PgConnection::connect(&config.database_url).await?;
+    let lock_key = format!("twine-indexer:{}:{}", config.cluster, config.program_id);
+    let acquired: bool = sqlx::query_scalar(
+        "SELECT pg_try_advisory_lock(hashtextextended($1, 0))",
+    )
+    .bind(&lock_key)
+    .fetch_one(&mut leader_connection)
+    .await?;
+    if !acquired {
+        bail!("another indexer instance already holds the lease for {lock_key}");
+    }
+
     info!(
         program_id = %config.program_id,
         cluster = %config.cluster,
@@ -933,12 +976,20 @@ async fn main() -> Result<()> {
     let mut last_reconciliation = Instant::now() - Duration::from_secs(60);
     loop {
         match run_once(&client, &pool, &config).await {
-            Ok(0) => {}
-            Ok(count) => info!(count, "indexed confirmed transactions"),
+            Ok(count) => {
+                if let Err(heartbeat_error) =
+                    record_indexer_poll_success(&pool, &config).await
+                {
+                    error!(%heartbeat_error, "failed to persist successful indexer poll heartbeat");
+                }
+                if count > 0 {
+                    info!(count, "indexed confirmed transactions");
+                }
+            },
             Err(error) => {
                 error!(%error, "indexing cycle failed; cursor remains at last committed transaction");
                 if let Err(storage_error) =
-                    record_indexer_error(&pool, &config, &error.to_string()).await
+                    record_indexer_error(&pool, &config, "indexing", &error.to_string()).await
                 {
                     error!(%storage_error, "failed to persist indexer health error");
                 }
@@ -953,7 +1004,7 @@ async fn main() -> Result<()> {
                 Err(error) => {
                     error!(%error, "Product PDA reconciliation failed");
                     if let Err(storage_error) =
-                        record_indexer_error(&pool, &config, &error.to_string()).await
+                        record_indexer_error(&pool, &config, "reconciliation", &error.to_string()).await
                     {
                         error!(%storage_error, "failed to persist indexer health error");
                     }
