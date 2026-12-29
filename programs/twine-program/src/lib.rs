@@ -207,3 +207,36 @@ pub enum TwineError {
     #[msg("Product cannot be deleted while stock is non-zero.")] ProductHasStock,
     #[msg("Arithmetic overflow.")] ArithmeticOverflow,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn account_allocations_match_serialized_layouts() {
+        let store_data_len = 8 + 32 + 1 + 1 + (32 * MAX_MANAGERS) + 26;
+        assert_eq!(store_data_len, STORE_SPACE);
+        assert_eq!(Product::SPACE, 161);
+    }
+
+    #[test]
+    fn sku_validation_enforces_normalized_utf8_bytes() {
+        assert!(validate_sku("SKU-123").is_ok());
+        assert!(validate_sku("sku-123").is_err());
+        assert!(validate_sku(" SKU-123").is_err());
+        assert!(validate_sku("123456789012345678901234567890123").is_err());
+    }
+
+    #[test]
+    fn store_authorization_respects_owner_and_manager_set() {
+        let owner = Pubkey::new_unique();
+        let manager = Pubkey::new_unique();
+        let stranger = Pubkey::new_unique();
+        let mut managers = [Pubkey::default(); MAX_MANAGERS];
+        managers[0] = manager;
+        let store = Store { owner, bump: 1, manager_count: 1, managers, reserved: [0; 26] };
+        assert!(store.is_authorized(owner));
+        assert!(store.is_authorized(manager));
+        assert!(!store.is_authorized(stranger));
+    }
+}

@@ -4,11 +4,13 @@
 pub mod buyer;
 pub mod inventory;
 pub mod product;
+pub mod report;
 pub mod sku;
 pub mod store;
 
 pub use buyer::WALK_IN_BUYER;
 pub use inventory::{Inventory, InventoryError, InventoryItem};
 pub use product::{Product, ProductError};
+pub use report::{InventoryReport, ProductReport, ReportError};
 pub use sku::{Sku, SkuError, MAX_SKU_BYTES};
 pub use store::{Store, StoreError, WalletAddress, MAX_MANAGERS};

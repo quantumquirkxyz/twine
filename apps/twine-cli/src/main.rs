@@ -148,12 +148,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             };
             let store = parse_pubkey(&store_text, "store")?;
             let manager = parse_pubkey(&manager_text, "manager")?;
-            let mut args = manager.to_bytes().to_vec();
+            let args = manager.to_bytes().to_vec();
             let instruction = anchor_instruction(program_id, instruction_name, vec![
                 AccountMeta::new(store, false),
                 AccountMeta::new_readonly(owner, true),
             ], &args);
-            args.clear();
             let chain = ChainClient::new(cli.rpc_url, program_id);
             submit(&chain, instruction, signer).await?;
         }
@@ -165,6 +164,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 ProductCommand::Register { store, sku, name, price } => {
                     let store = parse_pubkey(&store, "store")?;
                     let sku = Sku::parse(sku)?;
+                    let name = name.trim().to_owned();
                     Product::new(sku.clone(), name.clone(), price)?;
                     if name.as_bytes().len() > 64 { return Err("product name exceeds 64 UTF-8 bytes".into()); }
                     let (product, _) = derive_product_pda(&store, &sku, &program_id);

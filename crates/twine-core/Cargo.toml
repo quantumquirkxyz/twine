@@ -8,6 +8,7 @@ rust-version.workspace = true
 description = "Chain-agnostic domain model for Twine inventory management"
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
 
 [lints]
 workspace = true

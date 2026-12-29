@@ -137,6 +137,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let program_id = Pubkey::from_str(&program_id)?;
     let jwt_secret = env::var("JWT_SECRET")
         .map_err(|_| "JWT_SECRET must be configured with a strong random secret")?;
+    if jwt_secret.as_bytes().len() < 32 {
+        return Err("JWT_SECRET must contain at least 32 bytes".into());
+    }
 
     let state = AppState {
         chain: ChainClient::new(rpc_url, program_id),

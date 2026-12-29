@@ -20,9 +20,7 @@ impl fmt::Display for InventoryError {
             Self::ProductAlreadyExists => write!(f, "product already exists"),
             Self::ProductNotFound => write!(f, "product not found"),
             Self::InvalidQuantity => write!(f, "quantity must be greater than zero"),
-            Self::InsufficientStock { available, requested } => {
-                write!(f, "insufficient stock: {available} available, {requested} requested")
-            }
+            Self::InsufficientStock { available, requested } => write!(f, "insufficient stock: {available} available, {requested} requested"),
             Self::StockOverflow => write!(f, "stock quantity overflow"),
             Self::ProductHasStock { quantity } => write!(f, "product cannot be deleted while stock is {quantity}"),
         }
@@ -52,9 +50,11 @@ impl Inventory {
     pub fn len(&self) -> usize { self.items.len() }
     pub fn is_empty(&self) -> bool { self.items.is_empty() }
 
-    pub fn get(&self, sku: &Sku) -> Option<&InventoryItem> {
-        self.items.get(sku)
+    pub fn iter(&self) -> impl Iterator<Item = (&Sku, &InventoryItem)> {
+        self.items.iter()
     }
+
+    pub fn get(&self, sku: &Sku) -> Option<&InventoryItem> { self.items.get(sku) }
 
     pub fn register(&mut self, product: Product) -> Result<(), InventoryError> {
         let sku = product.sku().clone();
