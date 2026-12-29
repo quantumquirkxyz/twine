@@ -106,6 +106,21 @@ mod tests {
     }
 
     #[test]
+    fn unicode_uppercase_expansion_is_bounded_after_normalization() {
+        assert_eq!(
+            Sku::parse("ß".repeat(16)).unwrap().as_str(),
+            "SS".repeat(16)
+        );
+        assert!(matches!(
+            Sku::parse("ß".repeat(17)),
+            Err(SkuError::TooLong {
+                actual: 34,
+                maximum: 32
+            })
+        ));
+    }
+
+    #[test]
     fn rejects_empty_and_control_characters() {
         assert_eq!(Sku::parse("  "), Err(SkuError::Empty));
         assert!(matches!(
