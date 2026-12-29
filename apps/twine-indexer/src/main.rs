@@ -24,6 +24,8 @@ use tracing::{error, info, warn};
 const PAGE_SIZE: usize = 1_000;
 const DEFAULT_MAX_SIGNATURES_PER_CYCLE: usize = 1_000;
 const MAX_MAX_SIGNATURES_PER_CYCLE: usize = 10_000;
+const DEFAULT_MAX_RECONCILIATION_ACCOUNTS: usize = 10_000;
+const MAX_MAX_RECONCILIATION_ACCOUNTS: usize = 100_000;
 const MAX_EXTERNAL_REFERENCE_BYTES: usize = 64;
 const MAX_DECODED_STRING_BYTES: usize = 4_096;
 
@@ -36,6 +38,7 @@ struct Config {
     start_slot: u64,
     poll_interval: Duration,
     max_signatures_per_cycle: usize,
+    max_reconciliation_accounts: usize,
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -938,6 +941,13 @@ async fn reconcile_products(
     )
     .await?;
     let (slot, accounts) = complete_program_accounts_snapshot(&result)?;
+    if accounts.len() > config.max_reconciliation_accounts {
+        bail!(
+            "getProgramAccounts returned {} accounts, exceeding TWINE_INDEXER_MAX_RECONCILIATION_ACCOUNTS={}",
+            accounts.len(),
+            config.max_reconciliation_accounts
+        );
+    }
     let mut products = Vec::with_capacity(accounts.len());
     for account in accounts {
         let address = account
@@ -1161,6 +1171,14 @@ fn config_from_env() -> Result<Config> {
             .ok()
             .as_deref(),
     )?;
+    let max_reconciliation_accounts = parse_bounded_positive_env(
+        "TWINE_INDEXER_MAX_RECONCILIATION_ACCOUNTS",
+        env::var("TWINE_INDEXER_MAX_RECONCILIATION_ACCOUNTS")
+            .ok()
+            .as_deref(),
+        DEFAULT_MAX_RECONCILIATION_ACCOUNTS,
+        MAX_MAX_RECONCILIATION_ACCOUNTS,
+    )?;
     Ok(Config {
         rpc_url,
         database_url,
@@ -1169,7 +1187,26 @@ fn config_from_env() -> Result<Config> {
         start_slot,
         poll_interval: Duration::from_millis(poll_interval_ms),
         max_signatures_per_cycle,
+        max_reconciliation_accounts,
     })
+}
+
+fn parse_bounded_positive_env(
+    name: &str,
+    value: Option<&str>,
+    default: usize,
+    maximum: usize,
+) -> Result<usize> {
+    let value = match value {
+        Some(value) => value
+            .parse::<usize>()
+            .with_context(|| format!("{name} must be a positive integer"))?,
+        None => default,
+    };
+    if value == 0 || value > maximum {
+        bail!("{name} must be between 1 and {maximum}");
+    }
+    Ok(value)
 }
 
 fn parse_max_signatures_per_cycle(value: Option<&str>) -> Result<usize> {
@@ -1398,3 +1435,99 @@ mod tests {
         valid.push(1);
         valid.push(0);
         valid.push(99);
+        assert!(decode_event(&event_bytes("InventoryMovementRecorded", &valid)).is_err());
+    }
+
+    #[test]
+    fn product_account_decoder_validates_layout_and_pda() {
+        let program_id = Pubkey::new_unique();
+        let store = Pubkey::new_unique();
+        let sku = "SKU-9";
+        let (product, bump) = Pubkey::find_program_address(
+            &[b"product", store.as_ref(), sku.as_bytes()],
+            &program_id,
+        );
+        let mut body = store.to_bytes().to_vec();
+        borsh_string(sku, &mut body);
+        borsh_string("Widget Nine", &mut body);
+        body.extend_from_slice(&250_u64.to_le_bytes());
+        body.extend_from_slice(&7_u64.to_le_bytes());
+        body.push(bump);
+        body.resize(153, 0);
+        let mut account = Sha256::digest(b"account:Product")[..8].to_vec();
+        account.extend_from_slice(&body);
+        let encoded = BASE64.encode(account);
+
+        let decoded = decode_product_account(&product.to_string(), &encoded, &program_id).unwrap();
+        assert_eq!(decoded.store_address, store.to_string());
+        assert_eq!(decoded.sku, sku);
+        assert_eq!(decoded.name, "Widget Nine");
+        assert_eq!(decoded.price_minor, 250);
+        assert_eq!(decoded.stock, 7);
+        assert!(
+            decode_product_account(&Pubkey::new_unique().to_string(), &encoded, &program_id)
+                .is_err()
+        );
+
+        let mut invalid_bump_body = body.clone();
+        invalid_bump_body[72] = bump.wrapping_add(1);
+        let mut invalid_bump_account = Sha256::digest(b"account:Product")[..8].to_vec();
+        invalid_bump_account.extend_from_slice(&invalid_bump_body);
+        assert!(decode_product_account(
+            &product.to_string(),
+            &BASE64.encode(invalid_bump_account),
+            &program_id
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn unknown_top_level_events_fail_but_cpi_data_is_ignored() {
+        let target = "Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b";
+        let nested = "11111111111111111111111111111111";
+        let mut body = vec![1_u8];
+        body.extend_from_slice(&[7_u8; 32]);
+        borsh_string("SKU-1", &mut body);
+        body.extend_from_slice(&[8_u8; 32]);
+        body.extend_from_slice(&3_i128.to_le_bytes());
+        body.extend_from_slice(&3_u64.to_le_bytes());
+        body.push(1);
+        body.push(0);
+        let movement = BASE64.encode(event_bytes("InventoryMovementRecorded", &body));
+        let logs = vec![
+            format!("Program {target} invoke [1]"),
+            format!("Program {nested} invoke [2]"),
+            format!("Program data: {movement}"),
+            format!("Program {nested} success"),
+            format!("Program data: {movement}"),
+            format!("Program {target} success"),
+        ];
+        let events = decode_program_logs(&logs, target).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].0, 0);
+        assert_eq!(events[0].1.event_type, "InventoryMovementRecorded");
+
+        let unknown = BASE64.encode([0xff_u8; 8]);
+        let logs = vec![
+            format!("Program {target} invoke [1]"),
+            format!("Program data: {unknown}"),
+            format!("Program {target} success"),
+        ];
+        let error = decode_program_logs(&logs, target).unwrap_err().to_string();
+        assert!(error.contains("unsupported event discriminator"));
+    }
+
+    #[test]
+    fn event_parser_ignores_nested_program_data() {
+        let logs = vec![
+            "Program Other111111111111111111111111111111111 invoke [1]".to_owned(),
+            "Program data: ignored".to_owned(),
+            "Program Other111111111111111111111111111111111 success".to_owned(),
+        ];
+        assert!(
+            decode_program_logs(&logs, "Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b")
+                .unwrap()
+                .is_empty()
+        );
+    }
+}

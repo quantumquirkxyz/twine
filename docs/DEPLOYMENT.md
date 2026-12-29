@@ -121,6 +121,9 @@ Configure secrets through the deployment environment or a secret manager, never 
   signatures committed by one polling cycle (default `1000`, maximum `10000`).
   Discovery still validates the complete range before truncating processing, so
   this limit must never be applied to the newest signatures during discovery.
+- `TWINE_INDEXER_MAX_RECONCILIATION_ACCOUNTS`: maximum Product accounts accepted
+  from one reconciliation snapshot (default `10000`, maximum `100000`). A larger
+  snapshot fails closed and leaves the existing projection unchanged.
 - `DATABASE_URL` and `POSTGRES_PASSWORD`: private PostgreSQL credentials.
 - `JWT_SECRET`: random secret of at least 32 bytes.
 - `TWINE_WEB_ORIGIN`: exact HTTPS browser origin.
