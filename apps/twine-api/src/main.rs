@@ -249,7 +249,6 @@ async fn create_challenge(
     }))
 }
 
-
 /// Reuses an unexpired challenge for a wallet instead of replacing a challenge
 /// that may already be in the process of being signed by its owner.
 fn issue_or_reuse_challenge(
@@ -273,9 +272,7 @@ fn issue_or_reuse_challenge(
         .take(32)
         .map(char::from)
         .collect();
-    let message = format!(
-        "Sign in to Twine\nWallet: {wallet}\nNonce: {nonce}\nIssued At: {now}"
-    );
+    let message = format!("Sign in to Twine\nWallet: {wallet}\nNonce: {nonce}\nIssued At: {now}");
     let challenge = Challenge {
         message,
         expires_at: now + CHALLENGE_TTL_SECONDS,
@@ -796,7 +793,14 @@ mod tests {
     }
     #[test]
     fn csv_export_neutralizes_spreadsheet_formula_fields() {
-        for value in ["=1+1", "+SUM(A1:A2)", "-1+2", "@SUM(A1)", "  =1+1", "\\t@SUM(A1)"] {
+        for value in [
+            "=1+1",
+            "+SUM(A1:A2)",
+            "-1+2",
+            "@SUM(A1)",
+            "  =1+1",
+            "\\t@SUM(A1)",
+        ] {
             let escaped = csv_escape(value);
             assert!(escaped.starts_with("\"'"), "unsafe CSV cell: {value:?}");
         }
