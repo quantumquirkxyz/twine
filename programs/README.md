@@ -27,3 +27,6 @@ The root CI runs Anchor host-side Rust unit tests and TypeScript type-checking. 
 The validator integration workflow is available under `.github/workflows/anchor-integration.yml`; it installs the pinned Solana/Anchor toolchains, generates ephemeral local program keys, and runs `anchor test` on pushes that change the Anchor workspace.
 
 Anchor Version Manager is installed from the maintained Coral Anchor repository; validator workflow runs are serialized per branch. The Solana CLI installation provides the matching `cargo-build-sbf` executable; the CI workflow verifies and uses that bundled tool rather than installing a second conflicting copy.
+
+
+The Anchor program manifest pins selected transitive crates (including `unicode-segmentation`, `proc-macro-crate`, and `toml_parser`) to releases compatible with the Solana SBF platform-tools Cargo toolchain. Keep `programs/Cargo.lock` committed and regenerate it with the Anchor workspace toolchain when changing these constraints.
