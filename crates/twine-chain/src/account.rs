@@ -5,7 +5,8 @@ use sha2::{Digest, Sha256};
 use solana_sdk::pubkey::Pubkey;
 use twine_core::{MAX_PRODUCT_NAME_BYTES, MAX_SKU_BYTES};
 
-const PRODUCT_ACCOUNT_BYTES: usize = 161;
+const PRODUCT_ACCOUNT_BYTES: usize =
+    8 + 32 + 4 + MAX_SKU_BYTES + 4 + MAX_PRODUCT_NAME_BYTES + 8 + 8 + 1;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OnChainProduct {
