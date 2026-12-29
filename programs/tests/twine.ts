@@ -133,6 +133,33 @@ describe("twine-program", () => {
       .accounts({ store, product, authority: owner })
       .rpc();
 
+    await program.methods
+      .adjustStock(new BN(2), { purchase: {} }, "PO-2026-001")
+      .accounts({ store, product, authority: owner })
+      .rpc();
+    const afterPurchase = await program.account.product.fetch(product);
+    expect(afterPurchase.stock.toNumber()).to.equal(7);
+
+    await expectFailure(
+      program.methods
+        .adjustStock(new BN(1), { sale: {} }, null)
+        .accounts({ store, product, authority: owner })
+        .rpc()
+    );
+    await expectFailure(
+      program.methods
+        .adjustStock(new BN(1), { purchase: {} }, "X".repeat(65))
+        .accounts({ store, product, authority: owner })
+        .rpc()
+    );
+
+    await program.methods
+      .adjustStock(new BN(-2), { sale: {} }, null)
+      .accounts({ store, product, authority: owner })
+      .rpc();
+    const afterSale = await program.account.product.fetch(product);
+    expect(afterSale.stock.toNumber()).to.equal(5);
+
     await expectFailure(
       program.methods
         .deleteProduct()
