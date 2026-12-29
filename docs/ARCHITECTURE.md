@@ -104,9 +104,9 @@ The indexer performs a full Product-account snapshot every 60 seconds. This curr
 4. **Projection boundary:** event ingestion is at-least-once. Enforce a unique event identity using cluster, signature, and event ordinal; make projection updates idempotent.
 5. **Reconciliation:** projection cursors and materialized stock must be checked against on-chain accounts. A discrepancy is observable and repairable by replay; it is never resolved by writing stale projection values back to chain.
 
-## Planned inventory event envelope
+## Inventory event envelope
 
-New business events should carry enough context to explain a mutation without embedding sensitive personal data:
+The versioned movement event carries enough context to explain a stock mutation without embedding sensitive personal data:
 
 - schema version and event kind;
 - store and product identity (normalized SKU and/or PDA);
@@ -116,6 +116,30 @@ New business events should carry enough context to explain a mutation without em
 - transaction signature and event ordinal, supplied by the indexer rather than trusted as caller-provided program data.
 
 Buyer/customer identity should be modeled only when product requirements and the privacy model justify it. The existing walk-in sentinel is not a substitute for a general actor field.
+
+
+## Indexer ownership and health
+
+```mermaid
+sequenceDiagram
+  participant A as Indexer A
+  participant B as Indexer B
+  participant DB as PostgreSQL
+  A->>DB: Acquire session advisory lease
+  DB-->>A: Granted
+  B->>DB: Try same cluster/program lease
+  DB-->>B: Denied
+  loop Poll interval
+    A->>DB: Verify lease session is alive
+    A->>DB: Commit events and cursor atomically
+    A->>DB: Update indexing heartbeat
+  end
+  A->>DB: Reconcile Product snapshot
+  A->>DB: Update reconciliation heartbeat
+  Note over DB: API health requires both recent heartbeats and no stage errors
+```
+
+The indexer lease is keyed by cluster and program ID. Polling and reconciliation health are tracked independently so success in one subsystem cannot clear an error in the other. The worker fails closed if its lease connection is lost.
 
 ## Deployment topology
 
