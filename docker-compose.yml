@@ -45,6 +45,11 @@ services:
       TWINE_RPC_URL: ${TWINE_RPC_URL:-http://host.docker.internal:8899}
       TWINE_PROGRAM_ID: ${TWINE_PROGRAM_ID:-Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in your environment}
+      DATABASE_URL: postgres://${POSTGRES_USER:-twine}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@twine-db:5432/${POSTGRES_DB:-twine}
+      TWINE_CLUSTER: ${TWINE_CLUSTER:-localnet}
+    depends_on:
+      twine-db:
+        condition: service_healthy
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
