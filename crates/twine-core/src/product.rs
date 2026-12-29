@@ -19,7 +19,10 @@ impl fmt::Display for ProductError {
             Self::InvalidPrice => write!(f, "price must be greater than zero"),
             Self::EmptyName => write!(f, "product name cannot be empty"),
             Self::NameTooLong { actual, maximum } => {
-                write!(f, "product name is {actual} UTF-8 bytes; maximum is {maximum}")
+                write!(
+                    f,
+                    "product name is {actual} UTF-8 bytes; maximum is {maximum}"
+                )
             },
         }
     }
@@ -44,7 +47,7 @@ impl Product {
         }
         if name.len() > MAX_PRODUCT_NAME_BYTES {
             return Err(ProductError::NameTooLong {
-                actual: name.as_bytes().len(),
+                actual: name.len(),
                 maximum: MAX_PRODUCT_NAME_BYTES,
             });
         }
