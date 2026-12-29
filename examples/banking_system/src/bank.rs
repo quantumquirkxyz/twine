@@ -17,7 +17,9 @@ pub struct Bank {
 impl Bank {
     /// Creates an empty bank.
     pub fn new() -> Self {
-        Self { accounts: Vec::new() }
+        Self {
+            accounts: Vec::new(),
+        }
     }
 
     /// Adds an account to the bank, taking ownership of it.
