@@ -5,6 +5,7 @@ members = [
     "crates/twine-chain",
     "apps/twine-cli",
     "apps/twine-api",
+    "apps/twine-indexer",
 ]
 exclude = ["programs", "examples/banking_system"]
 
