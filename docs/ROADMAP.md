@@ -11,7 +11,8 @@ This roadmap turns the agreed product gaps into implementation stages with expli
 | Authenticated movement-history and indexer-status API | Implemented in the feature branch | API/database integration tests and end-to-end authorization/revocation checks |
 | Wallet-connected web application | Implemented in the feature branch | Browser build, Localnet transaction E2E, pagination UX, and responsive/accessibility review |
 | Signed mutation transaction API | Client-side signing implemented | API relay is intentionally not used; add E2E proof that wallet signs and submits each supported instruction |
-| Shared auth/rate-limit state and production operations | Not implemented | Redis/PostgreSQL-backed challenge state, deployment, observability, and hardening |
+| Shared auth/rate-limit state | Implemented with PostgreSQL | Multi-instance load testing and trusted-proxy deployment validation |
+| Production operations | Not implemented | Devnet deployment, secret management, observability, backups, load/security tests |
 
 These statuses describe code present on the feature branch, not a release or production-readiness claim. A stage remains open until its acceptance gate is backed by passing automated tests and operator evidence.
 
@@ -55,7 +56,7 @@ These statuses describe code present on the feature branch, not a release or pro
 
 - Generate and review the deployment keypair and program ID; never commit private keys.
 - Deploy to Devnet first, verify program ID, IDL, source revision, and upgrade authority.
-- Replace process-local challenge and rate-limit maps with shared storage before horizontal scaling.
+- Implemented: persist wallet challenges and rate-limit buckets in PostgreSQL so replay protection and counters are shared across API instances. Production proxy/IP trust and load testing remain.
 - Add managed secret rotation, TLS, trusted proxy configuration, least-privilege IAM, database backups, restore drills, structured logs, metrics, alerts, and incident runbooks.
 - Test API and indexer under RPC degradation, database unavailability, retries, duplicate events, and load.
 - Mainnet deployment and any real-customer data migration require explicit human approval.
