@@ -258,8 +258,7 @@ export default function App() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Product deletion failed"); }
   }
 
-  async function changeManager(event: FormEvent, add: boolean) {
-    event.preventDefault();
+  async function changeManager(add: boolean) {
     if (!store || !publicKey) return;
     try {
       const manager = new PublicKey(managerAddress.trim());
@@ -310,9 +309,9 @@ export default function App() {
           <label>New name<input value={updateName} onChange={e => setUpdateName(e.target.value)} required /></label>
           <label>New price (minor units)<input inputMode="numeric" value={updatePrice} onChange={e => setUpdatePrice(e.target.value)} required /></label><button disabled={busy}>Update product</button>
         </form></section>
-        {role === "owner" && <section className="panel"><h2>Store managers</h2><form onSubmit={e => void changeManager(e, true)}>
+        {role === "owner" && <section className="panel"><h2>Store managers</h2><form onSubmit={e => { e.preventDefault(); void changeManager(true); }}>
           <label>Manager wallet address<input value={managerAddress} onChange={e => setManagerAddress(e.target.value)} placeholder="Base58 public key" required /></label>
-          <div className="button-row"><button disabled={busy}>Add manager</button><button className="secondary" type="button" disabled={busy || !managerAddress} onClick={() => void changeManager({ preventDefault() {} } as FormEvent, false)}>Remove manager</button></div>
+          <div className="button-row"><button disabled={busy}>Add manager</button><button className="secondary" type="button" disabled={busy || !managerAddress} onClick={() => void changeManager(false)}>Remove manager</button></div>
         </form><small>Owner-only action. Membership is checked by the Anchor program.</small></section>}
       </div>
       <section className="panel"><div className="section-head"><div><h2>Movement history</h2><p>Confirmed events from PostgreSQL. {indexerStatus ? "Indexed slot " + indexerStatus.last_indexed_slot + " · lag " + indexerStatus.indexing_lag_slots + " slots · stock mismatches " + indexerStatus.event_projection_mismatches : "Indexer status is not available yet."}</p></div><button className="secondary" disabled={busy} onClick={() => void refresh(token, storeAddress)}>Refresh</button></div>
