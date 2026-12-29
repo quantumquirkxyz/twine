@@ -11,6 +11,7 @@ use sqlx::{
     Connection, PgPool, Postgres, Transaction,
 };
 use std::{
+    collections::VecDeque,
     env,
     error::Error as StdError,
     fmt,
@@ -50,6 +51,13 @@ struct CursorState {
     last_signature: Option<String>,
 }
 
+fn retain_oldest_signature(window: &mut VecDeque<SignatureInfo>, info: SignatureInfo, limit: usize) {
+    window.push_back(info);
+    if window.len() > limit {
+        window.pop_front();
+    }
+}
+
 #[derive(Debug)]
 struct EventRecord {
     event_type: &'static str,
@@ -63,6 +71,29 @@ struct EventRecord {
     reason_code: Option<String>,
     external_reference: Option<String>,
     payload: Value,
+}
+
+#[derive(Debug)]
+struct EventDecodeFailure {
+    ordinal: i32,
+    discriminator: Option<String>,
+    payload_hash: String,
+    reason: String,
+}
+
+impl fmt::Display for EventDecodeFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "event ordinal {}: {}", self.ordinal, self.reason)
+    }
+}
+
+impl StdError for EventDecodeFailure {}
+
+fn payload_hash(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 #[derive(Debug)]
@@ -400,8 +431,33 @@ fn decode_program_logs(logs: &[String], program_id: &str) -> Result<Vec<(i32, Ev
             if let Some(encoded) = line.strip_prefix("Program data: ") {
                 let current_ordinal = ordinal;
                 ordinal = ordinal.checked_add(1).context("event ordinal overflow")?;
-                let bytes = BASE64.decode(encoded)?;
-                if let Some(mut event) = decode_event(&bytes)? {
+                let bytes = match BASE64.decode(encoded) {
+                    Ok(bytes) => bytes,
+                    Err(error) => {
+                        return Err(EventDecodeFailure {
+                            ordinal: current_ordinal,
+                            discriminator: None,
+                            payload_hash: payload_hash(encoded.as_bytes()),
+                            reason: format!("invalid base64 event data: {error}"),
+                        }
+                        .into())
+                    }
+                };
+                let decoded = match decode_event(&bytes) {
+                    Ok(decoded) => decoded,
+                    Err(error) => {
+                        return Err(EventDecodeFailure {
+                            ordinal: current_ordinal,
+                            discriminator: bytes.get(..8).map(|value| {
+                                value.iter().map(|byte| format!("{byte:02x}")).collect()
+                            }),
+                            payload_hash: payload_hash(&bytes),
+                            reason: error.to_string(),
+                        }
+                        .into())
+                    }
+                };
+                if let Some(mut event) = decoded {
                     if let Some(sku) = event.sku.as_deref() {
                         let store = Pubkey::from_str(&event.store_address)
                             .context("event contained an invalid Store address")?;
@@ -554,7 +610,7 @@ async fn discover_unprocessed(
     cursor: &CursorState,
 ) -> Result<Vec<SignatureInfo>> {
     let mut before: Option<String> = None;
-    let mut discovered = Vec::new();
+    let mut discovered = VecDeque::with_capacity(config.max_signatures_per_cycle);
     let mut reached_cursor = false;
 
     loop {
@@ -580,7 +636,9 @@ async fn discover_unprocessed(
                     info.slot
                 );
             }
-            discovered.push(info.clone());
+            // Pages arrive newest-first. Appending and evicting from the
+            // front retains the oldest bounded suffix seen so far.
+            retain_oldest_signature(&mut discovered, info.clone(), config.max_signatures_per_cycle);
         }
 
         if reached_cursor || page.len() < PAGE_SIZE {
@@ -595,8 +653,7 @@ async fn discover_unprocessed(
         );
     }
 
-    discovered.reverse();
-    Ok(discovered)
+    Ok(discovered.into_iter().rev().collect())
 }
 
 async fn persist_cursor(
@@ -658,8 +715,34 @@ async fn persist_transaction(
         })
         .unwrap_or_default();
 
-    let events = decode_program_logs(&logs, &config.program_id)
-        .with_context(|| format!("failed to decode events in {}", info.signature))?;
+    let events = match decode_program_logs(&logs, &config.program_id) {
+        Ok(events) => events,
+        Err(error) => {
+            if let Some(failure) = error.downcast_ref::<EventDecodeFailure>() {
+                let mut quarantine_tx = connection.begin().await?;
+                sqlx::query(
+                    "INSERT INTO unsupported_indexer_events \
+                     (cluster, program_id, signature, slot, event_ordinal, discriminator, payload_hash, error) \
+                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) \
+                     ON CONFLICT (cluster, program_id, signature, event_ordinal) DO UPDATE SET \
+                     discriminator = EXCLUDED.discriminator, payload_hash = EXCLUDED.payload_hash, \
+                     error = EXCLUDED.error, last_seen_at = NOW(), observations = unsupported_indexer_events.observations + 1",
+                )
+                .bind(&config.cluster)
+                .bind(&config.program_id)
+                .bind(&info.signature)
+                .bind(i64::try_from(slot)?)
+                .bind(failure.ordinal)
+                .bind(&failure.discriminator)
+                .bind(&failure.payload_hash)
+                .bind(&failure.reason)
+                .execute(&mut *quarantine_tx)
+                .await?;
+                quarantine_tx.commit().await?;
+            }
+            return Err(error).with_context(|| format!("failed to decode events in {}", info.signature));
+        }
+    };
 
     let mut tx = connection.begin().await?;
     sqlx::query(
@@ -984,11 +1067,7 @@ async fn run_once(
 ) -> Result<usize> {
     ensure_lease_alive(connection).await?;
     let cursor = load_cursor(connection, config).await?;
-    let mut signatures = discover_unprocessed(client, config, &cursor).await?;
-    // Discovery is intentionally complete so the cursor cannot skip older
-    // signatures. Process only the oldest contiguous prefix this cycle; the
-    // next cycle rediscovers the remainder from the durable cursor.
-    signatures.truncate(config.max_signatures_per_cycle);
+    let signatures = discover_unprocessed(client, config, &cursor).await?;
     let mut processed = 0;
     for info in &signatures {
         process_signature(client, config, connection, info)
@@ -1231,6 +1310,25 @@ mod tests {
         assert_eq!(parse_max_signatures_per_cycle(Some("37")).unwrap(), 37);
         assert!(parse_max_signatures_per_cycle(Some("0")).is_err());
         assert!(parse_max_signatures_per_cycle(Some("10001")).is_err());
+    }
+
+    #[test]
+    fn bounded_discovery_retains_oldest_prefix_in_processing_order() {
+        let mut window = VecDeque::new();
+        for slot in (1..=100).rev() {
+            retain_oldest_signature(
+                &mut window,
+                SignatureInfo {
+                    signature: format!("sig-{slot}"),
+                    slot,
+                    err: None,
+                },
+                10,
+            );
+        }
+
+        let slots: Vec<_> = window.into_iter().map(|info| info.slot).collect();
+        assert_eq!(slots, (1..=10).collect::<Vec<_>>());
     }
 
     #[test]
