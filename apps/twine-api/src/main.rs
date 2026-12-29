@@ -661,7 +661,7 @@ async fn get_indexer_status(
         .ok_or_else(|| ApiError::Internal("history database is not configured".to_owned()))?;
     let program_id = state.chain.program_id().to_string();
     let row = sqlx::query_as::<_, (i64, i64, i64, Option<i64>, bool)>(
-        "SELECT h.observed_slot, h.last_reconciled_slot, h.event_projection_mismatches, c.last_processed_slot, (h.last_error IS NULL AND h.updated_at > NOW() - INTERVAL '120 seconds') AS healthy FROM indexer_health h LEFT JOIN indexer_cursors c ON c.cluster = h.cluster AND c.program_id = h.program_id WHERE h.cluster = $1 AND h.program_id = $2",
+        "SELECT h.observed_slot, h.last_reconciled_slot, h.event_projection_mismatches, c.last_processed_slot, (h.indexing_error IS NULL AND h.reconciliation_error IS NULL AND h.last_indexed_at > NOW() - INTERVAL '120 seconds' AND h.last_reconciled_at > NOW() - INTERVAL '120 seconds') AS healthy FROM indexer_health h LEFT JOIN indexer_cursors c ON c.cluster = h.cluster AND c.program_id = h.program_id WHERE h.cluster = $1 AND h.program_id = $2",
     )
     .bind(&state.cluster)
     .bind(program_id)
