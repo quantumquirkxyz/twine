@@ -15,7 +15,9 @@ Twine serves developers, quant researchers, and operators. Its first domain is
 crypto and on-chain systems, with Solana as the first adapter and reference
 environment rather than a conceptual limit.
 
-The first public milestone is an auditable Solana paper-trading vertical slice:
+The first product milestone is an auditable Solana paper-trading vertical slice.
+It follows the platform foundation milestone, which establishes the contracts,
+policy boundaries, and audit model:
 
 - typed agent proposals;
 - policy and risk validation;

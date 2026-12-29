@@ -17,8 +17,9 @@ trading systems**. Agents are untrusted components: they propose structured
 actions, while policy, risk, capability, and authorization boundaries decide
 whether those actions can execute.
 
-The first public milestone is [Foundation — Auditable Event and Policy
-Runtime](docs/ROADMAP.md), followed by reproducible research, paper trading,
+The first platform milestone is [Foundation — Auditable Event and Policy
+Runtime](docs/ROADMAP.md). The first product milestone is the later
+[Simulation — Solana Paper-Trading Vertical Slice](docs/ROADMAP.md), followed by
 operations, venue and agent connectivity, and controlled live-trading
 readiness.
 
