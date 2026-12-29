@@ -5,7 +5,7 @@ WORKDIR /workspace
 RUN apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY . .
-RUN cargo build --release -p twine-api
+RUN cargo build --release --locked -p twine-api
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libssl3 curl \
