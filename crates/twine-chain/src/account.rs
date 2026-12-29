@@ -3,10 +3,9 @@
 use crate::ChainError;
 use sha2::{Digest, Sha256};
 use solana_sdk::pubkey::Pubkey;
+use twine_core::{MAX_PRODUCT_NAME_BYTES, MAX_SKU_BYTES};
 
 const PRODUCT_ACCOUNT_BYTES: usize = 161;
-const MAX_SKU_BYTES: usize = 32;
-const MAX_PRODUCT_NAME_BYTES: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OnChainProduct {
