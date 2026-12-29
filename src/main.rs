@@ -82,3 +82,48 @@ fn main() {
     println!("Original collection: {:?}", names);
     println!("Filtered result:     {:?}", filtered_names);
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::{custom_filter, FilterCondition};
+
+    #[test]
+    fn is_match_returns_true_for_matching_item_only() {
+        let condition = FilterCondition::new(7);
+        assert!(condition.is_match(&7));
+        assert!(!condition.is_match(&3));
+    }
+
+    #[test]
+    fn custom_filter_keeps_only_matches_in_order() {
+        let numbers = vec![1, 7, 3, 7, 9, 7, 2];
+        let condition = FilterCondition::new(7);
+        let filtered = custom_filter(&numbers, &condition);
+        assert_eq!(filtered, vec![7, 7, 7]);
+    }
+
+    #[test]
+    fn custom_filter_returns_empty_when_nothing_matches() {
+        let numbers = vec![1, 2, 3];
+        let condition = FilterCondition::new(99);
+        assert!(custom_filter(&numbers, &condition).is_empty());
+    }
+
+    #[test]
+    fn custom_filter_handles_empty_input() {
+        let numbers: Vec<i32> = Vec::new();
+        let condition = FilterCondition::new(1);
+        assert!(custom_filter(&numbers, &condition).is_empty());
+    }
+
+    #[test]
+    fn filter_works_for_strings_too() {
+        let names = vec![String::from("Ada"), String::from("Alan"), String::from("Ada")];
+        let condition = FilterCondition::new(String::from("Ada"));
+        let filtered = custom_filter(&names, &condition);
+        assert_eq!(filtered, vec![String::from("Ada"), String::from("Ada")]);
+        // The original collection is untouched: it was only borrowed.
+        assert_eq!(names.len(), 3);
+    }
+}
