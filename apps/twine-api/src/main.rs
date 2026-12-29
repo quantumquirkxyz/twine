@@ -39,7 +39,7 @@ struct AppState {
     jwt_secret: Arc<String>,
     challenges: Arc<Mutex<HashMap<Pubkey, Challenge>>>,
     rate_limits: Arc<Mutex<HashMap<String, RateBucket>>>,
-    database: PgPool,
+    database: Option<PgPool>,
     cluster: String,
 }
 
@@ -236,7 +236,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         jwt_secret: Arc::new(jwt_secret),
         challenges: Arc::new(Mutex::new(HashMap::new())),
         rate_limits: Arc::new(Mutex::new(HashMap::new())),
-        database,
+        database: Some(database),
         cluster,
     };
 
@@ -421,13 +421,15 @@ async fn list_movements(
         .transpose()
         .map_err(|error| ApiError::BadRequest(format!("invalid SKU filter: {error}")))?;
 
+    let database = state.database.as_ref()
+        .ok_or_else(|| ApiError::Internal("history database is not configured".to_owned()))?;
     let total: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM inventory_events WHERE cluster = $1 AND store_address = $2 AND ($3::text IS NULL OR sku = $3)",
     )
     .bind(&state.cluster)
     .bind(store.to_string())
     .bind(sku.as_deref())
-    .fetch_one(&state.database)
+    .fetch_one(database)
     .await
     .map_err(|_| ApiError::Internal("inventory history query failed".to_owned()))?;
     let total = usize::try_from(total)
@@ -442,7 +444,7 @@ async fn list_movements(
     .bind(sku.as_deref())
     .bind(i64::try_from(limit).map_err(|_| ApiError::BadRequest("limit is too large".to_owned()))?)
     .bind(i64::try_from(offset).map_err(|_| ApiError::BadRequest("offset is too large".to_owned()))?)
-    .fetch_all(&state.database)
+    .fetch_all(database)
     .await
     .map_err(|_| ApiError::Internal("inventory history query failed".to_owned()))?;
 
@@ -925,9 +927,7 @@ mod tests {
             jwt_secret: Arc::new(secret.to_owned()),
             challenges: Arc::new(Mutex::new(HashMap::new())),
             rate_limits: Arc::new(Mutex::new(HashMap::new())),
-            database: PgPoolOptions::new()
-                .connect_lazy("postgres://twine:twine@localhost/twine")
-                .unwrap(),
+            database: None,
             cluster: "test".to_owned(),
         };
         let mut headers = axum::http::HeaderMap::new();
