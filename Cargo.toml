@@ -6,7 +6,7 @@ members = [
     "apps/twine-cli",
     "apps/twine-api",
 ]
-exclude = ["programs"]
+exclude = ["programs", "examples/banking_system"]
 
 [workspace.package]
 version = "0.1.0"

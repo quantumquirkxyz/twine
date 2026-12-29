@@ -13,7 +13,7 @@ Challenges are single-use and expire after five minutes. JWTs expire after 15 mi
 
 ## Store authorization
 
-The caller's wallet is extracted from the JWT. The API reads the current Store account from the configured Solana RPC and verifies owner/manager membership on every Store-scoped request.
+The caller's wallet is extracted from the JWT. The API reads the current Store account from the configured Solana RPC, verifies its Anchor discriminator and owner-derived PDA, and checks owner/manager membership on every Store-scoped request.
 
 ## Products and reports
 

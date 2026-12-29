@@ -525,11 +525,16 @@ fn validate_store_address(
             .try_into()
             .map_err(|_| ApiError::BadRequest("malformed Store owner".to_owned()))?,
     );
-    let (expected_address, _) =
+    let (expected_address, expected_bump) =
         Pubkey::find_program_address(&[b"store", owner.as_ref()], &program_id);
     if address != expected_address {
         return Err(ApiError::BadRequest(
             "Store address does not match its owner PDA".to_owned(),
+        ));
+    }
+    if data[40] != expected_bump {
+        return Err(ApiError::BadRequest(
+            "Store bump does not match its owner PDA".to_owned(),
         ));
     }
     Ok(())
@@ -667,10 +672,15 @@ mod tests {
     fn store_account_must_match_its_owner_pda_and_discriminator() {
         let owner = Pubkey::new_unique();
         let program_id = Pubkey::new_unique();
-        let (store, _) = Pubkey::find_program_address(&[b"store", owner.as_ref()], &program_id);
-        let data = encoded_store(owner, &[]);
+        let (store, bump) = Pubkey::find_program_address(&[b"store", owner.as_ref()], &program_id);
+        let mut data = encoded_store(owner, &[]);
+        data[40] = bump;
         assert!(validate_store_address(&data, store, program_id).is_ok());
         assert!(validate_store_address(&data, Pubkey::new_unique(), program_id).is_err());
+
+        let mut malformed_bump = data.clone();
+        malformed_bump[40] = bump.wrapping_add(1);
+        assert!(validate_store_address(&malformed_bump, store, program_id).is_err());
 
         let mut malformed = data;
         malformed[0] ^= 0xff;

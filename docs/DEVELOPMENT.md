@@ -8,6 +8,7 @@ From the repository root:
 cargo fmt --all -- --check
 cargo test --workspace --all-targets
 cargo clippy --workspace --all-targets -- -A clippy::pedantic
+cargo test --manifest-path examples/banking_system/Cargo.toml
 ```
 
 ## Anchor program
