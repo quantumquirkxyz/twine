@@ -345,7 +345,12 @@ async fn list_products(
     let total = products.len();
     let (limit, offset) = page_window(total, query.limit, query.offset)?;
     let items = products.into_iter().skip(offset).take(limit).collect();
-    Ok(Json(Page { total, limit, offset, items }))
+    Ok(Json(Page {
+        total,
+        limit,
+        offset,
+        items,
+    }))
 }
 
 async fn get_inventory_report(
@@ -388,7 +393,12 @@ async fn get_inventory_report(
         total_valuation_minor: report.total_valuation_minor,
         limit,
         offset,
-        products: report.products.into_iter().skip(offset).take(limit).collect(),
+        products: report
+            .products
+            .into_iter()
+            .skip(offset)
+            .take(limit)
+            .collect(),
     };
     match query.format.as_deref().unwrap_or("json") {
         "json" => Ok((StatusCode::OK, Json(page)).into_response()),
@@ -410,7 +420,9 @@ fn page_window(
 ) -> Result<(usize, usize), ApiError> {
     let limit = requested_limit.unwrap_or(100);
     if !(1..=500).contains(&limit) {
-        return Err(ApiError::BadRequest("limit must be between 1 and 500".to_owned()));
+        return Err(ApiError::BadRequest(
+            "limit must be between 1 and 500".to_owned(),
+        ));
     }
     Ok((limit, requested_offset.unwrap_or(0).min(total)))
 }
@@ -741,7 +753,7 @@ mod tests {
             assert!(allow_rate_limit(&state, "127.0.0.1", true));
         }
         assert!(!allow_rate_limit(&state, "127.0.0.1", true));
-    } 
+    }
     #[test]
     fn pagination_validates_limits_and_clamps_offsets() {
         assert_eq!(page_window(40, None, None).unwrap(), (100, 0));
@@ -750,5 +762,4 @@ mod tests {
         assert!(page_window(40, Some(0), None).is_err());
         assert!(page_window(40, Some(501), None).is_err());
     }
-
 }
