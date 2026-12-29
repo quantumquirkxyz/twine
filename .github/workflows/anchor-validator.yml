@@ -24,6 +24,7 @@ jobs:
     name: Build and test Anchor program on local validator
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    timeout-minutes: 45
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -58,10 +59,6 @@ jobs:
           solana-keygen new --no-bip39-passphrase --force --silent --outfile "$HOME/.config/solana/id.json"
           solana-keygen new --no-bip39-passphrase --force --silent --outfile target/deploy/twine_program-keypair.json
           anchor keys sync
-
-      - name: Resolve Anchor lockfile
-        working-directory: programs
-        run: cargo generate-lockfile
 
       - name: Install TypeScript test dependencies
         working-directory: programs
