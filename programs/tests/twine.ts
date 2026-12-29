@@ -104,6 +104,34 @@ describe("twine-program", () => {
     expect(registered.price.toNumber()).to.equal(250);
     expect(registered.stock.toNumber()).to.equal(0);
 
+    const activeManager = managers[1];
+    await program.methods
+      .updateProduct("Manager Edit", new BN(300))
+      .accounts({ store, product, authority: activeManager.publicKey })
+      .signers([activeManager])
+      .rpc();
+
+    const outsider = Keypair.generate();
+    await expectFailure(
+      program.methods
+        .updateProduct("Unauthorized Edit", new BN(301))
+        .accounts({ store, product, authority: outsider.publicKey })
+        .signers([outsider])
+        .rpc()
+    );
+
+    await program.methods
+      .removeManager(activeManager.publicKey)
+      .accounts({ store, owner })
+      .rpc();
+    await expectFailure(
+      program.methods
+        .updateProduct("Revoked Edit", new BN(302))
+        .accounts({ store, product, authority: activeManager.publicKey })
+        .signers([activeManager])
+        .rpc()
+    );
+
     await expectFailure(
       program.methods
         .updateProduct("Invalid", new BN(0))
