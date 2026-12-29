@@ -46,6 +46,7 @@ The indexer uses a PostgreSQL advisory lease per cluster/program pair to prevent
 
 - SKU values are normalized to uppercase and limited to 32 UTF-8 bytes.
 - Product price is greater than zero and represented off-chain in integer minor units.
+- Product names are limited to 64 UTF-8 bytes; the chain-agnostic core and Anchor account contract enforce the same limit.
 - A Store supports at most 16 managers; the owner cannot also be a manager.
 - Product deletion is permitted only when stock is zero.
 - Store account allocation is exactly 580 bytes.
