@@ -23,7 +23,7 @@ use std::{
 use tokio::net::TcpListener;
 use tower_http::trace::TraceLayer;
 use twine_chain::{ChainClient, ChainError, OnChainProduct};
-use twine_core::{Inventory, InventoryReport, Product, Sku};
+use twine_core::{Inventory, InventoryReport, Product, ProductReport, Sku};
 
 const JWT_TTL_SECONDS: u64 = 15 * 60;
 const CHALLENGE_TTL_SECONDS: u64 = 5 * 60;
@@ -143,6 +143,32 @@ struct ProductView {
 #[derive(Debug, Deserialize)]
 struct ReportQuery {
     format: Option<String>,
+    limit: Option<usize>,
+    offset: Option<usize>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ListQuery {
+    limit: Option<usize>,
+    offset: Option<usize>,
+}
+
+#[derive(Debug, Serialize)]
+struct Page<T> {
+    total: usize,
+    limit: usize,
+    offset: usize,
+    items: Vec<T>,
+}
+
+#[derive(Debug, Serialize)]
+struct InventoryReportPage {
+    product_count: usize,
+    total_units: u64,
+    total_valuation_minor: u64,
+    limit: usize,
+    offset: usize,
+    products: Vec<ProductReport>,
 }
 
 #[tokio::main]
@@ -292,8 +318,9 @@ async fn check_store_authorization(
 async fn list_products(
     State(state): State<AppState>,
     Path(store_address): Path<String>,
+    Query(query): Query<ListQuery>,
     headers: axum::http::HeaderMap,
-) -> Result<Json<Vec<ProductView>>, ApiError> {
+) -> Result<Json<Page<ProductView>>, ApiError> {
     let store = parse_wallet(&store_address)?;
     authorize_store(&state, &headers, store).await?;
     let accounts = state.chain.get_products_for_store(store).await?;
@@ -315,7 +342,10 @@ async fn list_products(
         });
     }
     products.sort_by(|left, right| left.sku.cmp(&right.sku));
-    Ok(Json(products))
+    let total = products.len();
+    let (limit, offset) = page_window(total, query.limit, query.offset)?;
+    let items = products.into_iter().skip(offset).take(limit).collect();
+    Ok(Json(Page { total, limit, offset, items }))
 }
 
 async fn get_inventory_report(
@@ -351,17 +381,38 @@ async fn get_inventory_report(
     }
     let report = InventoryReport::from_inventory(&inventory)
         .map_err(|error| ApiError::Internal(error.to_string()))?;
+    let (limit, offset) = page_window(report.product_count, query.limit, query.offset)?;
+    let page = InventoryReportPage {
+        product_count: report.product_count,
+        total_units: report.total_units,
+        total_valuation_minor: report.total_valuation_minor,
+        limit,
+        offset,
+        products: report.products.into_iter().skip(offset).take(limit).collect(),
+    };
     match query.format.as_deref().unwrap_or("json") {
-        "json" => Ok((StatusCode::OK, Json(report)).into_response()),
+        "json" => Ok((StatusCode::OK, Json(page)).into_response()),
         "csv" => Response::builder()
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, "text/csv; charset=utf-8")
-            .body(Body::from(report_to_csv(&report)))
+            .body(Body::from(report_to_csv(&page)))
             .map_err(|error| ApiError::Internal(error.to_string())),
         _ => Err(ApiError::BadRequest(
             "format must be json or csv".to_owned(),
         )),
     }
+}
+
+fn page_window(
+    total: usize,
+    requested_limit: Option<usize>,
+    requested_offset: Option<usize>,
+) -> Result<(usize, usize), ApiError> {
+    let limit = requested_limit.unwrap_or(100);
+    if !(1..=500).contains(&limit) {
+        return Err(ApiError::BadRequest("limit must be between 1 and 500".to_owned()));
+    }
+    Ok((limit, requested_offset.unwrap_or(0).min(total)))
 }
 
 async fn authorize_store(
@@ -380,8 +431,16 @@ async fn authorize_store(
     Ok((wallet, role))
 }
 
-fn report_to_csv(report: &InventoryReport) -> String {
-    let mut output = String::from("sku,name,unit_price_minor,quantity,line_value_minor\n");
+fn report_to_csv(report: &InventoryReportPage) -> String {
+    let mut output = format!(
+        "# product_count={},total_units={},total_valuation_minor={},limit={},offset={}\n",
+        report.product_count,
+        report.total_units,
+        report.total_valuation_minor,
+        report.limit,
+        report.offset,
+    );
+    output.push_str("sku,name,unit_price_minor,quantity,line_value_minor\n");
     for product in &report.products {
         output.push_str(&format!(
             "{},{},{},{},{}\n",
@@ -680,5 +739,14 @@ mod tests {
             assert!(allow_rate_limit(&state, "127.0.0.1", true));
         }
         assert!(!allow_rate_limit(&state, "127.0.0.1", true));
+    } 
+    #[test]
+    fn pagination_validates_limits_and_clamps_offsets() {
+        assert_eq!(page_window(40, None, None).unwrap(), (100, 0));
+        assert_eq!(page_window(40, Some(10), Some(12)).unwrap(), (10, 12));
+        assert_eq!(page_window(40, Some(10), Some(99)).unwrap(), (10, 40));
+        assert!(page_window(40, Some(0), None).is_err());
+        assert!(page_window(40, Some(501), None).is_err());
     }
+
 }

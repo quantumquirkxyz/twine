@@ -12,7 +12,7 @@ twine-core = { path = "../twine-core" }
 solana-client = "2.1.21"
 solana-sdk = "2.1.21"
 sha2 = "0.10"
-tokio = { version = "1", features = ["rt", "sync"] }
+tokio = { version = "1", features = ["rt", "sync", "macros"] }
 
 [lints]
 workspace = true

@@ -111,3 +111,16 @@ impl ChainClient {
         .map_err(|error| ChainError(format!("RPC worker failed: {error}")))?
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn rpc_transport_errors_are_wrapped_in_chain_error() {
+        let client = ChainClient::new("http://127.0.0.1:1", Pubkey::new_unique());
+        let error = client.get_account(Pubkey::new_unique()).await.unwrap_err();
+        assert!(error.to_string().contains("get account"));
+    }
+}

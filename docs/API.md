@@ -17,8 +17,9 @@ The caller's wallet is extracted from the JWT. The API reads the current Store a
 
 ## Products and reports
 
-- `GET /v1/stores/{store}/products` returns the products for a Store, sorted by SKU.
-- `GET /v1/stores/{store}/report` returns `product_count`, `total_units`, `total_valuation_minor`, and per-product line values.
-- Add `?format=csv` to export the same report as CSV.
+- `GET /v1/stores/{store}/products` returns products sorted by SKU in a page envelope with `total`, `limit`, `offset`, and `items`.
+- `GET /v1/stores/{store}/products?limit=50&offset=100` retrieves a page. The default limit is 100; valid limits are 1 through 500.
+- `GET /v1/stores/{store}/report` returns `product_count`, `total_units`, `total_valuation_minor`, and a page of per-product line values.
+- Add `?format=csv` to export the report page as CSV. CSV begins with a metadata comment containing the full-report totals and page window, followed by the product rows.
 
-All prices and valuations use integer minor currency units. The currency and exponent are deployment-level business configuration and are not inferred by the API.
+Report totals are computed over the complete Store inventory before pagination. Product rows are deterministically ordered by SKU. All prices and valuations use integer minor currency units; currency and exponent are deployment-level business configuration.
