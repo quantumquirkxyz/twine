@@ -1,0 +1,762 @@
+use anyhow::{anyhow, bail, Context, Result};
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use chrono::{DateTime, Utc};
+use reqwest::Client;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use sqlx::{postgres::PgPoolOptions, PgPool, Postgres, Transaction};
+use std::{
+    env,
+    time::Duration,
+};
+use tokio::time::sleep;
+use tracing::{error, info, warn};
+
+const PAGE_SIZE: usize = 1_000;
+const MAX_EXTERNAL_REFERENCE_BYTES: usize = 64;
+
+#[derive(Clone, Debug)]
+struct Config {
+    rpc_url: String,
+    database_url: String,
+    program_id: String,
+    cluster: String,
+    start_slot: u64,
+    poll_interval: Duration,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+struct SignatureInfo {
+    signature: String,
+    slot: u64,
+    err: Option<Value>,
+}
+
+#[derive(Debug, Clone)]
+struct CursorState {
+    last_processed_slot: u64,
+    last_signature: Option<String>,
+}
+
+#[derive(Debug)]
+struct EventRecord {
+    event_type: &'static str,
+    store_address: String,
+    product_address: Option<String>,
+    sku: Option<String>,
+    schema_version: i16,
+    actor_wallet: Option<String>,
+    quantity_delta: Option<String>,
+    resulting_stock: Option<String>,
+    reason_code: Option<String>,
+    external_reference: Option<String>,
+    payload: Value,
+}
+
+struct Decoder<'a> {
+    bytes: &'a [u8],
+    offset: usize,
+}
+
+impl<'a> Decoder<'a> {
+    fn new(bytes: &'a [u8]) -> Self {
+        Self { bytes, offset: 0 }
+    }
+
+    fn take(&mut self, count: usize) -> Result<&'a [u8]> {
+        let end = self.offset.checked_add(count).context("event offset overflow")?;
+        let value = self.bytes.get(self.offset..end).context("truncated event payload")?;
+        self.offset = end;
+        Ok(value)
+    }
+
+    fn u8(&mut self) -> Result<u8> {
+        Ok(self.take(1)?[0])
+    }
+
+    fn bool(&mut self) -> Result<bool> {
+        match self.u8()? {
+            0 => Ok(false),
+            1 => Ok(true),
+            other => bail!("invalid Borsh bool discriminant {other}"),
+        }
+    }
+
+    fn u32(&mut self) -> Result<u32> {
+        Ok(u32::from_le_bytes(self.take(4)?.try_into()?))
+    }
+
+    fn u64(&mut self) -> Result<u64> {
+        Ok(u64::from_le_bytes(self.take(8)?.try_into()?))
+    }
+
+    fn i128(&mut self) -> Result<i128> {
+        Ok(i128::from_le_bytes(self.take(16)?.try_into()?))
+    }
+
+    fn pubkey(&mut self) -> Result<String> {
+        Ok(bs58::encode(self.take(32)?).into_string())
+    }
+
+    fn string(&mut self) -> Result<String> {
+        let len = usize::try_from(self.u32()?)?;
+        let bytes = self.take(len)?;
+        Ok(std::str::from_utf8(bytes)?.to_owned())
+    }
+
+    fn optional_string(&mut self) -> Result<Option<String>> {
+        if self.bool()? {
+            Ok(Some(self.string()?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn finish(self) -> Result<()> {
+        if self.offset != self.bytes.len() {
+            bail!("event payload has {} trailing bytes", self.bytes.len() - self.offset);
+        }
+        Ok(())
+    }
+}
+
+fn event_discriminator(name: &str) -> [u8; 8] {
+    let digest = Sha256::digest(format!("event:{name}").as_bytes());
+    digest[..8].try_into().expect("SHA-256 prefix has eight bytes")
+}
+
+fn decode_event(data: &[u8]) -> Result<Option<EventRecord>> {
+    if data.len() < 8 {
+        return Ok(None);
+    }
+    let discriminator: [u8; 8] = data[..8].try_into()?;
+    let body = &data[8..];
+    let mut decoder = Decoder::new(body);
+
+    if discriminator == event_discriminator("InventoryMovementRecorded") {
+        let schema_version = decoder.u8()?;
+        if schema_version != 1 {
+            bail!("unsupported InventoryMovementRecorded schema version {schema_version}");
+        }
+        let store = decoder.pubkey()?;
+        let sku = decoder.string()?;
+        let actor = decoder.pubkey()?;
+        let delta = decoder.i128()?;
+        let resulting_stock = decoder.u64()?;
+        let reason = match decoder.u8()? {
+            0 => "legacy_unspecified",
+            1 => "purchase",
+            2 => "sale",
+            3 => "return",
+            4 => "damage",
+            5 => "transfer_in",
+            6 => "transfer_out",
+            7 => "correction",
+            other => bail!("unknown movement reason discriminant {other}"),
+        };
+        let external_reference = decoder.optional_string()?;
+        decoder.finish()?;
+        if external_reference.as_ref().is_some_and(|value| {
+            value.trim().is_empty() || value.as_bytes().len() > MAX_EXTERNAL_REFERENCE_BYTES
+        }) {
+            bail!("decoded external reference violates the on-chain size contract");
+        }
+        return Ok(Some(EventRecord {
+            event_type: "InventoryMovementRecorded",
+            store_address: store.clone(),
+            product_address: None,
+            sku: Some(sku.clone()),
+            schema_version: i16::from(schema_version),
+            actor_wallet: Some(actor.clone()),
+            quantity_delta: Some(delta.to_string()),
+            resulting_stock: Some(resulting_stock.to_string()),
+            reason_code: Some(reason.to_owned()),
+            external_reference: external_reference.clone(),
+            payload: json!({
+                "schema_version": schema_version,
+                "store": store,
+                "sku": sku,
+                "actor": actor,
+                "delta": delta.to_string(),
+                "resulting_stock": resulting_stock.to_string(),
+                "reason": reason,
+                "external_reference": external_reference,
+            }),
+        }));
+    }
+
+    if discriminator == event_discriminator("StockChanged") {
+        let store = decoder.pubkey()?;
+        let sku = decoder.string()?;
+        let delta = decoder.i128()?;
+        let new_stock = decoder.u64()?;
+        let legacy_buyer = decoder.pubkey()?;
+        decoder.finish()?;
+        return Ok(Some(EventRecord {
+            event_type: "StockChanged",
+            store_address: store.clone(),
+            product_address: None,
+            sku: Some(sku.clone()),
+            schema_version: 1,
+            actor_wallet: None,
+            quantity_delta: Some(delta.to_string()),
+            resulting_stock: Some(new_stock.to_string()),
+            reason_code: Some("legacy_unspecified".to_owned()),
+            external_reference: None,
+            payload: json!({
+                "store": store,
+                "sku": sku,
+                "delta": delta.to_string(),
+                "new_stock": new_stock.to_string(),
+                "legacy_buyer": legacy_buyer,
+            }),
+        }));
+    }
+
+    if discriminator == event_discriminator("ProductRegistered") {
+        let store = decoder.pubkey()?;
+        let sku = decoder.string()?;
+        let price = decoder.u64()?;
+        decoder.finish()?;
+        return Ok(Some(EventRecord {
+            event_type: "ProductRegistered",
+            store_address: store.clone(),
+            product_address: None,
+            sku: Some(sku.clone()),
+            schema_version: 1,
+            actor_wallet: None,
+            quantity_delta: None,
+            resulting_stock: None,
+            reason_code: None,
+            external_reference: None,
+            payload: json!({"store": store, "sku": sku, "price_minor": price.to_string()}),
+        }));
+    }
+
+    if discriminator == event_discriminator("ProductUpdated") {
+        let store = decoder.pubkey()?;
+        let sku = decoder.string()?;
+        let name = decoder.string()?;
+        let price = decoder.u64()?;
+        decoder.finish()?;
+        return Ok(Some(EventRecord {
+            event_type: "ProductUpdated",
+            store_address: store.clone(),
+            product_address: None,
+            sku: Some(sku.clone()),
+            schema_version: 1,
+            actor_wallet: None,
+            quantity_delta: None,
+            resulting_stock: None,
+            reason_code: None,
+            external_reference: None,
+            payload: json!({"store": store, "sku": sku, "name": name, "price_minor": price.to_string()}),
+        }));
+    }
+
+    if discriminator == event_discriminator("ProductDeleted") {
+        let store = decoder.pubkey()?;
+        let sku = decoder.string()?;
+        decoder.finish()?;
+        return Ok(Some(EventRecord {
+            event_type: "ProductDeleted",
+            store_address: store.clone(),
+            product_address: None,
+            sku: Some(sku.clone()),
+            schema_version: 1,
+            actor_wallet: None,
+            quantity_delta: None,
+            resulting_stock: None,
+            reason_code: None,
+            external_reference: None,
+            payload: json!({"store": store, "sku": sku}),
+        }));
+    }
+
+    if discriminator == event_discriminator("ManagerChanged") {
+        let store = decoder.pubkey()?;
+        let manager = decoder.pubkey()?;
+        let added = decoder.bool()?;
+        decoder.finish()?;
+        return Ok(Some(EventRecord {
+            event_type: "ManagerChanged",
+            store_address: store.clone(),
+            product_address: None,
+            sku: None,
+            schema_version: 1,
+            actor_wallet: None,
+            quantity_delta: None,
+            resulting_stock: None,
+            reason_code: None,
+            external_reference: None,
+            payload: json!({"store": store, "manager": manager, "added": added}),
+        }));
+    }
+
+    if discriminator == event_discriminator("StoreInitialized") {
+        let store = decoder.pubkey()?;
+        let owner = decoder.pubkey()?;
+        decoder.finish()?;
+        return Ok(Some(EventRecord {
+            event_type: "StoreInitialized",
+            store_address: store.clone(),
+            product_address: None,
+            sku: None,
+            schema_version: 1,
+            actor_wallet: Some(owner.clone()),
+            quantity_delta: None,
+            resulting_stock: None,
+            reason_code: None,
+            external_reference: None,
+            payload: json!({"store": store, "owner": owner}),
+        }));
+    }
+
+    Ok(None)
+}
+
+fn decode_program_logs(logs: &[String], program_id: &str) -> Result<Vec<(i32, EventRecord)>> {
+    let mut stack: Vec<String> = Vec::new();
+    let mut ordinal = 0_i32;
+    let mut events = Vec::new();
+
+    for line in logs {
+        if let Some(rest) = line.strip_prefix("Program ") {
+            if let Some((program, _)) = rest.split_once(" invoke [") {
+                stack.push(program.to_owned());
+                continue;
+            }
+            if rest.ends_with(" success") || rest.contains(" failed: ") {
+                stack.pop();
+                continue;
+            }
+        }
+
+        if stack.last().is_some_and(|active| active == program_id) {
+            if let Some(encoded) = line.strip_prefix("Program data: ") {
+                let current_ordinal = ordinal;
+                ordinal = ordinal.checked_add(1).context("event ordinal overflow")?;
+                let bytes = BASE64.decode(encoded)?;
+                if let Some(event) = decode_event(&bytes)? {
+                    events.push((current_ordinal, event));
+                }
+            }
+        }
+    }
+    Ok(events)
+}
+
+async fn rpc_call(client: &Client, url: &str, method: &str, params: Value) -> Result<Value> {
+    let response: Value = client
+        .post(url)
+        .json(&json!({"jsonrpc":"2.0","id":1,"method":method,"params":params}))
+        .send()
+        .await
+        .with_context(|| format!("RPC request {method} failed"))?
+        .error_for_status()?
+        .json()
+        .await
+        .with_context(|| format!("RPC response {method} was not valid JSON"))?;
+    if let Some(error) = response.get("error") {
+        bail!("Solana RPC {method} returned error: {error}");
+    }
+    response.get("result").cloned().context("RPC response omitted result")
+}
+
+async fn fetch_signatures(
+    client: &Client,
+    config: &Config,
+    before: Option<&str>,
+) -> Result<Vec<SignatureInfo>> {
+    let mut options = json!({"commitment":"confirmed","limit":PAGE_SIZE});
+    if let Some(signature) = before {
+        options["before"] = json!(signature);
+    }
+    let result = rpc_call(
+        client,
+        &config.rpc_url,
+        "getSignaturesForAddress",
+        json!([config.program_id, options]),
+    )
+    .await?;
+    Ok(serde_json::from_value(result)?)
+}
+
+async fn fetch_transaction(client: &Client, config: &Config, signature: &str) -> Result<Value> {
+    let result = rpc_call(
+        client,
+        &config.rpc_url,
+        "getTransaction",
+        json!([signature, {
+            "encoding": "json",
+            "commitment": "confirmed",
+            "maxSupportedTransactionVersion": 0
+        }]),
+    )
+    .await?;
+    if result.is_null() {
+        bail!("transaction {signature} is not available at confirmed commitment yet");
+    }
+    Ok(result)
+}
+
+async fn load_cursor(pool: &PgPool, config: &Config) -> Result<CursorState> {
+    let row = sqlx::query_as::<_, (i64, Option<String>)>(
+        "SELECT last_processed_slot, last_signature FROM indexer_cursors WHERE cluster = $1 AND program_id = $2",
+    )
+    .bind(&config.cluster)
+    .bind(&config.program_id)
+    .fetch_optional(pool)
+    .await?;
+    match row {
+        Some((slot, signature)) => Ok(CursorState {
+            last_processed_slot: u64::try_from(slot)?,
+            last_signature: signature,
+        }),
+        None => Ok(CursorState {
+            last_processed_slot: config.start_slot,
+            last_signature: None,
+        }),
+    }
+}
+
+async fn discover_unprocessed(
+    client: &Client,
+    config: &Config,
+    cursor: &CursorState,
+) -> Result<Vec<SignatureInfo>> {
+    let mut before: Option<String> = None;
+    let mut discovered = Vec::new();
+    let mut reached_cursor = cursor.last_signature.is_none() && cursor.last_processed_slot == config.start_slot;
+
+    loop {
+        let page = fetch_signatures(client, config, before.as_deref()).await?;
+        if page.is_empty() {
+            break;
+        }
+
+        for info in &page {
+            if cursor.last_signature.as_deref() == Some(info.signature.as_str()) {
+                reached_cursor = true;
+                break;
+            }
+            if cursor.last_signature.is_none() && info.slot <= config.start_slot {
+                reached_cursor = true;
+                break;
+            }
+            if cursor.last_signature.is_some() && info.slot < cursor.last_processed_slot {
+                bail!(
+                    "stored cursor signature {} was not found before slot {}; refusing to skip a possible gap",
+                    cursor.last_signature.as_deref().unwrap_or_default(),
+                    info.slot
+                );
+            }
+            discovered.push(info.clone());
+        }
+
+        if reached_cursor || page.len() < PAGE_SIZE {
+            break;
+        }
+        before = page.last().map(|item| item.signature.clone());
+    }
+
+    if cursor.last_signature.is_some() && !reached_cursor && !discovered.is_empty() {
+        bail!("stored cursor signature is no longer discoverable; manual cursor recovery is required");
+    }
+
+    discovered.reverse();
+    Ok(discovered)
+}
+
+async fn persist_cursor(
+    tx: &mut Transaction<'_, Postgres>,
+    config: &Config,
+    slot: u64,
+    signature: &str,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO indexer_cursors (cluster, program_id, last_processed_slot, last_signature) \
+         VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (cluster, program_id) DO UPDATE SET \
+         last_processed_slot = EXCLUDED.last_processed_slot, \
+         last_signature = EXCLUDED.last_signature, updated_at = NOW()",
+    )
+    .bind(&config.cluster)
+    .bind(&config.program_id)
+    .bind(i64::try_from(slot)?)
+    .bind(signature)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+async fn persist_transaction(
+    pool: &PgPool,
+    config: &Config,
+    info: &SignatureInfo,
+    transaction: &Value,
+) -> Result<()> {
+    let slot = transaction
+        .get("slot")
+        .and_then(Value::as_u64)
+        .unwrap_or(info.slot);
+    let meta = transaction.get("meta").context("transaction response omitted meta")?;
+    if !meta.get("err").is_none_or(Value::is_null) {
+        let mut tx = pool.begin().await?;
+        persist_cursor(&mut tx, config, info.slot, &info.signature).await?;
+        tx.commit().await?;
+        return Ok(());
+    }
+
+    let block_time = transaction
+        .get("blockTime")
+        .and_then(Value::as_i64)
+        .and_then(|seconds| DateTime::<Utc>::from_timestamp(seconds, 0));
+
+    let logs: Vec<String> = meta
+        .get("logMessages")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+        .unwrap_or_default();
+
+    let events = decode_program_logs(&logs, &config.program_id)
+        .with_context(|| format!("failed to decode events in {}", info.signature))?;
+
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "INSERT INTO indexed_transactions (cluster, signature, slot, block_time, success, program_id) \
+         VALUES ($1, $2, $3, $4, TRUE, $5) \
+         ON CONFLICT (cluster, signature) DO NOTHING",
+    )
+    .bind(&config.cluster)
+    .bind(&info.signature)
+    .bind(i64::try_from(slot)?)
+    .bind(block_time)
+    .bind(&config.program_id)
+    .execute(&mut *tx)
+    .await?;
+
+    for (ordinal, event) in events {
+        persist_event(&mut tx, &config.cluster, &info.signature, slot, ordinal, event).await?;
+    }
+
+    persist_cursor(&mut tx, config, slot, &info.signature).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn persist_event(
+    tx: &mut Transaction<'_, Postgres>,
+    cluster: &str,
+    signature: &str,
+    slot: u64,
+    ordinal: i32,
+    event: EventRecord,
+) -> Result<()> {
+    let result = sqlx::query(
+        "INSERT INTO inventory_events \
+         (cluster, signature, event_ordinal, slot, store_address, product_address, sku, event_type, \
+          schema_version, actor_wallet, quantity_delta, resulting_stock, reason_code, external_reference, payload) \
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::numeric,$12::numeric,$13,$14,$15) \
+         ON CONFLICT (cluster, signature, event_ordinal) DO UPDATE \
+         SET payload = inventory_events.payload \
+         WHERE inventory_events.payload = EXCLUDED.payload",
+    )
+    .bind(cluster)
+    .bind(signature)
+    .bind(ordinal)
+    .bind(i64::try_from(slot)?)
+    .bind(event.store_address)
+    .bind(event.product_address)
+    .bind(event.sku)
+    .bind(event.event_type)
+    .bind(event.schema_version)
+    .bind(event.actor_wallet)
+    .bind(event.quantity_delta)
+    .bind(event.resulting_stock)
+    .bind(event.reason_code)
+    .bind(event.external_reference)
+    .bind(event.payload)
+    .execute(&mut **tx)
+    .await?;
+
+    if result.rows_affected() == 0 {
+        bail!("event identity collision with a different payload at ordinal {ordinal}");
+    }
+    Ok(())
+}
+
+async fn process_signature(
+    client: &Client,
+    pool: &PgPool,
+    config: &Config,
+    info: &SignatureInfo,
+) -> Result<()> {
+    if info.err.is_some() {
+        let mut tx = pool.begin().await?;
+        persist_cursor(&mut tx, config, info.slot, &info.signature).await?;
+        tx.commit().await?;
+        return Ok(());
+    }
+    let transaction = fetch_transaction(client, config, &info.signature).await?;
+    persist_transaction(pool, config, info, &transaction).await
+}
+
+async fn run_once(client: &Client, pool: &PgPool, config: &Config) -> Result<usize> {
+    let cursor = load_cursor(pool, config).await?;
+    let signatures = discover_unprocessed(client, config, &cursor).await?;
+    let mut processed = 0;
+    for info in &signatures {
+        process_signature(client, pool, config, info)
+            .await
+            .with_context(|| format!("failed processing signature {}", info.signature))?;
+        processed += 1;
+    }
+    Ok(processed)
+}
+
+fn config_from_env() -> Result<Config> {
+    let rpc_url = env::var("TWINE_RPC_URL").unwrap_or_else(|_| "http://127.0.0.1:8899".to_owned());
+    let database_url = env::var("DATABASE_URL").context("DATABASE_URL is required")?;
+    let program_id = env::var("TWINE_PROGRAM_ID")
+        .unwrap_or_else(|_| "Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b".to_owned());
+    let cluster = env::var("TWINE_CLUSTER").unwrap_or_else(|_| "localnet".to_owned());
+    let start_slot = env::var("TWINE_INDEXER_START_SLOT")
+        .unwrap_or_else(|_| "0".to_owned())
+        .parse()?;
+    let poll_interval_ms = env::var("TWINE_INDEXER_POLL_INTERVAL_MS")
+        .unwrap_or_else(|_| "2000".to_owned())
+        .parse::<u64>()?;
+    if poll_interval_ms < 250 {
+        bail!("TWINE_INDEXER_POLL_INTERVAL_MS must be at least 250");
+    }
+    Ok(Config {
+        rpc_url,
+        database_url,
+        program_id,
+        cluster,
+        start_slot,
+        poll_interval: Duration::from_millis(poll_interval_ms),
+    })
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            env::var("RUST_LOG").unwrap_or_else(|_| "twine_indexer=info,warn".to_owned()),
+        )
+        .init();
+
+    let config = config_from_env()?;
+    let client = Client::builder()
+        .timeout(Duration::from_secs(30))
+        .build()?;
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&config.database_url)
+        .await?;
+    sqlx::migrate!("./migrations").run(&pool).await?;
+
+    info!(
+        program_id = %config.program_id,
+        cluster = %config.cluster,
+        start_slot = config.start_slot,
+        "Twine indexer started"
+    );
+
+    loop {
+        match run_once(&client, &pool, &config).await {
+            Ok(0) => {}
+            Ok(count) => info!(count, "indexed confirmed transactions"),
+            Err(error) => error!(%error, "indexing cycle failed; cursor remains at last committed transaction"),
+        }
+        tokio::select! {
+            _ = sleep(config.poll_interval) => {}
+            signal = tokio::signal::ctrl_c() => {
+                signal.context("failed to listen for shutdown signal")?;
+                warn!("shutdown requested");
+                break;
+            }
+        }
+    }
+    pool.close().await;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn borsh_string(value: &str, output: &mut Vec<u8>) {
+        output.extend_from_slice(&(value.len() as u32).to_le_bytes());
+        output.extend_from_slice(value.as_bytes());
+    }
+
+    fn event_bytes(name: &str, body: &[u8]) -> Vec<u8> {
+        let mut result = event_discriminator(name).to_vec();
+        result.extend_from_slice(body);
+        result
+    }
+
+    #[test]
+    fn decodes_versioned_movement_event_and_reason() {
+        let store = [7_u8; 32];
+        let actor = [8_u8; 32];
+        let mut body = vec![1_u8];
+        body.extend_from_slice(&store);
+        borsh_string("SKU-1", &mut body);
+        body.extend_from_slice(&actor);
+        body.extend_from_slice(&(-4_i128).to_le_bytes());
+        body.extend_from_slice(&9_u64.to_le_bytes());
+        body.push(2); // Sale
+        body.push(1); // Some(reference)
+        borsh_string("ORDER-42", &mut body);
+
+        let event = decode_event(&event_bytes("InventoryMovementRecorded", &body))
+            .unwrap()
+            .unwrap();
+        assert_eq!(event.event_type, "InventoryMovementRecorded");
+        assert_eq!(event.quantity_delta.as_deref(), Some("-4"));
+        assert_eq!(event.resulting_stock.as_deref(), Some("9"));
+        assert_eq!(event.reason_code.as_deref(), Some("sale"));
+        assert_eq!(event.external_reference.as_deref(), Some("ORDER-42"));
+    }
+
+    #[test]
+    fn rejects_unknown_movement_schema_and_trailing_bytes() {
+        let mut body = vec![2_u8];
+        body.extend_from_slice(&[0_u8; 32]);
+        borsh_string("SKU-1", &mut body);
+        body.extend_from_slice(&[0_u8; 32]);
+        body.extend_from_slice(&1_i128.to_le_bytes());
+        body.extend_from_slice(&1_u64.to_le_bytes());
+        body.push(1);
+        body.push(0);
+        assert!(decode_event(&event_bytes("InventoryMovementRecorded", &body)).is_err());
+
+        let mut valid = vec![1_u8];
+        valid.extend_from_slice(&[0_u8; 32]);
+        borsh_string("SKU-1", &mut valid);
+        valid.extend_from_slice(&[0_u8; 32]);
+        valid.extend_from_slice(&1_i128.to_le_bytes());
+        valid.extend_from_slice(&1_u64.to_le_bytes());
+        valid.push(1);
+        valid.push(0);
+        valid.push(99);
+        assert!(decode_event(&event_bytes("InventoryMovementRecorded", &valid)).is_err());
+    }
+
+    #[test]
+    fn event_parser_ignores_nested_program_data() {
+        let logs = vec![
+            "Program Other111111111111111111111111111111111 invoke [1]".to_owned(),
+            "Program data: ignored".to_owned(),
+            "Program Other111111111111111111111111111111111 success".to_owned(),
+        ];
+        assert!(decode_program_logs(&logs, "Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b")
+            .unwrap()
+            .is_empty());
+    }
+}
