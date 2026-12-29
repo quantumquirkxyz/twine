@@ -478,7 +478,7 @@ async fn discover_unprocessed(
                 reached_cursor = true;
                 break;
             }
-            if cursor.last_signature.is_none() && info.slot <= config.start_slot {
+            if cursor.last_signature.is_none() && info.slot < config.start_slot {
                 reached_cursor = true;
                 break;
             }
