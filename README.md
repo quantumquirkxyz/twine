@@ -1,48 +1,34 @@
-# twine
+# Twine
 
-A small banking system in Rust that demonstrates a real project layout:
-a library crate with separated modules, typed error handling through
-\`Result<(), String>\`, a thin binary that orchestrates a demo, and both
-unit-style and integration tests. Only the standard library is used.
+Twine is a Rust workspace for Web3 inventory management on Solana. The target architecture separates the domain model, chain integration, command-line interface, and HTTP API.
 
-## Module layout
+> **Implementation status:** workspace migration is in progress. The original banking exercise is preserved under `examples/banking_system/`. The inventory, Solana program, API, authentication, and deployment layers are being introduced incrementally; do not treat this branch as production-ready.
 
-- \`src/lib.rs\`: library crate root; re-exports the public API
-  (\`twine::Account\`, \`twine::BankAccount\`, \`twine::Bank\`).
-- \`src/account.rs\`: the \`Account\` trait. \`deposit\` and \`withdraw\`
-  return \`Result<(), String>\`; \`balance\` returns the current balance.
-- \`src/bank_account.rs\`: the \`BankAccount\` struct and its \`Account\`
-  implementation. Deposits must be positive; withdrawals must be positive
-  and cannot exceed the balance, so it can never go negative.
-- \`src/bank.rs\`: the \`Bank\` struct, which owns many accounts, looks them
-  up by number, and propagates the \`Result\` values from the trait.
-- \`src/error.rs\`: centralised error message constants and helpers, so the
-  message text is never duplicated as magic strings.
-- \`src/main.rs\`: binary entry point; a demonstration flow using the library.
-- \`tests/banking_tests.rs\`: integration tests against the public API.
+## Workspace
 
-## Build and run
+| Path | Responsibility |
+| --- | --- |
+| `crates/twine-core` | Chain-agnostic inventory domain and validation |
+| `crates/twine-chain` | Solana RPC and program integration |
+| `apps/twine-cli` | Command-line interface |
+| `apps/twine-api` | HTTP API and authentication boundary |
+| `programs/twine-program` | Anchor on-chain program (separate Anchor workspace) |
+| `examples/banking_system` | Preserved original Rust banking exercise |
 
-\`\`\`sh
-cargo run
-\`\`\`
+## Requirements
 
-## Run the tests
+- Rust toolchain compatible with the workspace MSRV (1.82 or newer).
+- Solana and Anchor toolchains for the on-chain program and validator workflows.
 
-\`\`\`sh
-cargo test
-\`\`\`
+## Build
 
-## Example console output
+```sh
+cargo check --workspace
+cargo test --workspace
+```
 
-\`\`\`text
-=== twine: banking demo ===
-Depositing 250.00 into ACC-1001...
-Deposit succeeded.
-Withdrawing 75.00 from ACC-2002...
-Withdrawal succeeded.
-Withdrawing 9999.00 from ACC-2002 (expected to fail)...
-Withdrawal rejected: Insufficient funds
-Account ACC-1001 (Ada Lovelace): balance = 750.00
-Account ACC-2002 (Alan Turing): balance = 75.00
-\`\`\`
+The Anchor program is managed separately from the root Cargo workspace and will have its own build/test instructions when its implementation is added.
+
+## Project status
+
+This repository is under active architectural migration. Features are documented as implemented only after code and corresponding tests are present. Chain-dependent tests require a configured Solana test validator and are not implied by a successful workspace build.

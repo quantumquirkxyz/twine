@@ -1,0 +1,13 @@
+[package]
+name = "twine-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Chain-agnostic domain model for Twine inventory management"
+
+[dependencies]
+
+[lints]
+workspace = true

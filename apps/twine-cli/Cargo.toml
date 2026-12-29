@@ -1,0 +1,19 @@
+[package]
+name = "twine-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Twine command-line client"
+
+[[bin]]
+name = "twine"
+path = "src/main.rs"
+
+[dependencies]
+twine-core = { path = "../../crates/twine-core" }
+twine-chain = { path = "../../crates/twine-chain" }
+
+[lints]
+workspace = true
