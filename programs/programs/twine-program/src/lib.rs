@@ -77,6 +77,31 @@ pub mod twine_program {
         Ok(())
     }
 
+    pub fn update_product(
+        ctx: Context<AuthorizedProduct>,
+        name: String,
+        price: u64,
+    ) -> Result<()> {
+        let name = name.trim().to_owned();
+        require!(!name.is_empty(), TwineError::EmptyProductName);
+        require!(
+            name.as_bytes().len() <= MAX_PRODUCT_NAME_BYTES,
+            TwineError::ProductNameTooLong
+        );
+        require!(price > 0, TwineError::InvalidPrice);
+
+        let product = &mut ctx.accounts.product;
+        product.name = name.clone();
+        product.price = price;
+        emit!(ProductUpdated {
+            store: product.store,
+            sku: product.sku.clone(),
+            name,
+            price,
+        });
+        Ok(())
+    }
+
     pub fn increase_stock(ctx: Context<AuthorizedProduct>, quantity: u64) -> Result<()> {
         require!(quantity > 0, TwineError::InvalidQuantity);
         let product = &mut ctx.accounts.product;
@@ -271,6 +296,13 @@ pub struct ManagerChanged {
 pub struct ProductRegistered {
     pub store: Pubkey,
     pub sku: String,
+    pub price: u64,
+}
+#[event]
+pub struct ProductUpdated {
+    pub store: Pubkey,
+    pub sku: String,
+    pub name: String,
     pub price: u64,
 }
 #[event]
