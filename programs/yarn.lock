@@ -2,37 +2,35 @@
 # yarn lockfile v1
 
 
-"@anchor-lang/borsh@^0.32.2":
-  version "0.32.3"
-  resolved "https://registry.yarnpkg.com/@anchor-lang/borsh/-/borsh-0.32.3.tgz#5af4a51a09bab8e4541e888d1047041c4bb93cc2"
-  integrity sha512-ro40e8I3l8EcS0n+6k3qNyutZu48rbq7xVf9Rs8u/qm4Vg7vx20DmUUzxHn5BOKdlJSxkbLoKJSNTnMq8PQ8jQ==
+"@anchor-lang/borsh@^1.2.2":
+  version "1.2.2"
+  resolved "https://registry.yarnpkg.com/@anchor-lang/borsh/-/borsh-1.2.2.tgz#b14c0e62e298a643b488e261585b00c542111be0"
+  integrity sha512-gsmI5Aj1gNbeVvEB360exWtsxjArulA2elVAD2vJJI5NIZN7rcB2JPE/88fozNfUQvMmBCBQPvd4oVxCTsVkaQ==
   dependencies:
-    bn.js "^5.1.2"
+    bn.js "^5.2.3"
     buffer-layout "^1.2.0"
 
-"@anchor-lang/core@0.32.2":
-  version "0.32.2"
-  resolved "https://registry.yarnpkg.com/@anchor-lang/core/-/core-0.32.2.tgz#2e48dc05a05e89db942535965419d1830a45bd44"
-  integrity sha512-I1L83T3iEw2FKms/yVKHt2N/HMYyTBmqYNzMjVlZ+bvX2KCVYvH0o75TgddlVcVOA/hdY8WzHzG0xR0e6Ucpug==
+"@anchor-lang/core@1.2.2":
+  version "1.2.2"
+  resolved "https://registry.yarnpkg.com/@anchor-lang/core/-/core-1.2.2.tgz#8b77249daa04efb83932c41931fd2453dcc578c4"
+  integrity sha512-tOYGn2syuXNJyo/UtHydvGKQAwA0eZlO09rJeB7LkMQrMhA7saoqUCZj0vd44yDxxSkIpJ4F1WZQagL1oxhQMA==
   dependencies:
-    "@anchor-lang/borsh" "^0.32.2"
-    "@anchor-lang/errors" "^0.32.2"
+    "@anchor-lang/borsh" "^1.2.2"
+    "@anchor-lang/errors" "^1.2.2"
     "@noble/hashes" "^1.3.1"
-    "@solana/web3.js" "1.99.0"
-    bn.js "^5.1.2"
+    "@solana/web3.js" "^1.69.1"
+    bn.js "^5.2.3"
     bs58 "^4.0.1"
     buffer-layout "^1.2.2"
-    camelcase "^6.3.0"
-    cross-fetch "^3.1.5"
     eventemitter3 "^4.0.7"
     pako "^2.0.3"
     superstruct "^0.15.4"
     toml "^3.0.0"
 
-"@anchor-lang/errors@^0.32.2":
-  version "0.32.3"
-  resolved "https://registry.yarnpkg.com/@anchor-lang/errors/-/errors-0.32.3.tgz#27e8d9541e65447a1ffdd0b8d29ab60c17a49f4c"
-  integrity sha512-MiV9QqYmISu4RqzbfCritFYzLfuiuim6GYQi3EpxXQgNwy4LZ5YDzcocAQk0eMw51nrQIXRydMdp08E16CLbyA==
+"@anchor-lang/errors@^1.2.2":
+  version "1.2.2"
+  resolved "https://registry.yarnpkg.com/@anchor-lang/errors/-/errors-1.2.2.tgz#591baa3602006d08fa68d6b955ccf2bf77d2426a"
+  integrity sha512-HDjFaqevcAaDxKRBDSmLMi/VbMRRgVBfFYxRWOOHSzUTiWUyMcnJcU40POZP/AKzA2j3P4UuhhHr+BzBWdkMIA==
 
 "@babel/runtime@^7.29.7":
   version "7.29.20"
@@ -81,7 +79,7 @@
     chalk "5.6.2"
     commander "14.0.2"
 
-"@solana/web3.js@1.99.0":
+"@solana/web3.js@1.99.0", "@solana/web3.js@^1.69.1":
   version "1.99.0"
   resolved "https://registry.yarnpkg.com/@solana/web3.js/-/web3.js-1.99.0.tgz#864ce3fefe03b258c430e31e6672b422426821f7"
   integrity sha512-QZYQ2T1z6xWisoyALPq25i/QZTsRlM02BABtAsfaQ1p8wX4SdTfxrKTRue/ZZqrhNVh5oL7T/DUFiTS9DRgxow==
@@ -238,7 +236,7 @@ binary-extensions@^2.0.0:
   resolved "https://registry.yarnpkg.com/binary-extensions/-/binary-extensions-2.3.0.tgz#f6e14a97858d327252200242d4ccfe522c445522"
   integrity sha512-Ceh+7ox5qe7LJuLHoY0feh3pHuUDHAcRUeyL2VYghZwfpkNIy/+8Ocg0a3UuSoYzavmylwuLWQOf3hl0jjMMIw==
 
-bn.js@^5.1.2, bn.js@^5.2.0, bn.js@^5.2.2, bn.js@^5.2.5:
+bn.js@^5.2.0, bn.js@^5.2.2, bn.js@^5.2.3, bn.js@^5.2.5:
   version "5.2.5"
   resolved "https://registry.yarnpkg.com/bn.js/-/bn.js-5.2.5.tgz#e81ce41cf25e6f0cd1e05f20a9db8c18405e375f"
   integrity sha512-Vq886eXykuP5E6HcKSSStP3bJgrE6In5WKxVUvJ8XGpWWYs2xZHWqUwzCtGgEtBcxyd57KBFDPFoUfNzdaHCNg==
@@ -303,7 +301,7 @@ bufferutil@^4.0.1:
   dependencies:
     node-gyp-build "^4.3.0"
 
-camelcase@^6.0.0, camelcase@^6.3.0:
+camelcase@^6.0.0:
   version "6.3.0"
   resolved "https://registry.yarnpkg.com/camelcase/-/camelcase-6.3.0.tgz#5685b95eb209ac9c0c177467778c9c84df58ba9a"
   integrity sha512-Gmy6FhYlCY7uOElZUSbxo2UCDH8owEk996gkbrpsgGtrJLM3J7jGxl9Ic7Qwwj4ivOE5AWZWRMecDdF7hqGjFA==
@@ -386,13 +384,6 @@ commander@^2.20.3:
   version "2.20.3"
   resolved "https://registry.yarnpkg.com/commander/-/commander-2.20.3.tgz#fd485e84c03eb4881c20722ba48035e8531aeb33"
   integrity sha512-GpVkmM8vF2vQUkj2LvZmD35JxeJOLCwJ9cUkugyk2nuhbv3+mJvpLYYt+0+USMxE+oj+ey/lJEnhZw75x/OMcQ==
-
-cross-fetch@^3.1.5:
-  version "3.2.0"
-  resolved "https://registry.yarnpkg.com/cross-fetch/-/cross-fetch-3.2.0.tgz#34e9192f53bc757d6614304d9e5e6fb4edb782e3"
-  integrity sha512-Q+xVJLoGOeIMXZmbUK4HYk+69cQH6LudR0Vu/pRm2YlU/hDV9CiS0gKUMaWY5f2NeUH9C1nV3bsTlCo0FsTV1Q==
-  dependencies:
-    node-fetch "^2.7.0"
 
 debug@^4.3.5:
   version "4.4.3"
