@@ -394,6 +394,16 @@ mod tests {
             "250"
         ])
         .is_ok());
+        assert!(Cli::try_parse_from([
+            "twine",
+            "product",
+            "update",
+            "Store111111111111111111111111111111111111",
+            "SKU-1",
+            "Widget Pro",
+            "375"
+        ])
+        .is_ok());
     }
 
     #[test]
