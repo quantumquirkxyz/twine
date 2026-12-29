@@ -341,6 +341,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -357,8 +358,7 @@ mod tests {
             "SKU-1",
             "Widget",
             "250"
-        ])
-        .is_ok());
+        ]).is_ok());
     }
 
     #[test]

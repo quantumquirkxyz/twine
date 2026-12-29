@@ -242,9 +242,6 @@ async fn verify_challenge(
     Json(payload): Json<VerifyRequest>,
 ) -> Result<Json<TokenResponse>, ApiError> {
     let wallet = parse_wallet(&payload.wallet)?;
-    let signature = Signature::from_str(&payload.signature)
-        .map_err(|_| ApiError::BadRequest("invalid wallet signature encoding".to_owned()))?;
-
     // Consume the challenge atomically before checking the signature. This
     // prevents two concurrent requests from replaying the same valid message.
     let challenge = state
@@ -257,11 +254,7 @@ async fn verify_challenge(
     if challenge.expires_at < unix_time() {
         return Err(ApiError::Unauthorized("challenge expired".to_owned()));
     }
-    if !signature.verify(wallet.as_ref(), challenge.message.as_bytes()) {
-        return Err(ApiError::Unauthorized(
-            "wallet signature verification failed".to_owned(),
-        ));
-    }
+    verify_wallet_signature(wallet, &challenge.message, &payload.signature)?;
 
     let issued_at = unix_time();
     let claims = Claims {
@@ -406,6 +399,16 @@ fn csv_escape(value: &str) -> String {
     format!("\"{}\"", value.replace("\"", "\"\""))
 }
 
+
+fn verify_wallet_signature(wallet: Pubkey, message: &str, encoded_signature: &str) -> Result<(), ApiError> {
+    let signature = Signature::from_str(encoded_signature)
+        .map_err(|_| ApiError::BadRequest("invalid wallet signature encoding".to_owned()))?;
+    if !signature.verify(wallet.as_ref(), message.as_bytes()) {
+        return Err(ApiError::Unauthorized("wallet signature verification failed".to_owned()));
+    }
+    Ok(())
+}
+
 fn authenticated_wallet(
     headers: &axum::http::HeaderMap,
     state: &AppState,
@@ -466,15 +469,22 @@ async fn rate_limit_middleware(
     next: Next,
 ) -> Response {
     let is_get = request.method() == Method::GET;
-    let limit: u16 = if is_get { 300 } else { 60 };
     let peer = request
         .extensions()
         .get::<axum::extract::ConnectInfo<SocketAddr>>()
         .map(|connect| connect.0.to_string())
         .unwrap_or_else(|| "unknown-client".to_owned());
+    if !allow_rate_limit(&state, &peer, is_get) {
+        return ApiError::TooManyRequests.into_response();
+    }
+    next.run(request).await
+}
+
+fn allow_rate_limit(state: &AppState, peer: &str, is_get: bool) -> bool {
+    let limit: u16 = if is_get { 300 } else { 60 };
     let key = format!("{peer}:{}", if is_get { "get" } else { "mutating" });
     let now = Instant::now();
-    let allowed = match state.rate_limits.lock() {
+    match state.rate_limits.lock() {
         Ok(mut buckets) => {
             let bucket = buckets.entry(key).or_insert(RateBucket {
                 started_at: now,
@@ -492,11 +502,7 @@ async fn rate_limit_middleware(
             }
         }
         Err(_) => false,
-    };
-    if !allowed {
-        return ApiError::TooManyRequests.into_response();
     }
-    next.run(request).await
 }
 
 fn parse_wallet(value: &str) -> Result<Pubkey, ApiError> {
@@ -514,6 +520,7 @@ fn unix_time() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use solana_sdk::signature::{Keypair, Signer};
 
     fn encoded_store(owner: Pubkey, managers: &[Pubkey]) -> Vec<u8> {
         let discriminator = Sha256::digest(b"account:Store");
@@ -606,4 +613,56 @@ mod tests {
         assert!(csv.contains("\"SKU,1\""));
         assert!(csv.contains("\"Widget \"\"Pro\"\"\""));
     }
+    fn test_state(secret: &str) -> AppState {
+        AppState {
+            chain: ChainClient::new("http://127.0.0.1:8899", Pubkey::new_unique()),
+            jwt_secret: Arc::new(secret.to_owned()),
+            challenges: Arc::new(Mutex::new(HashMap::new())),
+            rate_limits: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    #[test]
+    fn wallet_signature_verification_accepts_only_the_signing_wallet() {
+        let signer = Keypair::new();
+        let message = "Sign in to Twine\\nNonce: test";
+        let signature = signer.sign_message(message.as_bytes());
+        assert!(verify_wallet_signature(signer.pubkey(), message, &signature.to_string()).is_ok());
+        assert!(verify_wallet_signature(Pubkey::new_unique(), message, &signature.to_string()).is_err());
+    }
+
+    #[test]
+    fn missing_and_expired_bearer_tokens_are_rejected() {
+        let state = test_state("unit-test-secret-with-sufficient-entropy");
+        let headers = axum::http::HeaderMap::new();
+        assert!(matches!(authenticated_wallet(&headers, &state), Err(ApiError::Unauthorized(_))));
+
+        let claims = Claims {
+            sub: Pubkey::new_unique().to_string(),
+            iat: unix_time().saturating_sub(240),
+            exp: unix_time().saturating_sub(120),
+        };
+        let token = encode(
+            &Header::default(),
+            &claims,
+            &EncodingKey::from_secret(state.jwt_secret.as_bytes()),
+        ).unwrap();
+        let mut expired_headers = axum::http::HeaderMap::new();
+        expired_headers.insert(header::AUTHORIZATION, format!("Bearer {token}").parse().unwrap());
+        assert!(matches!(authenticated_wallet(&expired_headers, &state), Err(ApiError::Unauthorized(_))));
+    }
+
+    #[test]
+    fn rate_limits_are_separate_for_get_and_mutating_routes() {
+        let state = test_state("unit-test-secret-with-sufficient-entropy");
+        for _ in 0..60 {
+            assert!(allow_rate_limit(&state, "127.0.0.1", false));
+        }
+        assert!(!allow_rate_limit(&state, "127.0.0.1", false));
+        for _ in 0..300 {
+            assert!(allow_rate_limit(&state, "127.0.0.1", true));
+        }
+        assert!(!allow_rate_limit(&state, "127.0.0.1", true));
+    }
+
 }
