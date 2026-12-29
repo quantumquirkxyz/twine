@@ -6,7 +6,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use sqlx::{postgres::PgPoolOptions, PgPool, Postgres, Transaction};
-use std::{env, time::Duration};
+use solana_sdk::pubkey::Pubkey;
+use std::{env, str::FromStr, time::{Duration, Instant}};
 use tokio::time::sleep;
 use tracing::{error, info, warn};
 
@@ -325,6 +326,7 @@ fn decode_event(data: &[u8]) -> Result<Option<EventRecord>> {
 }
 
 fn decode_program_logs(logs: &[String], program_id: &str) -> Result<Vec<(i32, EventRecord)>> {
+    let program_key = Pubkey::from_str(program_id).context("invalid configured program ID")?;
     let mut stack: Vec<String> = Vec::new();
     let mut ordinal = 0_i32;
     let mut events = Vec::new();
@@ -347,6 +349,15 @@ fn decode_program_logs(logs: &[String], program_id: &str) -> Result<Vec<(i32, Ev
                 ordinal = ordinal.checked_add(1).context("event ordinal overflow")?;
                 let bytes = BASE64.decode(encoded)?;
                 if let Some(mut event) = decode_event(&bytes)? {
+                    if let Some(sku) = event.sku.as_deref() {
+                        let store = Pubkey::from_str(&event.store_address)
+                            .context("event contained an invalid Store address")?;
+                        let (product, _) = Pubkey::find_program_address(
+                            &[b"product", store.as_ref(), sku.as_bytes()],
+                            &program_key,
+                        );
+                        event.product_address = Some(product.to_string());
+                    }
                     event.payload["raw_event_base64"] = json!(encoded);
                     events.push((current_ordinal, event));
                 }
@@ -647,6 +658,159 @@ async fn persist_event(
     Ok(())
 }
 
+
+#[derive(Debug)]
+struct ProductSnapshot {
+    address: String,
+    store_address: String,
+    sku: String,
+    name: String,
+    price_minor: u64,
+    stock: u64,
+}
+
+fn decode_product_account(address: &str, encoded_data: &str, program_id: &Pubkey) -> Result<ProductSnapshot> {
+    let bytes = BASE64.decode(encoded_data)?;
+    let discriminator = Sha256::digest(b"account:Product");
+    if bytes.len() < 8 || bytes[..8] != discriminator[..8] {
+        bail!("invalid Product account discriminator at {address}");
+    }
+    let mut decoder = Decoder::new(&bytes[8..]);
+    let store_address = decoder.pubkey()?;
+    let sku = decoder.string()?;
+    let name = decoder.string()?;
+    let price_minor = decoder.u64()?;
+    let stock = decoder.u64()?;
+    let _bump = decoder.u8()?;
+    decoder.finish()?;
+    if sku.is_empty() || sku.as_bytes().len() > 32 || name.trim().is_empty() || name.as_bytes().len() > 64 || price_minor == 0 {
+        bail!("Product account {address} violates stored domain constraints");
+    }
+    let store = Pubkey::from_str(&store_address)?;
+    let (expected, _) = Pubkey::find_program_address(
+        &[b"product", store.as_ref(), sku.as_bytes()],
+        program_id,
+    );
+    if expected.to_string() != address {
+        bail!("Product account address does not match Store/SKU PDA: {address}");
+    }
+    Ok(ProductSnapshot {
+        address: address.to_owned(),
+        store_address,
+        sku,
+        name,
+        price_minor,
+        stock,
+    })
+}
+
+async fn reconcile_products(client: &Client, pool: &PgPool, config: &Config) -> Result<(u64, usize, i64)> {
+    let program_id = Pubkey::from_str(&config.program_id)?;
+    let discriminator = Sha256::digest(b"account:Product");
+    let result = rpc_call(
+        client,
+        &config.rpc_url,
+        "getProgramAccounts",
+        json!([config.program_id, {
+            "encoding": "base64",
+            "commitment": "confirmed",
+            "withContext": true,
+            "filters": [{
+                "memcmp": {
+                    "offset": 0,
+                    "bytes": bs58::encode(&discriminator[..8]).into_string()
+                }
+            }]
+        }]),
+    )
+    .await?;
+    let slot = result.get("context").and_then(|value| value.get("slot"))
+        .and_then(Value::as_u64).context("getProgramAccounts omitted context slot")?;
+    let accounts = result.get("value").and_then(Value::as_array)
+        .context("getProgramAccounts omitted account list")?;
+    let mut products = Vec::with_capacity(accounts.len());
+    for account in accounts {
+        let address = account.get("pubkey").and_then(Value::as_str)
+            .context("program account omitted pubkey")?;
+        let encoded_data = account.get("account")
+            .and_then(|value| value.get("data"))
+            .and_then(Value::as_array)
+            .and_then(|value| value.first())
+            .and_then(Value::as_str)
+            .context("program account omitted base64 data")?;
+        products.push(decode_product_account(address, encoded_data, &program_id)?);
+    }
+
+    let mut tx = pool.begin().await?;
+    let mut addresses = Vec::with_capacity(products.len());
+    for product in &products {
+        addresses.push(product.address.clone());
+        sqlx::query(
+            "INSERT INTO product_projection (cluster, product_address, store_address, sku, name, price_minor, stock, observed_slot) \
+             VALUES ($1,$2,$3,$4,$5,$6::numeric,$7::numeric,$8) \
+             ON CONFLICT (cluster, product_address) DO UPDATE SET \
+             store_address=EXCLUDED.store_address, sku=EXCLUDED.sku, name=EXCLUDED.name, \
+             price_minor=EXCLUDED.price_minor, stock=EXCLUDED.stock, observed_slot=EXCLUDED.observed_slot, updated_at=NOW() \
+             WHERE EXCLUDED.observed_slot >= product_projection.observed_slot",
+        )
+        .bind(&config.cluster)
+        .bind(&product.address)
+        .bind(&product.store_address)
+        .bind(&product.sku)
+        .bind(&product.name)
+        .bind(product.price_minor.to_string())
+        .bind(product.stock.to_string())
+        .bind(i64::try_from(slot)?)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    if addresses.is_empty() {
+        sqlx::query("DELETE FROM product_projection WHERE cluster = $1 AND observed_slot <= $2")
+            .bind(&config.cluster)
+            .bind(i64::try_from(slot)?)
+            .execute(&mut *tx)
+            .await?;
+    } else {
+        sqlx::query("DELETE FROM product_projection WHERE cluster = $1 AND observed_slot <= $2 AND NOT (product_address = ANY($3))")
+            .bind(&config.cluster)
+            .bind(i64::try_from(slot)?)
+            .bind(&addresses)
+            .execute(&mut *tx)
+            .await?;
+    }
+
+    let mismatches: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM ( \
+           SELECT DISTINCT ON (store_address, sku) store_address, sku, resulting_stock \
+           FROM inventory_events WHERE cluster = $1 AND sku IS NOT NULL AND resulting_stock IS NOT NULL \
+           ORDER BY store_address, sku, slot DESC, event_ordinal DESC \
+         ) latest \
+         JOIN product_projection p ON p.cluster = $1 AND p.store_address = latest.store_address AND p.sku = latest.sku \
+         WHERE p.stock <> latest.resulting_stock",
+    )
+    .bind(&config.cluster)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        "INSERT INTO indexer_health (cluster, program_id, observed_slot, last_reconciled_slot, event_projection_mismatches, last_error) \
+         VALUES ($1,$2,$3,$3,$4,NULL) \
+         ON CONFLICT (cluster, program_id) DO UPDATE SET observed_slot=EXCLUDED.observed_slot, \
+         last_reconciled_slot=EXCLUDED.last_reconciled_slot, \
+         event_projection_mismatches=EXCLUDED.event_projection_mismatches, last_error=NULL, updated_at=NOW()",
+    )
+    .bind(&config.cluster)
+    .bind(&config.program_id)
+    .bind(i64::try_from(slot)?)
+    .bind(mismatches)
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+    Ok((slot, products.len(), mismatches))
+}
+
 async fn process_signature(
     client: &Client,
     pool: &PgPool,
@@ -724,6 +888,7 @@ async fn main() -> Result<()> {
         "Twine indexer started"
     );
 
+    let mut last_reconciliation = Instant::now() - Duration::from_secs(60);
     loop {
         match run_once(&client, &pool, &config).await {
             Ok(0) => {}
@@ -731,6 +896,13 @@ async fn main() -> Result<()> {
             Err(error) => {
                 error!(%error, "indexing cycle failed; cursor remains at last committed transaction")
             }
+        }
+        if last_reconciliation.elapsed() >= Duration::from_secs(60) {
+            match reconcile_products(&client, &pool, &config).await {
+                Ok((slot, products, mismatches)) => info!(slot, products, mismatches, "reconciled Product PDAs against PostgreSQL projection"),
+                Err(error) => error!(%error, "Product PDA reconciliation failed"),
+            }
+            last_reconciliation = Instant::now();
         }
         tokio::select! {
             _ = sleep(config.poll_interval) => {}
