@@ -24,6 +24,16 @@ jobs:
         run: |
           cargo generate-lockfile
           cargo generate-lockfile --manifest-path programs/Cargo.toml
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install Anchor test dependencies and type-check
+        working-directory: programs
+        run: |
+          corepack enable
+          yarn install --non-interactive
+          yarn tsc --noEmit
       - name: Format Rust sources
         run: |
           cargo fmt --all
@@ -32,7 +42,7 @@ jobs:
         if: startsWith(github.ref, 'refs/heads/feat/')
         run: |
           git add -u
-          git add Cargo.lock programs/Cargo.lock
+          git add Cargo.lock programs/Cargo.lock programs/yarn.lock
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

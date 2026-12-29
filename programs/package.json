@@ -1,6 +1,7 @@
 {
   "name": "twine-anchor-workspace",
   "private": true,
+  "packageManager": "yarn@1.22.22",
   "scripts": {
     "test": "ts-mocha -p ./tsconfig.json -t 1000000 tests/**/*.ts"
   },
