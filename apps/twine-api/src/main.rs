@@ -1,3 +1,303 @@
-fn main() {
-    eprintln!("twine-api: HTTP service is under construction");
+use axum::{
+    extract::{Path, State},
+    http::{header, Method, Request, StatusCode},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+    Json, Router,
+};
+use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
+use rand::{distributions::Alphanumeric, Rng};
+use serde::{Deserialize, Serialize};
+use solana_sdk::{pubkey::Pubkey, signature::Signature};
+use std::{
+    collections::HashMap,
+    env,
+    net::SocketAddr,
+    str::FromStr,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+use tokio::net::TcpListener;
+use tower_http::trace::TraceLayer;
+use twine_chain::{ChainClient, ChainError};
+
+const JWT_TTL_SECONDS: u64 = 15 * 60;
+const CHALLENGE_TTL_SECONDS: u64 = 5 * 60;
+const MAX_MANAGERS: usize = 16;
+
+#[derive(Clone)]
+struct AppState {
+    chain: ChainClient,
+    jwt_secret: Arc<String>,
+    challenges: Arc<Mutex<HashMap<Pubkey, Challenge>>>,
+    rate_limits: Arc<Mutex<HashMap<String, RateBucket>>>,
+}
+
+#[derive(Clone)]
+struct Challenge {
+    message: String,
+    expires_at: u64,
+}
+
+#[derive(Clone)]
+struct RateBucket {
+    started_at: Instant,
+    requests: u16,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Claims {
+    sub: String,
+    iat: u64,
+    exp: u64,
+}
+
+#[derive(Debug, Serialize)]
+struct ApiMessage {
+    message: String,
+}
+
+#[derive(Debug, Serialize)]
+struct ApiErrorBody {
+    error: String,
+}
+
+#[derive(Debug)]
+enum ApiError {
+    BadRequest(String),
+    Unauthorized(String),
+    Forbidden,
+    TooManyRequests,
+    Upstream(String),
+    Internal(String),
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let (status, message) = match self {
+            Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
+            Self::Unauthorized(message) => (StatusCode::UNAUTHORIZED, message),
+            Self::Forbidden => (StatusCode::FORBIDDEN, "wallet has no store role".to_owned()),
+            Self::TooManyRequests => (StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded".to_owned()),
+            Self::Upstream(message) => (StatusCode::BAD_GATEWAY, message),
+            Self::Internal(message) => (StatusCode::INTERNAL_SERVER_ERROR, message),
+        };
+        (status, Json(ApiErrorBody { error: message })).into_response()
+    }
+}
+
+impl From<ChainError> for ApiError {
+    fn from(error: ChainError) -> Self {
+        Self::Upstream(error.to_string())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ChallengeRequest {
+    wallet: String,
+}
+
+#[derive(Debug, Serialize)]
+struct ChallengeResponse {
+    wallet: String,
+    message: String,
+    expires_at: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct VerifyRequest {
+    wallet: String,
+    signature: String,
+}
+
+#[derive(Debug, Serialize)]
+struct TokenResponse {
+    access_token: String,
+    token_type: &'static str,
+    expires_in: u64,
+}
+
+#[derive(Debug, Serialize)]
+struct AuthorizationResponse {
+    store: String,
+    wallet: String,
+    role: &'static str,
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::fmt()
+        .with_env_filter(env::var("RUST_LOG").unwrap_or_else(|_| "twine_api=info,tower_http=info".to_owned()))
+        .init();
+
+    let rpc_url = env::var("TWINE_RPC_URL").unwrap_or_else(|_| "http://127.0.0.1:8899".to_owned());
+    let program_id = env::var("TWINE_PROGRAM_ID")
+        .unwrap_or_else(|_| "Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b".to_owned());
+    let program_id = Pubkey::from_str(&program_id)?;
+    let jwt_secret = env::var("JWT_SECRET")
+        .map_err(|_| "JWT_SECRET must be configured with a strong random secret")?;
+
+    let state = AppState {
+        chain: ChainClient::new(rpc_url, program_id),
+        jwt_secret: Arc::new(jwt_secret),
+        challenges: Arc::new(Mutex::new(HashMap::new())),
+        rate_limits: Arc::new(Mutex::new(HashMap::new())),
+    };
+
+    let app = Router::new()
+        .route("/health", get(health))
+        .route("/v1/auth/challenge", post(create_challenge))
+        .route("/v1/auth/verify", post(verify_challenge))
+        .route("/v1/stores/:store/authorization", get(check_store_authorization))
+        .layer(TraceLayer::new_for_http())
+        .layer(middleware::from_fn_with_state(state.clone(), rate_limit_middleware))
+        .with_state(state);
+
+    let address: SocketAddr = env::var("TWINE_API_ADDR")
+        .unwrap_or_else(|_| "127.0.0.1:3000".to_owned())
+        .parse()?;
+    let listener = TcpListener::bind(address).await?;
+    tracing::info!(%address, "Twine API listening");
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await?;
+    Ok(())
+}
+
+async fn health() -> Json<ApiMessage> {
+    Json(ApiMessage { message: "twine-api is alive".to_owned() })
+}
+
+async fn create_challenge(
+    State(state): State<AppState>,
+    Json(payload): Json<ChallengeRequest>,
+) -> Result<Json<ChallengeResponse>, ApiError> {
+    let wallet = parse_wallet(&payload.wallet)?;
+    let nonce: String = rand::thread_rng().sample_iter(&Alphanumeric).take(32).map(char::from).collect();
+    let now = unix_time();
+    let expires_at = now + CHALLENGE_TTL_SECONDS;
+    let message = format!("Sign in to Twine\nWallet: {wallet}\nNonce: {nonce}\nIssued At: {now}");
+    state.challenges.lock()
+        .map_err(|_| ApiError::Internal("challenge store lock poisoned".to_owned()))?
+        .insert(wallet, Challenge { message: message.clone(), expires_at });
+    Ok(Json(ChallengeResponse { wallet: wallet.to_string(), message, expires_at }))
+}
+
+async fn verify_challenge(
+    State(state): State<AppState>,
+    Json(payload): Json<VerifyRequest>,
+) -> Result<Json<TokenResponse>, ApiError> {
+    let wallet = parse_wallet(&payload.wallet)?;
+    let signature = Signature::from_str(&payload.signature)
+        .map_err(|_| ApiError::BadRequest("invalid wallet signature encoding".to_owned()))?;
+
+    // Consume the challenge atomically before checking the signature. This
+    // prevents two concurrent requests from replaying the same valid message.
+    let challenge = state.challenges.lock()
+        .map_err(|_| ApiError::Internal("challenge store lock poisoned".to_owned()))?
+        .remove(&wallet)
+        .ok_or_else(|| ApiError::Unauthorized("no active challenge for wallet".to_owned()))?;
+
+    if challenge.expires_at < unix_time() {
+        return Err(ApiError::Unauthorized("challenge expired".to_owned()));
+    }
+    if !signature.verify(wallet.as_ref(), challenge.message.as_bytes()) {
+        return Err(ApiError::Unauthorized("wallet signature verification failed".to_owned()));
+    }
+
+    let issued_at = unix_time();
+    let claims = Claims { sub: wallet.to_string(), iat: issued_at, exp: issued_at + JWT_TTL_SECONDS };
+    let token = encode(&Header::default(), &claims, &EncodingKey::from_secret(state.jwt_secret.as_bytes()))
+        .map_err(|error| ApiError::Internal(format!("JWT encoding failed: {error}")))?;
+    Ok(Json(TokenResponse { access_token: token, token_type: "Bearer", expires_in: JWT_TTL_SECONDS }))
+}
+
+async fn check_store_authorization(
+    State(state): State<AppState>,
+    Path(store_address): Path<String>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<AuthorizationResponse>, ApiError> {
+    let wallet = parse_wallet(&authenticated_wallet(&headers, &state)?)?;
+    let store_address = parse_wallet(&store_address)?;
+    // Identity comes from the JWT, but permissions are re-read from chain on
+    // every request. JWT claims are never treated as role grants.
+    let account = state.chain.get_account(store_address).await?;
+    if account.owner != state.chain.program_id() {
+        return Err(ApiError::BadRequest("account is not owned by the configured Twine program".to_owned()));
+    }
+    let role = decode_store_role(&account.data, wallet)?;
+    Ok(Json(AuthorizationResponse { store: store_address.to_string(), wallet: wallet.to_string(), role }))
+}
+
+fn authenticated_wallet(headers: &axum::http::HeaderMap, state: &AppState) -> Result<String, ApiError> {
+    let token = headers.get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .ok_or_else(|| ApiError::Unauthorized("missing bearer token".to_owned()))?;
+    let decoded = decode::<Claims>(token, &DecodingKey::from_secret(state.jwt_secret.as_bytes()), &Validation::default())
+        .map_err(|_| ApiError::Unauthorized("invalid or expired bearer token".to_owned()))?;
+    Ok(decoded.claims.sub)
+}
+
+fn decode_store_role(data: &[u8], wallet: Pubkey) -> Result<&'static str, ApiError> {
+    // Anchor discriminator (8), owner (32), bump (1), manager_count (1),
+    // then 16 fixed-width Pubkeys. Total account allocation is 580 bytes.
+    if data.len() != 580 {
+        return Err(ApiError::BadRequest("unexpected Store account size".to_owned()));
+    }
+    let owner = Pubkey::new_from_array(data[8..40].try_into()
+        .map_err(|_| ApiError::BadRequest("malformed Store owner".to_owned()))?);
+    let manager_count = usize::from(data[41]);
+    if manager_count > MAX_MANAGERS {
+        return Err(ApiError::BadRequest("malformed Store manager count".to_owned()));
+    }
+    if wallet == owner {
+        return Ok("owner");
+    }
+    for index in 0..manager_count {
+        let start = 42 + index * 32;
+        let manager = Pubkey::new_from_array(data[start..start + 32].try_into()
+            .map_err(|_| ApiError::BadRequest("malformed Store manager".to_owned()))?);
+        if wallet == manager {
+            return Ok("manager");
+        }
+    }
+    Err(ApiError::Forbidden)
+}
+
+async fn rate_limit_middleware(
+    State(state): State<AppState>,
+    request: Request<axum::body::Body>,
+    next: Next,
+) -> Response {
+    let is_get = request.method() == Method::GET;
+    let limit: u16 = if is_get { 300 } else { 60 };
+    let peer = request.extensions().get::<axum::extract::ConnectInfo<SocketAddr>>()
+        .map(|connect| connect.0.to_string())
+        .unwrap_or_else(|| "unknown-client".to_owned());
+    let key = format!("{peer}:{}", if is_get { "get" } else { "mutating" });
+    let now = Instant::now();
+    let allowed = match state.rate_limits.lock() {
+        Ok(mut buckets) => {
+            let bucket = buckets.entry(key).or_insert(RateBucket { started_at: now, requests: 0 });
+            if now.duration_since(bucket.started_at) >= Duration::from_secs(60) {
+                bucket.started_at = now;
+                bucket.requests = 0;
+            }
+            if bucket.requests >= limit { false } else {
+                bucket.requests += 1;
+                true
+            }
+        }
+        Err(_) => false,
+    };
+    if !allowed { return ApiError::TooManyRequests.into_response(); }
+    next.run(request).await
+}
+
+fn parse_wallet(value: &str) -> Result<Pubkey, ApiError> {
+    Pubkey::from_str(value).map_err(|_| ApiError::BadRequest("invalid Solana public key".to_owned()))
+}
+
+fn unix_time() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
 }

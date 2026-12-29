@@ -19,10 +19,7 @@ pub mod twine_program {
         store.manager_count = 0;
         store.managers = [Pubkey::default(); MAX_MANAGERS];
         store.reserved = [0; 26];
-        emit!(StoreInitialized {
-            store: store.key(),
-            owner: store.owner,
-        });
+        emit!(StoreInitialized { store: store.key(), owner: store.owner });
         Ok(())
     }
 
@@ -30,11 +27,9 @@ pub mod twine_program {
         let store = &mut ctx.accounts.store;
         require_keys_neq!(manager, store.owner, TwineError::OwnerCannotBeManager);
         let count = usize::from(store.manager_count);
+        require!(count <= MAX_MANAGERS, TwineError::CorruptStore);
         require!(count < MAX_MANAGERS, TwineError::ManagerLimitReached);
-        require!(
-            !store.managers[..count].contains(&manager),
-            TwineError::ManagerAlreadyExists
-        );
+        require!(!store.managers[..count].contains(&manager), TwineError::ManagerAlreadyExists);
         store.managers[count] = manager;
         store.manager_count = store.manager_count.checked_add(1).ok_or(TwineError::ArithmeticOverflow)?;
         emit!(ManagerChanged { store: store.key(), manager, added: true });
@@ -44,30 +39,21 @@ pub mod twine_program {
     pub fn remove_manager(ctx: Context<ManageStore>, manager: Pubkey) -> Result<()> {
         let store = &mut ctx.accounts.store;
         let count = usize::from(store.manager_count);
-        let index = store.managers[..count]
-            .iter()
-            .position(|candidate| candidate == &manager)
+        require!(count <= MAX_MANAGERS, TwineError::CorruptStore);
+        let index = store.managers[..count].iter().position(|candidate| candidate == &manager)
             .ok_or(TwineError::ManagerNotFound)?;
-        for cursor in index..(count - 1) {
-            store.managers[cursor] = store.managers[cursor + 1];
-        }
+        for cursor in index..(count - 1) { store.managers[cursor] = store.managers[cursor + 1]; }
         store.managers[count - 1] = Pubkey::default();
         store.manager_count = store.manager_count.checked_sub(1).ok_or(TwineError::ArithmeticOverflow)?;
         emit!(ManagerChanged { store: store.key(), manager, added: false });
         Ok(())
     }
 
-    pub fn create_product(
-        ctx: Context<CreateProduct>,
-        sku: String,
-        name: String,
-        price: u64,
-    ) -> Result<()> {
+    pub fn create_product(ctx: Context<CreateProduct>, sku: String, name: String, price: u64) -> Result<()> {
         validate_sku(&sku)?;
         require!(!name.trim().is_empty(), TwineError::EmptyProductName);
         require!(name.as_bytes().len() <= MAX_PRODUCT_NAME_BYTES, TwineError::ProductNameTooLong);
         require!(price > 0, TwineError::InvalidPrice);
-
         let product = &mut ctx.accounts.product;
         product.store = ctx.accounts.store.key();
         product.sku = sku;
@@ -75,11 +61,7 @@ pub mod twine_program {
         product.price = price;
         product.stock = 0;
         product.bump = ctx.bumps.product;
-        emit!(ProductRegistered {
-            store: product.store,
-            sku: product.sku.clone(),
-            price: product.price,
-        });
+        emit!(ProductRegistered { store: product.store, sku: product.sku.clone(), price: product.price });
         Ok(())
     }
 
@@ -87,13 +69,7 @@ pub mod twine_program {
         require!(quantity > 0, TwineError::InvalidQuantity);
         let product = &mut ctx.accounts.product;
         product.stock = product.stock.checked_add(quantity).ok_or(TwineError::ArithmeticOverflow)?;
-        emit!(StockChanged {
-            store: product.store,
-            sku: product.sku.clone(),
-            delta: i128::from(quantity),
-            new_stock: product.stock,
-            buyer: WALK_IN_BUYER,
-        });
+        emit!(StockChanged { store: product.store, sku: product.sku.clone(), delta: i128::from(quantity), new_stock: product.stock, buyer: WALK_IN_BUYER });
         Ok(())
     }
 
@@ -102,22 +78,13 @@ pub mod twine_program {
         let product = &mut ctx.accounts.product;
         require!(product.stock >= quantity, TwineError::InsufficientStock);
         product.stock = product.stock.checked_sub(quantity).ok_or(TwineError::ArithmeticOverflow)?;
-        emit!(StockChanged {
-            store: product.store,
-            sku: product.sku.clone(),
-            delta: -i128::from(quantity),
-            new_stock: product.stock,
-            buyer: WALK_IN_BUYER,
-        });
+        emit!(StockChanged { store: product.store, sku: product.sku.clone(), delta: -i128::from(quantity), new_stock: product.stock, buyer: WALK_IN_BUYER });
         Ok(())
     }
 
-    pub fn delete_product(_ctx: Context<DeleteProduct>) -> Result<()> {
-        require!(_ctx.accounts.product.stock == 0, TwineError::ProductHasStock);
-        emit!(ProductDeleted {
-            store: _ctx.accounts.product.store,
-            sku: _ctx.accounts.product.sku.clone(),
-        });
+    pub fn delete_product(ctx: Context<DeleteProduct>) -> Result<()> {
+        require!(ctx.accounts.product.stock == 0, TwineError::ProductHasStock);
+        emit!(ProductDeleted { store: ctx.accounts.product.store, sku: ctx.accounts.product.sku.clone() });
         Ok(())
     }
 }
@@ -133,13 +100,7 @@ fn validate_sku(sku: &str) -> Result<()> {
 
 #[derive(Accounts)]
 pub struct InitializeStore<'info> {
-    #[account(
-        init,
-        payer = owner,
-        space = STORE_SPACE,
-        seeds = [b"store", owner.key().as_ref()],
-        bump
-    )]
+    #[account(init, payer = owner, space = STORE_SPACE, seeds = [b"store", owner.key().as_ref()], bump)]
     pub store: Account<'info, Store>,
     #[account(mut)]
     pub owner: Signer<'info>,
@@ -148,12 +109,7 @@ pub struct InitializeStore<'info> {
 
 #[derive(Accounts)]
 pub struct ManageStore<'info> {
-    #[account(
-        mut,
-        seeds = [b"store", owner.key().as_ref()],
-        bump = store.bump,
-        has_one = owner
-    )]
+    #[account(mut, seeds = [b"store", owner.key().as_ref()], bump = store.bump, has_one = owner)]
     pub store: Account<'info, Store>,
     pub owner: Signer<'info>,
 }
@@ -161,19 +117,9 @@ pub struct ManageStore<'info> {
 #[derive(Accounts)]
 #[instruction(sku: String)]
 pub struct CreateProduct<'info> {
-    #[account(
-        seeds = [b"store", store.owner.as_ref()],
-        bump = store.bump,
-        constraint = store.is_authorized(authority.key()) @ TwineError::Unauthorized
-    )]
+    #[account(seeds = [b"store", store.owner.as_ref()], bump = store.bump, constraint = store.is_authorized(authority.key()) @ TwineError::Unauthorized)]
     pub store: Account<'info, Store>,
-    #[account(
-        init,
-        payer = authority,
-        space = Product::SPACE,
-        seeds = [b"product", store.key().as_ref(), sku.as_bytes()],
-        bump
-    )]
+    #[account(init, payer = authority, space = Product::SPACE, seeds = [b"product", store.key().as_ref(), sku.as_bytes()], bump)]
     pub product: Account<'info, Product>,
     #[account(mut)]
     pub authority: Signer<'info>,
@@ -182,37 +128,18 @@ pub struct CreateProduct<'info> {
 
 #[derive(Accounts)]
 pub struct AuthorizedProduct<'info> {
-    #[account(
-        seeds = [b"store", store.owner.as_ref()],
-        bump = store.bump,
-        constraint = store.is_authorized(authority.key()) @ TwineError::Unauthorized
-    )]
+    #[account(seeds = [b"store", store.owner.as_ref()], bump = store.bump, constraint = store.is_authorized(authority.key()) @ TwineError::Unauthorized)]
     pub store: Account<'info, Store>,
-    #[account(
-        mut,
-        seeds = [b"product", store.key().as_ref(), product.sku.as_bytes()],
-        bump = product.bump,
-        has_one = store
-    )]
+    #[account(mut, seeds = [b"product", store.key().as_ref(), product.sku.as_bytes()], bump = product.bump, has_one = store)]
     pub product: Account<'info, Product>,
     pub authority: Signer<'info>,
 }
 
 #[derive(Accounts)]
 pub struct DeleteProduct<'info> {
-    #[account(
-        seeds = [b"store", store.owner.as_ref()],
-        bump = store.bump,
-        constraint = store.is_authorized(authority.key()) @ TwineError::Unauthorized
-    )]
+    #[account(seeds = [b"store", store.owner.as_ref()], bump = store.bump, constraint = store.is_authorized(authority.key()) @ TwineError::Unauthorized)]
     pub store: Account<'info, Store>,
-    #[account(
-        mut,
-        close = authority,
-        seeds = [b"product", store.key().as_ref(), product.sku.as_bytes()],
-        bump = product.bump,
-        has_one = store
-    )]
+    #[account(mut, close = authority, seeds = [b"product", store.key().as_ref(), product.sku.as_bytes()], bump = product.bump, has_one = store)]
     pub product: Account<'info, Product>,
     #[account(mut)]
     pub authority: Signer<'info>,
@@ -229,8 +156,8 @@ pub struct Store {
 
 impl Store {
     pub fn is_authorized(&self, wallet: Pubkey) -> bool {
-        wallet == self.owner
-            || self.managers[..usize::from(self.manager_count)].contains(&wallet)
+        wallet == self.owner || self.managers.get(..usize::from(self.manager_count))
+            .is_some_and(|managers| managers.contains(&wallet))
     }
 }
 
@@ -249,74 +176,34 @@ impl Product {
 }
 
 #[event]
-pub struct StoreInitialized {
-    pub store: Pubkey,
-    pub owner: Pubkey,
-}
-
+pub struct StoreInitialized { pub store: Pubkey, pub owner: Pubkey }
 #[event]
-pub struct ManagerChanged {
-    pub store: Pubkey,
-    pub manager: Pubkey,
-    pub added: bool,
-}
-
+pub struct ManagerChanged { pub store: Pubkey, pub manager: Pubkey, pub added: bool }
 #[event]
-pub struct ProductRegistered {
-    pub store: Pubkey,
-    pub sku: String,
-    pub price: u64,
-}
-
+pub struct ProductRegistered { pub store: Pubkey, pub sku: String, pub price: u64 }
 #[event]
-pub struct StockChanged {
-    pub store: Pubkey,
-    pub sku: String,
-    pub delta: i128,
-    pub new_stock: u64,
-    pub buyer: Pubkey,
-}
-
+pub struct StockChanged { pub store: Pubkey, pub sku: String, pub delta: i128, pub new_stock: u64, pub buyer: Pubkey }
 #[event]
-pub struct ProductDeleted {
-    pub store: Pubkey,
-    pub sku: String,
-}
+pub struct ProductDeleted { pub store: Pubkey, pub sku: String }
 
 #[error_code]
 pub enum TwineError {
-    #[msg("The store owner cannot also be a manager.")]
-    OwnerCannotBeManager,
-    #[msg("The manager already exists.")]
-    ManagerAlreadyExists,
-    #[msg("The store manager limit has been reached.")]
-    ManagerLimitReached,
-    #[msg("The manager does not exist.")]
-    ManagerNotFound,
-    #[msg("The signer is not authorized for this store.")]
-    Unauthorized,
-    #[msg("SKU cannot be empty.")]
-    EmptySku,
-    #[msg("SKU exceeds 32 UTF-8 bytes.")]
-    SkuTooLong,
-    #[msg("SKU must already be trimmed and uppercase.")]
-    SkuNotNormalized,
-    #[msg("SKU contains a control character.")]
-    InvalidSku,
-    #[msg("SKU must be uppercase.")]
-    SkuNotUppercase,
-    #[msg("Product name cannot be empty.")]
-    EmptyProductName,
-    #[msg("Product name exceeds 64 UTF-8 bytes.")]
-    ProductNameTooLong,
-    #[msg("Product price must be greater than zero.")]
-    InvalidPrice,
-    #[msg("Quantity must be greater than zero.")]
-    InvalidQuantity,
-    #[msg("Insufficient stock.")]
-    InsufficientStock,
-    #[msg("Product cannot be deleted while stock is non-zero.")]
-    ProductHasStock,
-    #[msg("Arithmetic overflow.")]
-    ArithmeticOverflow,
+    #[msg("The store owner cannot also be a manager.")] OwnerCannotBeManager,
+    #[msg("The manager already exists.")] ManagerAlreadyExists,
+    #[msg("The store manager limit has been reached.")] ManagerLimitReached,
+    #[msg("The manager does not exist.")] ManagerNotFound,
+    #[msg("The signer is not authorized for this store.")] Unauthorized,
+    #[msg("The stored manager count is invalid.")] CorruptStore,
+    #[msg("SKU cannot be empty.")] EmptySku,
+    #[msg("SKU exceeds 32 UTF-8 bytes.")] SkuTooLong,
+    #[msg("SKU must already be trimmed and uppercase.")] SkuNotNormalized,
+    #[msg("SKU contains a control character.")] InvalidSku,
+    #[msg("SKU must be uppercase.")] SkuNotUppercase,
+    #[msg("Product name cannot be empty.")] EmptyProductName,
+    #[msg("Product name exceeds 64 UTF-8 bytes.")] ProductNameTooLong,
+    #[msg("Product price must be greater than zero.")] InvalidPrice,
+    #[msg("Quantity must be greater than zero.")] InvalidQuantity,
+    #[msg("Insufficient stock.")] InsufficientStock,
+    #[msg("Product cannot be deleted while stock is non-zero.")] ProductHasStock,
+    #[msg("Arithmetic overflow.")] ArithmeticOverflow,
 }

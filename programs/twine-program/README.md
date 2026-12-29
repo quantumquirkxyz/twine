@@ -4,7 +4,7 @@ This is a standalone Anchor workspace, excluded from the root Cargo workspace.
 
 ## Toolchain
 
-Install compatible Solana and Anchor CLI versions, then run from this directory:
+Install compatible Solana and Anchor CLI versions, then run from the `programs/` directory:
 
 ```sh
 anchor build
@@ -22,4 +22,4 @@ anchor test
 - Product deletion: stock must be zero.
 - Walk-in buyer sentinel: `[0; 32]`.
 
-The program ID is a local development placeholder. Before deployment, generate or select the deployment keypair and update `declare_id!`, `Anchor.toml`, and the IDL consistently.
+The program ID is a local development placeholder. Before deployment, generate or select the deployment keypair and update `declare_id!`, `programs/Anchor.toml`, and the IDL consistently.
