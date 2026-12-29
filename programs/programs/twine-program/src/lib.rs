@@ -105,13 +105,7 @@ pub mod twine_program {
         external_reference: Option<String>,
     ) -> Result<()> {
         require!(delta != 0, TwineError::InvalidQuantity);
-        if let Some(reference) = external_reference.as_ref() {
-            require!(!reference.trim().is_empty(), TwineError::InvalidExternalReference);
-            require!(
-                reference.as_bytes().len() <= MAX_EXTERNAL_REFERENCE_BYTES,
-                TwineError::ExternalReferenceTooLong
-            );
-        }
+        validate_external_reference(external_reference.as_deref())?;
         validate_movement_reason(delta, reason)?;
 
         let product = &mut ctx.accounts.product;
@@ -209,6 +203,17 @@ pub mod twine_program {
 }
 
 pub const MAX_EXTERNAL_REFERENCE_BYTES: usize = 64;
+
+fn validate_external_reference(reference: Option<&str>) -> Result<()> {
+    if let Some(reference) = reference {
+        require!(!reference.trim().is_empty(), TwineError::InvalidExternalReference);
+        require!(
+            reference.as_bytes().len() <= MAX_EXTERNAL_REFERENCE_BYTES,
+            TwineError::ExternalReferenceTooLong
+        );
+    }
+    Ok(())
+}
 
 fn validate_movement_reason(delta: i64, reason: InventoryMovementReason) -> Result<()> {
     let valid = match reason {
@@ -484,6 +489,25 @@ mod tests {
         assert!(validate_sku("sku-123").is_err());
         assert!(validate_sku(" SKU-123").is_err());
         assert!(validate_sku("123456789012345678901234567890123").is_err());
+    }
+
+    #[test]
+    fn movement_reason_must_match_delta_direction() {
+        assert!(validate_movement_reason(5, InventoryMovementReason::Purchase).is_ok());
+        assert!(validate_movement_reason(-5, InventoryMovementReason::Sale).is_ok());
+        assert!(validate_movement_reason(-5, InventoryMovementReason::Purchase).is_err());
+        assert!(validate_movement_reason(5, InventoryMovementReason::Sale).is_err());
+        assert!(validate_movement_reason(-5, InventoryMovementReason::Correction).is_ok());
+        assert!(validate_movement_reason(5, InventoryMovementReason::LegacyUnspecified).is_ok());
+    }
+
+    #[test]
+    fn external_reference_is_optional_nonempty_and_utf8_bounded() {
+        assert!(validate_external_reference(None).is_ok());
+        assert!(validate_external_reference(Some(&"R".repeat(64))).is_ok());
+        assert!(validate_external_reference(Some(&"R".repeat(65))).is_err());
+        assert!(validate_external_reference(Some("   ")).is_err());
+        assert!(validate_external_reference(Some(&"é".repeat(33))).is_err());
     }
 
     #[test]
