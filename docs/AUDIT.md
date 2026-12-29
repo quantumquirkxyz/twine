@@ -7,6 +7,18 @@
 
 > This is a static repository review. It is not a claim that the application was compiled, tested, fuzzed, penetration-tested, deployed, or verified against a live Solana cluster in this review session. Findings that require runtime evidence remain open until CI or reproducible operator evidence is available.
 
+## Execution tracking
+
+The staged implementation is tracked in GitHub issues so each phase has explicit roles, scope, acceptance criteria, and verification evidence:
+
+1. [Phase 0 — stabilize PR #8 and establish reproducible verification](https://github.com/quantumquirkxyz/twine/issues/9)
+2. [Phase 1 — Rust core quality, contracts, and test engineering](https://github.com/quantumquirkxyz/twine/issues/10)
+3. [Phase 2 — indexer reliability, replay, and analytical data interfaces](https://github.com/quantumquirkxyz/twine/issues/11)
+4. [Phase 3 — developer experience, SDK, Python, and agent adapters](https://github.com/quantumquirkxyz/twine/issues/12)
+5. [Phase 4 — production engineering, observability, security, and release provenance](https://github.com/quantumquirkxyz/twine/issues/13)
+
+Phases are sequential. A phase is not complete until its acceptance criteria have reproducible evidence; issue creation or documentation alone does not count as implementation.
+
 ## Executive assessment
 
 Twine has a credible multi-component foundation: a Rust domain crate, Solana adapter, CLI, Anchor program, Axum API, PostgreSQL event projection, indexer, wallet-connected React client, Docker packaging, and architecture decision records. The most important design decision is already explicit and should remain non-negotiable: Solana accounts are authoritative for current state and authorization; PostgreSQL is a rebuildable read model.
