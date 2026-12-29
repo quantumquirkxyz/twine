@@ -8,6 +8,7 @@ rust-version.workspace = true
 description = "Solana event indexer and PostgreSQL history projection for Twine"
 
 [dependencies]
+anyhow = "1"
 base64 = "0.22"
 bs58 = "0.5"
 chrono = { version = "0.4", features = ["serde"] }
