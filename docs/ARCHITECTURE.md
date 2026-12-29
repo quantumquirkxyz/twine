@@ -1,0 +1,86 @@
+# Architecture
+
+## System context
+
+Twine is an inventory system whose write authority is a Solana Anchor program. Wallet signatures authorize transactions. The HTTP API authenticates wallet ownership for read access and resolves current store roles against chain state. The future indexer consumes program events and maintains a query-optimized, rebuildable projection.
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    C[CLI]
+    W[Web UI - planned]
+  end
+  subgraph Services
+    A[Axum API]
+    I[Event indexer - planned]
+  end
+  subgraph Solana
+    R[RPC]
+    P[Twine Anchor program]
+    ST[(Store PDA)]
+    PD[(Product PDA set)]
+    P --> ST
+    P --> PD
+  end
+  subgraph Read_model
+    Q[(PostgreSQL)]
+  end
+  C -->|signed instructions| R
+  W --> A
+  A -->|wallet role and current state| R
+  R --> P
+  P -->|committed logs| I
+  I -->|idempotent projection| Q
+  A -->|historical read queries| Q
+```
+
+## Write lifecycle
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor M as Owner / manager
+  participant C as CLI or UI
+  participant R as Solana RPC
+  participant P as Anchor program
+  participant I as Indexer
+  participant D as PostgreSQL
+
+  M->>C: Request stock or catalog change
+  C->>C: Validate input and derive PDAs
+  C->>R: Submit wallet-signed transaction
+  R->>P: Execute instruction
+  P->>P: Verify signer, role, account seeds and invariants
+  P->>P: Commit account state and emit event
+  P-->>R: Transaction result
+  R-->>C: Signature / confirmation
+  R-->>I: Confirmed program log (planned consumer)
+  I->>I: Decode, deduplicate and order event
+  I->>D: Upsert event and update projection
+  D-->>I: Commit
+```
+
+## Trust boundaries and consistency
+
+1. **Wallet boundary:** a challenge must be fresh, single-use, bound to the wallet, and verified against the exact signed message.
+2. **On-chain boundary:** only the program can mutate authoritative state. Every instruction validates signer authority, PDA relationships, and domain invariants.
+3. **Indexer boundary:** chain events are untrusted input until program ID, signature, transaction status, slot, and event decoding are validated.
+4. **Projection boundary:** event ingestion is at-least-once. Enforce a unique event identity using cluster, signature, and event ordinal; make projection updates idempotent.
+5. **Reconciliation:** projection cursors and materialized stock must be checked against on-chain accounts. A discrepancy is observable and repairable by replay; it is never resolved by writing stale projection values back to chain.
+
+## Planned inventory event envelope
+
+New business events should carry enough context to explain a mutation without embedding sensitive personal data:
+
+- schema version and event kind;
+- store and product identity (normalized SKU and/or PDA);
+- authorized actor wallet;
+- signed quantity delta and resulting stock;
+- reason code and optional bounded external reference;
+- transaction signature and event ordinal, supplied by the indexer rather than trusted as caller-provided program data.
+
+Buyer/customer identity should be modeled only when product requirements and the privacy model justify it. The existing walk-in sentinel is not a substitute for a general actor field.
+
+## Deployment topology
+
+A production deployment should separate the API, indexer, and database operationally. Use a managed PostgreSQL service with migrations and backups, shared challenge/rate-limit storage for multiple API replicas, a dedicated RPC provider, TLS termination, secret management, structured logs, metrics, and alerting. Localnet remains the default developer environment until a real program ID and deployment process are approved.
