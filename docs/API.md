@@ -44,4 +44,4 @@ The API requires `DATABASE_URL` and `TWINE_CLUSTER` to query the matching indexe
 
 Wallet challenges are persisted in PostgreSQL, expire after five minutes, and are consumed atomically after signature verification. The JWT lifetime is 15 minutes. Challenge replay protection and rate-limit counters are shared across API instances through the database.
 
-Rate limits are 300 GET requests and 60 non-GET requests per client IP per rolling 60-second window. The API uses the direct TCP peer address. When deployed behind a reverse proxy, configure network-level client-IP handling at the trusted edge; the API does not trust arbitrary `X-Forwarded-For` values. Configure `TWINE_WEB_ORIGIN` to the exact browser origin allowed by CORS.
+Rate limits are 300 GET requests and 60 non-GET requests per client IP per fixed 60-second window, reset from the first request in that window. The API uses the direct TCP peer address. When deployed behind a reverse proxy, configure network-level client-IP handling at the trusted edge; the API does not trust arbitrary `X-Forwarded-For` values. Configure `TWINE_WEB_ORIGIN` to the exact browser origin allowed by CORS.
