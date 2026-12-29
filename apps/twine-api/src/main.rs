@@ -167,6 +167,16 @@ struct MovementQuery {
 }
 
 #[derive(Debug, Serialize)]
+struct IndexerStatusView {
+    observed_slot: u64,
+    last_reconciled_slot: u64,
+    last_indexed_slot: u64,
+    indexing_lag_slots: u64,
+    event_projection_mismatches: u64,
+    healthy: bool,
+}
+
+#[derive(Debug, Serialize)]
 struct MovementView {
     signature: String,
     event_ordinal: i32,
@@ -250,6 +260,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .route("/v1/stores/:store/products", get(list_products))
         .route("/v1/stores/:store/movements", get(list_movements))
+        .route("/v1/stores/:store/indexing-status", get(get_indexer_status))
         .route("/v1/stores/:store/report", get(get_inventory_report))
         .layer(TraceLayer::new_for_http())
         .layer(
@@ -497,6 +508,38 @@ async fn list_movements(
         limit,
         offset,
         items,
+    }))
+}
+
+async fn get_indexer_status(
+    State(state): State<AppState>,
+    Path(store_address): Path<String>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<IndexerStatusView>, ApiError> {
+    let store = parse_wallet(&store_address)?;
+    authorize_store(&state, &headers, store).await?;
+    let database = state.database.as_ref()
+        .ok_or_else(|| ApiError::Internal("history database is not configured".to_owned()))?;
+    let program_id = state.chain.program_id().to_string();
+    let row = sqlx::query_as::<_, (i64, i64, i64, Option<i64>, bool)>(
+        "SELECT h.observed_slot, h.last_reconciled_slot, h.event_projection_mismatches, c.last_processed_slot, (h.last_error IS NULL) AS healthy FROM indexer_health h LEFT JOIN indexer_cursors c ON c.cluster = h.cluster AND c.program_id = h.program_id WHERE h.cluster = $1 AND h.program_id = $2",
+    )
+    .bind(&state.cluster)
+    .bind(program_id)
+    .fetch_optional(database)
+    .await
+    .map_err(|_| ApiError::Internal("indexer status query failed".to_owned()))?
+    .ok_or_else(|| ApiError::Upstream("indexer has not completed its first reconciliation".to_owned()))?;
+    let observed_slot = u64::try_from(row.0).map_err(|_| ApiError::Internal("invalid indexer status".to_owned()))?;
+    let last_reconciled_slot = u64::try_from(row.1).map_err(|_| ApiError::Internal("invalid indexer status".to_owned()))?;
+    let last_indexed_slot = u64::try_from(row.3.unwrap_or_default()).map_err(|_| ApiError::Internal("invalid indexer cursor".to_owned()))?;
+    Ok(Json(IndexerStatusView {
+        observed_slot,
+        last_reconciled_slot,
+        last_indexed_slot,
+        indexing_lag_slots: observed_slot.saturating_sub(last_indexed_slot),
+        event_projection_mismatches: u64::try_from(row.2).map_err(|_| ApiError::Internal("invalid mismatch count".to_owned()))?,
+        healthy: row.4,
     }))
 }
 
