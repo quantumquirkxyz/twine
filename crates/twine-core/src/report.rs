@@ -101,6 +101,36 @@ mod tests {
     }
 
     #[test]
+    fn report_rejects_total_unit_overflow() {
+        let mut inventory = Inventory::new();
+        let sku_a = Sku::parse("A-MAX").unwrap();
+        let sku_b = Sku::parse("B-ONE").unwrap();
+        inventory.register(Product::new(sku_a.clone(), "Max", 1).unwrap()).unwrap();
+        inventory.register(Product::new(sku_b.clone(), "One", 1).unwrap()).unwrap();
+        inventory.add_stock(&sku_a, u64::MAX).unwrap();
+        inventory.add_stock(&sku_b, 1).unwrap();
+        assert_eq!(
+            InventoryReport::from_inventory(&inventory),
+            Err(ReportError::ArithmeticOverflow)
+        );
+    }
+
+    #[test]
+    fn report_rejects_aggregate_valuation_overflow() {
+        let mut inventory = Inventory::new();
+        let sku_a = Sku::parse("A-MAX").unwrap();
+        let sku_b = Sku::parse("B-ONE").unwrap();
+        inventory.register(Product::new(sku_a.clone(), "Max", u64::MAX).unwrap()).unwrap();
+        inventory.register(Product::new(sku_b.clone(), "One", 1).unwrap()).unwrap();
+        inventory.add_stock(&sku_a, 1).unwrap();
+        inventory.add_stock(&sku_b, 1).unwrap();
+        assert_eq!(
+            InventoryReport::from_inventory(&inventory),
+            Err(ReportError::ArithmeticOverflow)
+        );
+    }
+
+    #[test]
     fn report_rejects_valuation_overflow() {
         let mut inventory = Inventory::new();
         let sku = Sku::parse("MAX").unwrap();
