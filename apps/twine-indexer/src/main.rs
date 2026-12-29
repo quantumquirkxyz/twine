@@ -5,9 +5,13 @@ use reqwest::Client;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use sqlx::{postgres::PgPoolOptions, PgPool, Postgres, Transaction};
 use solana_sdk::pubkey::Pubkey;
-use std::{env, str::FromStr, time::{Duration, Instant}};
+use sqlx::{postgres::PgPoolOptions, PgPool, Postgres, Transaction};
+use std::{
+    env,
+    str::FromStr,
+    time::{Duration, Instant},
+};
 use tokio::time::sleep;
 use tracing::{error, info, warn};
 
@@ -658,7 +662,6 @@ async fn persist_event(
     Ok(())
 }
 
-
 #[derive(Debug)]
 struct ProductSnapshot {
     address: String,
@@ -669,7 +672,11 @@ struct ProductSnapshot {
     stock: u64,
 }
 
-fn decode_product_account(address: &str, encoded_data: &str, program_id: &Pubkey) -> Result<ProductSnapshot> {
+fn decode_product_account(
+    address: &str,
+    encoded_data: &str,
+    program_id: &Pubkey,
+) -> Result<ProductSnapshot> {
     let bytes = BASE64.decode(encoded_data)?;
     let discriminator = Sha256::digest(b"account:Product");
     if bytes.len() < 8 || bytes[..8] != discriminator[..8] {
@@ -683,14 +690,17 @@ fn decode_product_account(address: &str, encoded_data: &str, program_id: &Pubkey
     let stock = decoder.u64()?;
     let _bump = decoder.u8()?;
     decoder.finish()?;
-    if sku.is_empty() || sku.as_bytes().len() > 32 || name.trim().is_empty() || name.as_bytes().len() > 64 || price_minor == 0 {
+    if sku.is_empty()
+        || sku.as_bytes().len() > 32
+        || name.trim().is_empty()
+        || name.as_bytes().len() > 64
+        || price_minor == 0
+    {
         bail!("Product account {address} violates stored domain constraints");
     }
     let store = Pubkey::from_str(&store_address)?;
-    let (expected, _) = Pubkey::find_program_address(
-        &[b"product", store.as_ref(), sku.as_bytes()],
-        program_id,
-    );
+    let (expected, _) =
+        Pubkey::find_program_address(&[b"product", store.as_ref(), sku.as_bytes()], program_id);
     if expected.to_string() != address {
         bail!("Product account address does not match Store/SKU PDA: {address}");
     }
@@ -704,7 +714,11 @@ fn decode_product_account(address: &str, encoded_data: &str, program_id: &Pubkey
     })
 }
 
-async fn reconcile_products(client: &Client, pool: &PgPool, config: &Config) -> Result<(u64, usize, i64)> {
+async fn reconcile_products(
+    client: &Client,
+    pool: &PgPool,
+    config: &Config,
+) -> Result<(u64, usize, i64)> {
     let program_id = Pubkey::from_str(&config.program_id)?;
     let discriminator = Sha256::digest(b"account:Product");
     let result = rpc_call(
@@ -724,15 +738,23 @@ async fn reconcile_products(client: &Client, pool: &PgPool, config: &Config) -> 
         }]),
     )
     .await?;
-    let slot = result.get("context").and_then(|value| value.get("slot"))
-        .and_then(Value::as_u64).context("getProgramAccounts omitted context slot")?;
-    let accounts = result.get("value").and_then(Value::as_array)
+    let slot = result
+        .get("context")
+        .and_then(|value| value.get("slot"))
+        .and_then(Value::as_u64)
+        .context("getProgramAccounts omitted context slot")?;
+    let accounts = result
+        .get("value")
+        .and_then(Value::as_array)
         .context("getProgramAccounts omitted account list")?;
     let mut products = Vec::with_capacity(accounts.len());
     for account in accounts {
-        let address = account.get("pubkey").and_then(Value::as_str)
+        let address = account
+            .get("pubkey")
+            .and_then(Value::as_str)
             .context("program account omitted pubkey")?;
-        let encoded_data = account.get("account")
+        let encoded_data = account
+            .get("account")
             .and_then(|value| value.get("data"))
             .and_then(Value::as_array)
             .and_then(|value| value.first())
@@ -908,17 +930,24 @@ async fn main() -> Result<()> {
             Ok(count) => info!(count, "indexed confirmed transactions"),
             Err(error) => {
                 error!(%error, "indexing cycle failed; cursor remains at last committed transaction");
-                if let Err(storage_error) = record_indexer_error(&pool, &config, &error.to_string()).await {
+                if let Err(storage_error) =
+                    record_indexer_error(&pool, &config, &error.to_string()).await
+                {
                     error!(%storage_error, "failed to persist indexer health error");
                 }
             }
         }
         if last_reconciliation.elapsed() >= Duration::from_secs(60) {
             match reconcile_products(&client, &pool, &config).await {
-                Ok((slot, products, mismatches)) => info!(slot, products, mismatches, "reconciled Product PDAs against PostgreSQL projection"),
+                Ok((slot, products, mismatches)) => info!(
+                    slot,
+                    products, mismatches, "reconciled Product PDAs against PostgreSQL projection"
+                ),
                 Err(error) => {
                     error!(%error, "Product PDA reconciliation failed");
-                    if let Err(storage_error) = record_indexer_error(&pool, &config, &error.to_string()).await {
+                    if let Err(storage_error) =
+                        record_indexer_error(&pool, &config, &error.to_string()).await
+                    {
                         error!(%storage_error, "failed to persist indexer health error");
                     }
                 }
@@ -1026,7 +1055,10 @@ mod tests {
         assert_eq!(decoded.name, "Widget Nine");
         assert_eq!(decoded.price_minor, 250);
         assert_eq!(decoded.stock, 7);
-        assert!(decode_product_account(&Pubkey::new_unique().to_string(), &encoded, &program_id).is_err());
+        assert!(
+            decode_product_account(&Pubkey::new_unique().to_string(), &encoded, &program_id)
+                .is_err()
+        );
     }
 
     #[test]

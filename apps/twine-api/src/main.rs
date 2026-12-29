@@ -15,6 +15,8 @@ use solana_sdk::{pubkey::Pubkey, signature::Signature};
 use sqlx::{postgres::PgPoolOptions, PgPool, Row};
 #[cfg(test)]
 use std::collections::HashMap;
+#[cfg(test)]
+use std::sync::Mutex;
 use std::{
     env,
     net::SocketAddr,
@@ -22,8 +24,6 @@ use std::{
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
-#[cfg(test)]
-use std::sync::Mutex;
 use tokio::net::TcpListener;
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
 use twine_chain::{ChainClient, ChainError, OnChainProduct};
@@ -292,8 +292,9 @@ async fn create_challenge(
 ) -> Result<Json<ChallengeResponse>, ApiError> {
     let wallet = parse_wallet(&payload.wallet)?;
     let now = unix_time();
-    let database = state.database.as_ref()
-        .ok_or_else(|| ApiError::Internal("authentication database is not configured".to_owned()))?;
+    let database = state.database.as_ref().ok_or_else(|| {
+        ApiError::Internal("authentication database is not configured".to_owned())
+    })?;
     let challenge = issue_or_reuse_challenge_db(database, wallet, now).await?;
     Ok(Json(ChallengeResponse {
         wallet: wallet.to_string(),
@@ -351,7 +352,9 @@ async fn issue_or_reuse_challenge_db(
     };
     let now_i64 = i64::try_from(now)
         .map_err(|_| ApiError::Internal("system clock is outside supported range".to_owned()))?;
-    let mut tx = database.begin().await
+    let mut tx = database
+        .begin()
+        .await
         .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?;
     sqlx::query("DELETE FROM auth_challenges WHERE expires_at <= $1 OR (consumed_at IS NOT NULL AND consumed_at <= $2)")
         .bind(now_i64)
@@ -389,7 +392,10 @@ async fn issue_or_reuse_challenge_db(
     }
 
     let challenge = if current.2.is_none() && current.1 > now_i64 {
-        Challenge { message: current.0, expires_at: u64::try_from(current.1).unwrap_or_default() }
+        Challenge {
+            message: current.0,
+            expires_at: u64::try_from(current.1).unwrap_or_default(),
+        }
     } else {
         let active_count: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM auth_challenges WHERE consumed_at IS NULL AND expires_at > $1",
@@ -410,7 +416,8 @@ async fn issue_or_reuse_challenge_db(
             .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?;
         candidate
     };
-    tx.commit().await
+    tx.commit()
+        .await
         .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?;
     Ok(challenge)
 }
@@ -443,7 +450,9 @@ async fn verify_and_consume_challenge_db(
     .await
     .map_err(|_| ApiError::Internal("authentication state unavailable".to_owned()))?;
     if consumed.rows_affected() != 1 {
-        return Err(ApiError::Unauthorized("challenge was replaced or already consumed".to_owned()));
+        return Err(ApiError::Unauthorized(
+            "challenge was replaced or already consumed".to_owned(),
+        ));
     }
     Ok(())
 }
@@ -453,8 +462,9 @@ async fn verify_challenge(
     Json(payload): Json<VerifyRequest>,
 ) -> Result<Json<TokenResponse>, ApiError> {
     let wallet = parse_wallet(&payload.wallet)?;
-    let database = state.database.as_ref()
-        .ok_or_else(|| ApiError::Internal("authentication database is not configured".to_owned()))?;
+    let database = state.database.as_ref().ok_or_else(|| {
+        ApiError::Internal("authentication database is not configured".to_owned())
+    })?;
     verify_and_consume_challenge_db(database, wallet, &payload.signature).await?;
 
     let issued_at = unix_time();
@@ -542,7 +552,9 @@ async fn list_movements(
         .transpose()
         .map_err(|error| ApiError::BadRequest(format!("invalid SKU filter: {error}")))?;
 
-    let database = state.database.as_ref()
+    let database = state
+        .database
+        .as_ref()
         .ok_or_else(|| ApiError::Internal("history database is not configured".to_owned()))?;
     let total: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM inventory_events WHERE cluster = $1 AND store_address = $2 AND event_type IN ('InventoryMovementRecorded', 'StockChanged') AND ($3::text IS NULL OR sku = $3)",
@@ -628,7 +640,9 @@ async fn get_indexer_status(
 ) -> Result<Json<IndexerStatusView>, ApiError> {
     let store = parse_wallet(&store_address)?;
     authorize_store(&state, &headers, store).await?;
-    let database = state.database.as_ref()
+    let database = state
+        .database
+        .as_ref()
         .ok_or_else(|| ApiError::Internal("history database is not configured".to_owned()))?;
     let program_id = state.chain.program_id().to_string();
     let row = sqlx::query_as::<_, (i64, i64, i64, Option<i64>, bool)>(
@@ -640,15 +654,19 @@ async fn get_indexer_status(
     .await
     .map_err(|_| ApiError::Internal("indexer status query failed".to_owned()))?
     .ok_or_else(|| ApiError::Upstream("indexer has not completed its first reconciliation".to_owned()))?;
-    let observed_slot = u64::try_from(row.0).map_err(|_| ApiError::Internal("invalid indexer status".to_owned()))?;
-    let last_reconciled_slot = u64::try_from(row.1).map_err(|_| ApiError::Internal("invalid indexer status".to_owned()))?;
-    let last_indexed_slot = u64::try_from(row.3.unwrap_or_default()).map_err(|_| ApiError::Internal("invalid indexer cursor".to_owned()))?;
+    let observed_slot = u64::try_from(row.0)
+        .map_err(|_| ApiError::Internal("invalid indexer status".to_owned()))?;
+    let last_reconciled_slot = u64::try_from(row.1)
+        .map_err(|_| ApiError::Internal("invalid indexer status".to_owned()))?;
+    let last_indexed_slot = u64::try_from(row.3.unwrap_or_default())
+        .map_err(|_| ApiError::Internal("invalid indexer cursor".to_owned()))?;
     Ok(Json(IndexerStatusView {
         observed_slot,
         last_reconciled_slot,
         last_indexed_slot,
         indexing_lag_slots: observed_slot.saturating_sub(last_indexed_slot),
-        event_projection_mismatches: u64::try_from(row.2).map_err(|_| ApiError::Internal("invalid mismatch count".to_owned()))?,
+        event_projection_mismatches: u64::try_from(row.2)
+            .map_err(|_| ApiError::Internal("invalid mismatch count".to_owned()))?,
         healthy: row.4,
     }))
 }
@@ -940,7 +958,8 @@ async fn rate_limit_middleware(
         .map(|connect| rate_limit_peer(connect.0))
         .unwrap_or_else(|| "unknown-client".to_owned());
     let Some(database) = state.database.as_ref() else {
-        return ApiError::Internal("rate-limit database is not configured".to_owned()).into_response();
+        return ApiError::Internal("rate-limit database is not configured".to_owned())
+            .into_response();
     };
     match allow_rate_limit_db(database, &peer, is_get).await {
         Ok(true) => next.run(request).await,
@@ -955,7 +974,11 @@ fn rate_limit_peer(peer: SocketAddr) -> String {
     peer.ip().to_string()
 }
 
-async fn allow_rate_limit_db(database: &PgPool, peer: &str, is_get: bool) -> Result<bool, sqlx::Error> {
+async fn allow_rate_limit_db(
+    database: &PgPool,
+    peer: &str,
+    is_get: bool,
+) -> Result<bool, sqlx::Error> {
     let limit: i32 = if is_get { 300 } else { 60 };
     let key = format!("{peer}:{}", if is_get { "get" } else { "mutating" });
     let now = i64::try_from(unix_time()).unwrap_or(i64::MAX);

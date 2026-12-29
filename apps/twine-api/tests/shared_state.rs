@@ -2,10 +2,13 @@ use sqlx::PgPool;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[tokio::test]
-async fn shared_challenges_are_single_use_and_rate_limits_are_atomic() -> Result<(), Box<dyn std::error::Error>> {
+async fn shared_challenges_are_single_use_and_rate_limits_are_atomic(
+) -> Result<(), Box<dyn std::error::Error>> {
     let database_url = std::env::var("DATABASE_URL")?;
     let pool = PgPool::connect(&database_url).await?;
-    sqlx::migrate!("../twine-indexer/migrations").run(&pool).await?;
+    sqlx::migrate!("../twine-indexer/migrations")
+        .run(&pool)
+        .await?;
 
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() as i64;
     let nonce = format!("api-state-{now}-{}", std::process::id());
@@ -59,8 +62,14 @@ async fn shared_challenges_are_single_use_and_rate_limits_are_atomic() -> Result
         assert_eq!(actual, expected);
     }
 
-    sqlx::query("DELETE FROM auth_challenges WHERE wallet = $1").bind(&wallet).execute(&pool).await?;
-    sqlx::query("DELETE FROM api_rate_limits WHERE bucket_key = $1").bind(&bucket).execute(&pool).await?;
+    sqlx::query("DELETE FROM auth_challenges WHERE wallet = $1")
+        .bind(&wallet)
+        .execute(&pool)
+        .await?;
+    sqlx::query("DELETE FROM api_rate_limits WHERE bucket_key = $1")
+        .bind(&bucket)
+        .execute(&pool)
+        .await?;
     pool.close().await;
     Ok(())
 }
