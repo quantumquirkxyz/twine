@@ -19,7 +19,9 @@ impl OnChainProduct {
     pub fn decode(address: Pubkey, data: &[u8]) -> Result<Self, ChainError> {
         let discriminator = Sha256::digest(b"account:Product");
         if data.len() < 8 || data[..8] != discriminator[..8] {
-            return Err(ChainError("invalid Product account discriminator".to_owned()));
+            return Err(ChainError(
+                "invalid Product account discriminator".to_owned(),
+            ));
         }
         let mut offset = 8;
         let store = read_pubkey(data, &mut offset)?;
@@ -27,20 +29,35 @@ impl OnChainProduct {
         let name = read_string(data, &mut offset)?;
         let price = read_u64(data, &mut offset)?;
         let stock = read_u64(data, &mut offset)?;
-        let bump = *data.get(offset).ok_or_else(|| ChainError("truncated Product bump".to_owned()))?;
+        let bump = *data
+            .get(offset)
+            .ok_or_else(|| ChainError("truncated Product bump".to_owned()))?;
         offset += 1;
         // Anchor allocates a fixed maximum account size. Borsh serializes the
         // populated fields and leaves the remaining allocation zero-filled.
         if data[offset..].iter().any(|byte| *byte != 0) {
-            return Err(ChainError("unexpected non-zero trailing bytes in Product account".to_owned()));
+            return Err(ChainError(
+                "unexpected non-zero trailing bytes in Product account".to_owned(),
+            ));
         }
-        Ok(Self { address, store, sku, name, price, stock, bump })
+        Ok(Self {
+            address,
+            store,
+            sku,
+            name,
+            price,
+            stock,
+            bump,
+        })
     }
 }
 
 fn read_pubkey(data: &[u8], offset: &mut usize) -> Result<Pubkey, ChainError> {
-    let end = (*offset).checked_add(32).ok_or_else(|| ChainError("account offset overflow".to_owned()))?;
-    let bytes: [u8; 32] = data.get(*offset..end)
+    let end = (*offset)
+        .checked_add(32)
+        .ok_or_else(|| ChainError("account offset overflow".to_owned()))?;
+    let bytes: [u8; 32] = data
+        .get(*offset..end)
         .ok_or_else(|| ChainError("truncated Product public key".to_owned()))?
         .try_into()
         .map_err(|_| ChainError("invalid Product public key".to_owned()))?;
@@ -49,8 +66,11 @@ fn read_pubkey(data: &[u8], offset: &mut usize) -> Result<Pubkey, ChainError> {
 }
 
 fn read_u32(data: &[u8], offset: &mut usize) -> Result<u32, ChainError> {
-    let end = (*offset).checked_add(4).ok_or_else(|| ChainError("account offset overflow".to_owned()))?;
-    let bytes: [u8; 4] = data.get(*offset..end)
+    let end = (*offset)
+        .checked_add(4)
+        .ok_or_else(|| ChainError("account offset overflow".to_owned()))?;
+    let bytes: [u8; 4] = data
+        .get(*offset..end)
         .ok_or_else(|| ChainError("truncated Product string length".to_owned()))?
         .try_into()
         .map_err(|_| ChainError("invalid Product string length".to_owned()))?;
@@ -59,8 +79,11 @@ fn read_u32(data: &[u8], offset: &mut usize) -> Result<u32, ChainError> {
 }
 
 fn read_u64(data: &[u8], offset: &mut usize) -> Result<u64, ChainError> {
-    let end = (*offset).checked_add(8).ok_or_else(|| ChainError("account offset overflow".to_owned()))?;
-    let bytes: [u8; 8] = data.get(*offset..end)
+    let end = (*offset)
+        .checked_add(8)
+        .ok_or_else(|| ChainError("account offset overflow".to_owned()))?;
+    let bytes: [u8; 8] = data
+        .get(*offset..end)
         .ok_or_else(|| ChainError("truncated Product integer".to_owned()))?
         .try_into()
         .map_err(|_| ChainError("invalid Product integer".to_owned()))?;
@@ -71,8 +94,11 @@ fn read_u64(data: &[u8], offset: &mut usize) -> Result<u64, ChainError> {
 fn read_string(data: &[u8], offset: &mut usize) -> Result<String, ChainError> {
     let length = usize::try_from(read_u32(data, offset)?)
         .map_err(|_| ChainError("Product string length overflow".to_owned()))?;
-    let end = (*offset).checked_add(length).ok_or_else(|| ChainError("account offset overflow".to_owned()))?;
-    let bytes = data.get(*offset..end)
+    let end = (*offset)
+        .checked_add(length)
+        .ok_or_else(|| ChainError("account offset overflow".to_owned()))?;
+    let bytes = data
+        .get(*offset..end)
         .ok_or_else(|| ChainError("truncated Product string".to_owned()))?;
     *offset = end;
     String::from_utf8(bytes.to_vec())

@@ -51,7 +51,10 @@ impl ChainClient {
             .map_err(|error| ChainError(format!("get latest blockhash: {error}")))
     }
 
-    pub async fn send_and_confirm(&self, transaction: Transaction) -> Result<Signature, ChainError> {
+    pub async fn send_and_confirm(
+        &self,
+        transaction: Transaction,
+    ) -> Result<Signature, ChainError> {
         let rpc = Arc::clone(&self.rpc);
         tokio::task::spawn_blocking(move || rpc.send_and_confirm_transaction(&transaction))
             .await

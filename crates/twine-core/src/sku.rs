@@ -84,6 +84,9 @@ mod tests {
     #[test]
     fn rejects_empty_and_control_characters() {
         assert_eq!(Sku::parse("  "), Err(SkuError::Empty));
-        assert!(matches!(Sku::parse("A\nB"), Err(SkuError::InvalidCharacter(_))));
+        assert!(matches!(
+            Sku::parse("A\nB"),
+            Err(SkuError::InvalidCharacter(_))
+        ));
     }
 }

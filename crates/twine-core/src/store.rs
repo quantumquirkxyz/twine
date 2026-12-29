@@ -36,11 +36,18 @@ pub struct Store {
 
 impl Store {
     pub fn new(owner: WalletAddress) -> Self {
-        Self { owner, managers: Vec::with_capacity(MAX_MANAGERS) }
+        Self {
+            owner,
+            managers: Vec::with_capacity(MAX_MANAGERS),
+        }
     }
 
-    pub fn owner(&self) -> &WalletAddress { &self.owner }
-    pub fn managers(&self) -> &[WalletAddress] { &self.managers }
+    pub fn owner(&self) -> &WalletAddress {
+        &self.owner
+    }
+    pub fn managers(&self) -> &[WalletAddress] {
+        &self.managers
+    }
 
     pub fn is_owner(&self, wallet: &WalletAddress) -> bool {
         &self.owner == wallet
@@ -81,13 +88,18 @@ impl Store {
 mod tests {
     use super::*;
 
-    fn wallet(byte: u8) -> WalletAddress { [byte; 32] }
+    fn wallet(byte: u8) -> WalletAddress {
+        [byte; 32]
+    }
 
     #[test]
     fn owner_is_authorized_but_cannot_be_a_manager() {
         let mut store = Store::new(wallet(1));
         assert!(store.can_manage(&wallet(1)));
-        assert_eq!(store.add_manager(wallet(1)), Err(StoreError::OwnerCannotBeManager));
+        assert_eq!(
+            store.add_manager(wallet(1)),
+            Err(StoreError::OwnerCannotBeManager)
+        );
     }
 
     #[test]
@@ -96,7 +108,10 @@ mod tests {
         for id in 1..=MAX_MANAGERS {
             store.add_manager(wallet(id as u8)).unwrap();
         }
-        assert_eq!(store.add_manager(wallet(17)), Err(StoreError::ManagerLimitReached));
+        assert_eq!(
+            store.add_manager(wallet(17)),
+            Err(StoreError::ManagerLimitReached)
+        );
     }
 
     #[test]

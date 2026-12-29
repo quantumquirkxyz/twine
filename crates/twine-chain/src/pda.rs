@@ -11,15 +11,8 @@ pub fn derive_store_pda(owner: &Pubkey, program_id: &Pubkey) -> (Pubkey, u8) {
 }
 
 /// Derive the product PDA using the SKU's normalized raw UTF-8 bytes.
-pub fn derive_product_pda(
-    store: &Pubkey,
-    sku: &Sku,
-    program_id: &Pubkey,
-) -> (Pubkey, u8) {
-    Pubkey::find_program_address(
-        &[PRODUCT_SEED, store.as_ref(), sku.as_bytes()],
-        program_id,
-    )
+pub fn derive_product_pda(store: &Pubkey, sku: &Sku, program_id: &Pubkey) -> (Pubkey, u8) {
+    Pubkey::find_program_address(&[PRODUCT_SEED, store.as_ref(), sku.as_bytes()], program_id)
 }
 
 #[cfg(test)]

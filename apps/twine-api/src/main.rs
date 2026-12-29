@@ -81,7 +81,10 @@ impl IntoResponse for ApiError {
             Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
             Self::Unauthorized(message) => (StatusCode::UNAUTHORIZED, message),
             Self::Forbidden => (StatusCode::FORBIDDEN, "wallet has no store role".to_owned()),
-            Self::TooManyRequests => (StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded".to_owned()),
+            Self::TooManyRequests => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "rate limit exceeded".to_owned(),
+            ),
             Self::Upstream(message) => (StatusCode::BAD_GATEWAY, message),
             Self::Internal(message) => (StatusCode::INTERNAL_SERVER_ERROR, message),
         };
@@ -144,7 +147,9 @@ struct ReportQuery {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
-        .with_env_filter(env::var("RUST_LOG").unwrap_or_else(|_| "twine_api=info,tower_http=info".to_owned()))
+        .with_env_filter(
+            env::var("RUST_LOG").unwrap_or_else(|_| "twine_api=info,tower_http=info".to_owned()),
+        )
         .init();
 
     let rpc_url = env::var("TWINE_RPC_URL").unwrap_or_else(|_| "http://127.0.0.1:8899".to_owned());
@@ -168,11 +173,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/health", get(health))
         .route("/v1/auth/challenge", post(create_challenge))
         .route("/v1/auth/verify", post(verify_challenge))
-        .route("/v1/stores/:store/authorization", get(check_store_authorization))
+        .route(
+            "/v1/stores/:store/authorization",
+            get(check_store_authorization),
+        )
         .route("/v1/stores/:store/products", get(list_products))
         .route("/v1/stores/:store/report", get(get_inventory_report))
         .layer(TraceLayer::new_for_http())
-        .layer(middleware::from_fn_with_state(state.clone(), rate_limit_middleware))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            rate_limit_middleware,
+        ))
         .with_state(state);
 
     let address: SocketAddr = env::var("TWINE_API_ADDR")
@@ -180,12 +191,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .parse()?;
     let listener = TcpListener::bind(address).await?;
     tracing::info!(%address, "Twine API listening");
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }
 
 async fn health() -> Json<ApiMessage> {
-    Json(ApiMessage { message: "twine-api is alive".to_owned() })
+    Json(ApiMessage {
+        message: "twine-api is alive".to_owned(),
+    })
 }
 
 async fn create_challenge(
@@ -193,14 +210,30 @@ async fn create_challenge(
     Json(payload): Json<ChallengeRequest>,
 ) -> Result<Json<ChallengeResponse>, ApiError> {
     let wallet = parse_wallet(&payload.wallet)?;
-    let nonce: String = rand::thread_rng().sample_iter(&Alphanumeric).take(32).map(char::from).collect();
+    let nonce: String = rand::thread_rng()
+        .sample_iter(&Alphanumeric)
+        .take(32)
+        .map(char::from)
+        .collect();
     let now = unix_time();
     let expires_at = now + CHALLENGE_TTL_SECONDS;
     let message = format!("Sign in to Twine\nWallet: {wallet}\nNonce: {nonce}\nIssued At: {now}");
-    state.challenges.lock()
+    state
+        .challenges
+        .lock()
         .map_err(|_| ApiError::Internal("challenge store lock poisoned".to_owned()))?
-        .insert(wallet, Challenge { message: message.clone(), expires_at });
-    Ok(Json(ChallengeResponse { wallet: wallet.to_string(), message, expires_at }))
+        .insert(
+            wallet,
+            Challenge {
+                message: message.clone(),
+                expires_at,
+            },
+        );
+    Ok(Json(ChallengeResponse {
+        wallet: wallet.to_string(),
+        message,
+        expires_at,
+    }))
 }
 
 async fn verify_challenge(
@@ -213,7 +246,9 @@ async fn verify_challenge(
 
     // Consume the challenge atomically before checking the signature. This
     // prevents two concurrent requests from replaying the same valid message.
-    let challenge = state.challenges.lock()
+    let challenge = state
+        .challenges
+        .lock()
         .map_err(|_| ApiError::Internal("challenge store lock poisoned".to_owned()))?
         .remove(&wallet)
         .ok_or_else(|| ApiError::Unauthorized("no active challenge for wallet".to_owned()))?;
@@ -222,16 +257,29 @@ async fn verify_challenge(
         return Err(ApiError::Unauthorized("challenge expired".to_owned()));
     }
     if !signature.verify(wallet.as_ref(), challenge.message.as_bytes()) {
-        return Err(ApiError::Unauthorized("wallet signature verification failed".to_owned()));
+        return Err(ApiError::Unauthorized(
+            "wallet signature verification failed".to_owned(),
+        ));
     }
 
     let issued_at = unix_time();
-    let claims = Claims { sub: wallet.to_string(), iat: issued_at, exp: issued_at + JWT_TTL_SECONDS };
-    let token = encode(&Header::default(), &claims, &EncodingKey::from_secret(state.jwt_secret.as_bytes()))
-        .map_err(|error| ApiError::Internal(format!("JWT encoding failed: {error}")))?;
-    Ok(Json(TokenResponse { access_token: token, token_type: "Bearer", expires_in: JWT_TTL_SECONDS }))
+    let claims = Claims {
+        sub: wallet.to_string(),
+        iat: issued_at,
+        exp: issued_at + JWT_TTL_SECONDS,
+    };
+    let token = encode(
+        &Header::default(),
+        &claims,
+        &EncodingKey::from_secret(state.jwt_secret.as_bytes()),
+    )
+    .map_err(|error| ApiError::Internal(format!("JWT encoding failed: {error}")))?;
+    Ok(Json(TokenResponse {
+        access_token: token,
+        token_type: "Bearer",
+        expires_in: JWT_TTL_SECONDS,
+    }))
 }
-
 
 async fn check_store_authorization(
     State(state): State<AppState>,
@@ -240,7 +288,11 @@ async fn check_store_authorization(
 ) -> Result<Json<AuthorizationResponse>, ApiError> {
     let store = parse_wallet(&store_address)?;
     let (wallet, role) = authorize_store(&state, &headers, store).await?;
-    Ok(Json(AuthorizationResponse { store: store.to_string(), wallet: wallet.to_string(), role }))
+    Ok(Json(AuthorizationResponse {
+        store: store.to_string(),
+        wallet: wallet.to_string(),
+        role,
+    }))
 }
 
 async fn list_products(
@@ -256,7 +308,9 @@ async fn list_products(
         let product = OnChainProduct::decode(address, &account.data)
             .map_err(|error| ApiError::Upstream(error.to_string()))?;
         if product.store != store {
-            return Err(ApiError::Upstream("Product account references a different Store".to_owned()));
+            return Err(ApiError::Upstream(
+                "Product account references a different Store".to_owned(),
+            ));
         }
         products.push(ProductView {
             address: product.address.to_string(),
@@ -284,16 +338,20 @@ async fn get_inventory_report(
         let on_chain = OnChainProduct::decode(address, &account.data)
             .map_err(|error| ApiError::Upstream(error.to_string()))?;
         if on_chain.store != store {
-            return Err(ApiError::Upstream("Product account references a different Store".to_owned()));
+            return Err(ApiError::Upstream(
+                "Product account references a different Store".to_owned(),
+            ));
         }
         let sku = Sku::parse(&on_chain.sku)
             .map_err(|error| ApiError::Upstream(format!("invalid on-chain SKU: {error}")))?;
         let product = Product::new(sku.clone(), on_chain.name, on_chain.price)
             .map_err(|error| ApiError::Upstream(format!("invalid on-chain Product: {error}")))?;
-        inventory.register(product)
+        inventory
+            .register(product)
             .map_err(|error| ApiError::Upstream(format!("invalid inventory state: {error}")))?;
         if on_chain.stock > 0 {
-            inventory.add_stock(&sku, on_chain.stock)
+            inventory
+                .add_stock(&sku, on_chain.stock)
                 .map_err(|error| ApiError::Upstream(format!("invalid on-chain stock: {error}")))?;
         }
     }
@@ -306,7 +364,9 @@ async fn get_inventory_report(
             .header(header::CONTENT_TYPE, "text/csv; charset=utf-8")
             .body(Body::from(report_to_csv(&report)))
             .map_err(|error| ApiError::Internal(error.to_string())),
-        _ => Err(ApiError::BadRequest("format must be json or csv".to_owned())),
+        _ => Err(ApiError::BadRequest(
+            "format must be json or csv".to_owned(),
+        )),
     }
 }
 
@@ -318,7 +378,9 @@ async fn authorize_store(
     let wallet = parse_wallet(&authenticated_wallet(headers, state)?)?;
     let account = state.chain.get_account(store_address).await?;
     if account.owner != state.chain.program_id() {
-        return Err(ApiError::BadRequest("account is not owned by the configured Twine program".to_owned()));
+        return Err(ApiError::BadRequest(
+            "account is not owned by the configured Twine program".to_owned(),
+        ));
     }
     let role = decode_store_role(&account.data, wallet)?;
     Ok((wallet, role))
@@ -343,13 +405,21 @@ fn csv_escape(value: &str) -> String {
     format!("\"{}\"", value.replace("\"", "\"\""))
 }
 
-fn authenticated_wallet(headers: &axum::http::HeaderMap, state: &AppState) -> Result<String, ApiError> {
-    let token = headers.get(header::AUTHORIZATION)
+fn authenticated_wallet(
+    headers: &axum::http::HeaderMap,
+    state: &AppState,
+) -> Result<String, ApiError> {
+    let token = headers
+        .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "))
         .ok_or_else(|| ApiError::Unauthorized("missing bearer token".to_owned()))?;
-    let decoded = decode::<Claims>(token, &DecodingKey::from_secret(state.jwt_secret.as_bytes()), &Validation::default())
-        .map_err(|_| ApiError::Unauthorized("invalid or expired bearer token".to_owned()))?;
+    let decoded = decode::<Claims>(
+        token,
+        &DecodingKey::from_secret(state.jwt_secret.as_bytes()),
+        &Validation::default(),
+    )
+    .map_err(|_| ApiError::Unauthorized("invalid or expired bearer token".to_owned()))?;
     Ok(decoded.claims.sub)
 }
 
@@ -357,21 +427,31 @@ fn decode_store_role(data: &[u8], wallet: Pubkey) -> Result<&'static str, ApiErr
     // Anchor discriminator (8), owner (32), bump (1), manager_count (1),
     // then 16 fixed-width Pubkeys. Total account allocation is 580 bytes.
     if data.len() != 580 {
-        return Err(ApiError::BadRequest("unexpected Store account size".to_owned()));
+        return Err(ApiError::BadRequest(
+            "unexpected Store account size".to_owned(),
+        ));
     }
-    let owner = Pubkey::new_from_array(data[8..40].try_into()
-        .map_err(|_| ApiError::BadRequest("malformed Store owner".to_owned()))?);
+    let owner = Pubkey::new_from_array(
+        data[8..40]
+            .try_into()
+            .map_err(|_| ApiError::BadRequest("malformed Store owner".to_owned()))?,
+    );
     let manager_count = usize::from(data[41]);
     if manager_count > MAX_MANAGERS {
-        return Err(ApiError::BadRequest("malformed Store manager count".to_owned()));
+        return Err(ApiError::BadRequest(
+            "malformed Store manager count".to_owned(),
+        ));
     }
     if wallet == owner {
         return Ok("owner");
     }
     for index in 0..manager_count {
         let start = 42 + index * 32;
-        let manager = Pubkey::new_from_array(data[start..start + 32].try_into()
-            .map_err(|_| ApiError::BadRequest("malformed Store manager".to_owned()))?);
+        let manager = Pubkey::new_from_array(
+            data[start..start + 32]
+                .try_into()
+                .map_err(|_| ApiError::BadRequest("malformed Store manager".to_owned()))?,
+        );
         if wallet == manager {
             return Ok("manager");
         }
@@ -386,35 +466,48 @@ async fn rate_limit_middleware(
 ) -> Response {
     let is_get = request.method() == Method::GET;
     let limit: u16 = if is_get { 300 } else { 60 };
-    let peer = request.extensions().get::<axum::extract::ConnectInfo<SocketAddr>>()
+    let peer = request
+        .extensions()
+        .get::<axum::extract::ConnectInfo<SocketAddr>>()
         .map(|connect| connect.0.to_string())
         .unwrap_or_else(|| "unknown-client".to_owned());
     let key = format!("{peer}:{}", if is_get { "get" } else { "mutating" });
     let now = Instant::now();
     let allowed = match state.rate_limits.lock() {
         Ok(mut buckets) => {
-            let bucket = buckets.entry(key).or_insert(RateBucket { started_at: now, requests: 0 });
+            let bucket = buckets.entry(key).or_insert(RateBucket {
+                started_at: now,
+                requests: 0,
+            });
             if now.duration_since(bucket.started_at) >= Duration::from_secs(60) {
                 bucket.started_at = now;
                 bucket.requests = 0;
             }
-            if bucket.requests >= limit { false } else {
+            if bucket.requests >= limit {
+                false
+            } else {
                 bucket.requests += 1;
                 true
             }
         }
         Err(_) => false,
     };
-    if !allowed { return ApiError::TooManyRequests.into_response(); }
+    if !allowed {
+        return ApiError::TooManyRequests.into_response();
+    }
     next.run(request).await
 }
 
 fn parse_wallet(value: &str) -> Result<Pubkey, ApiError> {
-    Pubkey::from_str(value).map_err(|_| ApiError::BadRequest("invalid Solana public key".to_owned()))
+    Pubkey::from_str(value)
+        .map_err(|_| ApiError::BadRequest("invalid Solana public key".to_owned()))
 }
 
 fn unix_time() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
 }
 
 #[cfg(test)]
@@ -440,7 +533,10 @@ mod tests {
         let data = encoded_store(owner, &[manager]);
         assert_eq!(decode_store_role(&data, owner).unwrap(), "owner");
         assert_eq!(decode_store_role(&data, manager).unwrap(), "manager");
-        assert!(matches!(decode_store_role(&data, stranger), Err(ApiError::Forbidden)));
+        assert!(matches!(
+            decode_store_role(&data, stranger),
+            Err(ApiError::Forbidden)
+        ));
     }
 
     #[test]
@@ -471,7 +567,8 @@ mod tests {
             &Header::default(),
             &claims,
             &EncodingKey::from_secret(secret.as_bytes()),
-        ).unwrap();
+        )
+        .unwrap();
         let state = AppState {
             chain: ChainClient::new("http://127.0.0.1:8899", Pubkey::new_unique()),
             jwt_secret: Arc::new(secret.to_owned()),
@@ -483,6 +580,9 @@ mod tests {
             header::AUTHORIZATION,
             format!("Bearer {token}").parse().unwrap(),
         );
-        assert_eq!(authenticated_wallet(&headers, &state).unwrap(), wallet.to_string());
+        assert_eq!(
+            authenticated_wallet(&headers, &state).unwrap(),
+            wallet.to_string()
+        );
     }
 }

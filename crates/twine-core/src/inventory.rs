@@ -20,9 +20,17 @@ impl fmt::Display for InventoryError {
             Self::ProductAlreadyExists => write!(f, "product already exists"),
             Self::ProductNotFound => write!(f, "product not found"),
             Self::InvalidQuantity => write!(f, "quantity must be greater than zero"),
-            Self::InsufficientStock { available, requested } => write!(f, "insufficient stock: {available} available, {requested} requested"),
+            Self::InsufficientStock {
+                available,
+                requested,
+            } => write!(
+                f,
+                "insufficient stock: {available} available, {requested} requested"
+            ),
             Self::StockOverflow => write!(f, "stock quantity overflow"),
-            Self::ProductHasStock { quantity } => write!(f, "product cannot be deleted while stock is {quantity}"),
+            Self::ProductHasStock { quantity } => {
+                write!(f, "product cannot be deleted while stock is {quantity}")
+            }
         }
     }
 }
@@ -36,8 +44,12 @@ pub struct InventoryItem {
 }
 
 impl InventoryItem {
-    pub fn product(&self) -> &Product { &self.product }
-    pub fn quantity(&self) -> u64 { self.quantity }
+    pub fn product(&self) -> &Product {
+        &self.product
+    }
+    pub fn quantity(&self) -> u64 {
+        self.quantity
+    }
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -46,35 +58,67 @@ pub struct Inventory {
 }
 
 impl Inventory {
-    pub fn new() -> Self { Self::default() }
-    pub fn len(&self) -> usize { self.items.len() }
-    pub fn is_empty(&self) -> bool { self.items.is_empty() }
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
 
     pub fn iter(&self) -> impl Iterator<Item = (&Sku, &InventoryItem)> {
         self.items.iter()
     }
 
-    pub fn get(&self, sku: &Sku) -> Option<&InventoryItem> { self.items.get(sku) }
+    pub fn get(&self, sku: &Sku) -> Option<&InventoryItem> {
+        self.items.get(sku)
+    }
 
     pub fn register(&mut self, product: Product) -> Result<(), InventoryError> {
         let sku = product.sku().clone();
-        if self.items.contains_key(&sku) { return Err(InventoryError::ProductAlreadyExists); }
-        self.items.insert(sku, InventoryItem { product, quantity: 0 });
+        if self.items.contains_key(&sku) {
+            return Err(InventoryError::ProductAlreadyExists);
+        }
+        self.items.insert(
+            sku,
+            InventoryItem {
+                product,
+                quantity: 0,
+            },
+        );
         Ok(())
     }
 
     pub fn add_stock(&mut self, sku: &Sku, quantity: u64) -> Result<u64, InventoryError> {
-        if quantity == 0 { return Err(InventoryError::InvalidQuantity); }
-        let item = self.items.get_mut(sku).ok_or(InventoryError::ProductNotFound)?;
-        item.quantity = item.quantity.checked_add(quantity).ok_or(InventoryError::StockOverflow)?;
+        if quantity == 0 {
+            return Err(InventoryError::InvalidQuantity);
+        }
+        let item = self
+            .items
+            .get_mut(sku)
+            .ok_or(InventoryError::ProductNotFound)?;
+        item.quantity = item
+            .quantity
+            .checked_add(quantity)
+            .ok_or(InventoryError::StockOverflow)?;
         Ok(item.quantity)
     }
 
     pub fn remove_stock(&mut self, sku: &Sku, quantity: u64) -> Result<u64, InventoryError> {
-        if quantity == 0 { return Err(InventoryError::InvalidQuantity); }
-        let item = self.items.get_mut(sku).ok_or(InventoryError::ProductNotFound)?;
+        if quantity == 0 {
+            return Err(InventoryError::InvalidQuantity);
+        }
+        let item = self
+            .items
+            .get_mut(sku)
+            .ok_or(InventoryError::ProductNotFound)?;
         if quantity > item.quantity {
-            return Err(InventoryError::InsufficientStock { available: item.quantity, requested: quantity });
+            return Err(InventoryError::InsufficientStock {
+                available: item.quantity,
+                requested: quantity,
+            });
         }
         item.quantity -= quantity;
         Ok(item.quantity)
@@ -82,9 +126,18 @@ impl Inventory {
 
     /// Removes product metadata only when its stock is exactly zero.
     pub fn delete(&mut self, sku: &Sku) -> Result<Product, InventoryError> {
-        let quantity = self.items.get(sku).ok_or(InventoryError::ProductNotFound)?.quantity;
-        if quantity != 0 { return Err(InventoryError::ProductHasStock { quantity }); }
-        let item = self.items.remove(sku).ok_or(InventoryError::ProductNotFound)?;
+        let quantity = self
+            .items
+            .get(sku)
+            .ok_or(InventoryError::ProductNotFound)?
+            .quantity;
+        if quantity != 0 {
+            return Err(InventoryError::ProductHasStock { quantity });
+        }
+        let item = self
+            .items
+            .remove(sku)
+            .ok_or(InventoryError::ProductNotFound)?;
         Ok(item.product)
     }
 }
@@ -103,9 +156,18 @@ mod tests {
         let mut inventory = Inventory::new();
         inventory.register(product("W-1")).unwrap();
         assert_eq!(inventory.add_stock(&sku, 10), Ok(10));
-        assert_eq!(inventory.delete(&sku), Err(InventoryError::ProductHasStock { quantity: 10 }));
+        assert_eq!(
+            inventory.delete(&sku),
+            Err(InventoryError::ProductHasStock { quantity: 10 })
+        );
         assert_eq!(inventory.remove_stock(&sku, 4), Ok(6));
-        assert_eq!(inventory.remove_stock(&sku, 7), Err(InventoryError::InsufficientStock { available: 6, requested: 7 }));
+        assert_eq!(
+            inventory.remove_stock(&sku, 7),
+            Err(InventoryError::InsufficientStock {
+                available: 6,
+                requested: 7
+            })
+        );
         inventory.remove_stock(&sku, 6).unwrap();
         inventory.delete(&sku).unwrap();
         assert!(inventory.is_empty());
@@ -116,14 +178,23 @@ mod tests {
         let sku = Sku::parse("W-1").unwrap();
         let mut inventory = Inventory::new();
         inventory.register(product("W-1")).unwrap();
-        assert_eq!(inventory.add_stock(&sku, 0), Err(InventoryError::InvalidQuantity));
-        assert_eq!(inventory.remove_stock(&sku, 0), Err(InventoryError::InvalidQuantity));
+        assert_eq!(
+            inventory.add_stock(&sku, 0),
+            Err(InventoryError::InvalidQuantity)
+        );
+        assert_eq!(
+            inventory.remove_stock(&sku, 0),
+            Err(InventoryError::InvalidQuantity)
+        );
     }
 
     #[test]
     fn duplicate_sku_is_rejected() {
         let mut inventory = Inventory::new();
         inventory.register(product("W-1")).unwrap();
-        assert_eq!(inventory.register(product("W-1")), Err(InventoryError::ProductAlreadyExists));
+        assert_eq!(
+            inventory.register(product("W-1")),
+            Err(InventoryError::ProductAlreadyExists)
+        );
     }
 }

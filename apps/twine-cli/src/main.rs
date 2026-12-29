@@ -18,7 +18,12 @@ const DEFAULT_PROGRAM_ID: &str = "Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b";
 struct Cli {
     #[arg(long, global = true, env = "TWINE_PROGRAM_ID", default_value = DEFAULT_PROGRAM_ID)]
     program_id: String,
-    #[arg(long, global = true, env = "TWINE_RPC_URL", default_value = "http://127.0.0.1:8899")]
+    #[arg(
+        long,
+        global = true,
+        env = "TWINE_RPC_URL",
+        default_value = "http://127.0.0.1:8899"
+    )]
     rpc_url: String,
     #[arg(long, global = true, env = "TWINE_KEYPAIR")]
     keypair: Option<String>,
@@ -28,16 +33,36 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    Sku { #[command(subcommand)] command: SkuCommand },
-    Pda { #[command(subcommand)] command: PdaCommand },
-    Store { #[command(subcommand)] command: StoreCommand },
-    Manager { #[command(subcommand)] command: ManagerCommand },
-    Product { #[command(subcommand)] command: ProductCommand },
-    Stock { #[command(subcommand)] command: StockCommand },
+    Sku {
+        #[command(subcommand)]
+        command: SkuCommand,
+    },
+    Pda {
+        #[command(subcommand)]
+        command: PdaCommand,
+    },
+    Store {
+        #[command(subcommand)]
+        command: StoreCommand,
+    },
+    Manager {
+        #[command(subcommand)]
+        command: ManagerCommand,
+    },
+    Product {
+        #[command(subcommand)]
+        command: ProductCommand,
+    },
+    Stock {
+        #[command(subcommand)]
+        command: StockCommand,
+    },
 }
 
 #[derive(Debug, Subcommand)]
-enum SkuCommand { Validate { value: String } }
+enum SkuCommand {
+    Validate { value: String },
+}
 
 #[derive(Debug, Subcommand)]
 enum PdaCommand {
@@ -46,7 +71,9 @@ enum PdaCommand {
 }
 
 #[derive(Debug, Subcommand)]
-enum StoreCommand { Init }
+enum StoreCommand {
+    Init,
+}
 
 #[derive(Debug, Subcommand)]
 enum ManagerCommand {
@@ -56,14 +83,30 @@ enum ManagerCommand {
 
 #[derive(Debug, Subcommand)]
 enum ProductCommand {
-    Register { store: String, sku: String, name: String, price: u64 },
-    Delete { store: String, sku: String },
+    Register {
+        store: String,
+        sku: String,
+        name: String,
+        price: u64,
+    },
+    Delete {
+        store: String,
+        sku: String,
+    },
 }
 
 #[derive(Debug, Subcommand)]
 enum StockCommand {
-    Add { store: String, sku: String, quantity: u64 },
-    Remove { store: String, sku: String, quantity: u64 },
+    Add {
+        store: String,
+        sku: String,
+        quantity: u64,
+    },
+    Remove {
+        store: String,
+        sku: String,
+        quantity: u64,
+    },
 }
 
 fn parse_pubkey(value: &str, label: &str) -> Result<Pubkey, Box<dyn Error>> {
@@ -78,11 +121,20 @@ fn table(headers: &[&str], values: &[String]) {
     println!("{output}");
 }
 
-fn anchor_instruction(program_id: Pubkey, name: &str, accounts: Vec<AccountMeta>, args: &[u8]) -> Instruction {
+fn anchor_instruction(
+    program_id: Pubkey,
+    name: &str,
+    accounts: Vec<AccountMeta>,
+    args: &[u8],
+) -> Instruction {
     let digest = Sha256::digest(format!("global:{name}").as_bytes());
     let mut data = digest[..8].to_vec();
     data.extend_from_slice(args);
-    Instruction { program_id, accounts, data }
+    Instruction {
+        program_id,
+        accounts,
+        data,
+    }
 }
 
 fn encode_string(value: &str, data: &mut Vec<u8>) {
@@ -92,7 +144,8 @@ fn encode_string(value: &str, data: &mut Vec<u8>) {
 
 fn payer(path: Option<&str>) -> Result<Keypair, Box<dyn Error>> {
     let path = path.ok_or("this command requires --keypair or TWINE_KEYPAIR")?;
-    read_keypair_file(path).map_err(|error| format!("failed to read keypair {path}: {error}").into())
+    read_keypair_file(path)
+        .map_err(|error| format!("failed to read keypair {path}: {error}").into())
 }
 
 async fn submit(
@@ -101,7 +154,10 @@ async fn submit(
     payer: Keypair,
 ) -> Result<(), Box<dyn Error>> {
     let signature = chain.send_instruction(instruction, payer).await?;
-    table(&["Transaction signature", "Status"], &[signature.to_string(), "confirmed".to_owned()]);
+    table(
+        &["Transaction signature", "Status"],
+        &[signature.to_string(), "confirmed".to_owned()],
+    );
     Ok(())
 }
 
@@ -111,30 +167,57 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let program_id = parse_pubkey(&cli.program_id, "program")?;
 
     match cli.command {
-        Command::Sku { command: SkuCommand::Validate { value } } => {
+        Command::Sku {
+            command: SkuCommand::Validate { value },
+        } => {
             let sku = Sku::parse(&value)?;
-            table(&["Input", "Normalized SKU", "UTF-8 bytes"], &[value, sku.to_string(), sku.as_bytes().len().to_string()]);
+            table(
+                &["Input", "Normalized SKU", "UTF-8 bytes"],
+                &[value, sku.to_string(), sku.as_bytes().len().to_string()],
+            );
         }
-        Command::Pda { command: PdaCommand::Store { owner } } => {
+        Command::Pda {
+            command: PdaCommand::Store { owner },
+        } => {
             let owner = parse_pubkey(&owner, "owner")?;
             let (address, bump) = derive_store_pda(&owner, &program_id);
-            table(&["Account", "Address", "Bump"], &["Store".to_owned(), address.to_string(), bump.to_string()]);
+            table(
+                &["Account", "Address", "Bump"],
+                &["Store".to_owned(), address.to_string(), bump.to_string()],
+            );
         }
-        Command::Pda { command: PdaCommand::Product { store, sku } } => {
+        Command::Pda {
+            command: PdaCommand::Product { store, sku },
+        } => {
             let store = parse_pubkey(&store, "store")?;
             let sku = Sku::parse(sku)?;
             let (address, bump) = derive_product_pda(&store, &sku, &program_id);
-            table(&["Account", "SKU", "Address", "Bump"], &["Product".to_owned(), sku.to_string(), address.to_string(), bump.to_string()]);
+            table(
+                &["Account", "SKU", "Address", "Bump"],
+                &[
+                    "Product".to_owned(),
+                    sku.to_string(),
+                    address.to_string(),
+                    bump.to_string(),
+                ],
+            );
         }
-        Command::Store { command: StoreCommand::Init } => {
+        Command::Store {
+            command: StoreCommand::Init,
+        } => {
             let signer = payer(cli.keypair.as_deref())?;
             let owner = signer.pubkey();
             let (store, _) = derive_store_pda(&owner, &program_id);
-            let instruction = anchor_instruction(program_id, "initialize_store", vec![
-                AccountMeta::new(store, false),
-                AccountMeta::new(owner, true),
-                AccountMeta::new_readonly(system_program::ID, false),
-            ], &[]);
+            let instruction = anchor_instruction(
+                program_id,
+                "initialize_store",
+                vec![
+                    AccountMeta::new(store, false),
+                    AccountMeta::new(owner, true),
+                    AccountMeta::new_readonly(system_program::ID, false),
+                ],
+                &[],
+            );
             let chain = ChainClient::new(cli.rpc_url, program_id);
             submit(&chain, instruction, signer).await?;
             table(&["Store", "Owner"], &[store.to_string(), owner.to_string()]);
@@ -149,10 +232,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let store = parse_pubkey(&store_text, "store")?;
             let manager = parse_pubkey(&manager_text, "manager")?;
             let args = manager.to_bytes().to_vec();
-            let instruction = anchor_instruction(program_id, instruction_name, vec![
-                AccountMeta::new(store, false),
-                AccountMeta::new_readonly(owner, true),
-            ], &args);
+            let instruction = anchor_instruction(
+                program_id,
+                instruction_name,
+                vec![
+                    AccountMeta::new(store, false),
+                    AccountMeta::new_readonly(owner, true),
+                ],
+                &args,
+            );
             let chain = ChainClient::new(cli.rpc_url, program_id);
             submit(&chain, instruction, signer).await?;
         }
@@ -161,35 +249,55 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let authority = signer.pubkey();
             let chain = ChainClient::new(cli.rpc_url, program_id);
             match command {
-                ProductCommand::Register { store, sku, name, price } => {
+                ProductCommand::Register {
+                    store,
+                    sku,
+                    name,
+                    price,
+                } => {
                     let store = parse_pubkey(&store, "store")?;
                     let sku = Sku::parse(sku)?;
                     let name = name.trim().to_owned();
                     Product::new(sku.clone(), name.clone(), price)?;
-                    if name.as_bytes().len() > 64 { return Err("product name exceeds 64 UTF-8 bytes".into()); }
+                    if name.as_bytes().len() > 64 {
+                        return Err("product name exceeds 64 UTF-8 bytes".into());
+                    }
                     let (product, _) = derive_product_pda(&store, &sku, &program_id);
                     let mut args = Vec::new();
                     encode_string(sku.as_str(), &mut args);
                     encode_string(&name, &mut args);
                     args.extend_from_slice(&price.to_le_bytes());
-                    let instruction = anchor_instruction(program_id, "create_product", vec![
-                        AccountMeta::new_readonly(store, false),
-                        AccountMeta::new(product, false),
-                        AccountMeta::new(authority, true),
-                        AccountMeta::new_readonly(system_program::ID, false),
-                    ], &args);
+                    let instruction = anchor_instruction(
+                        program_id,
+                        "create_product",
+                        vec![
+                            AccountMeta::new_readonly(store, false),
+                            AccountMeta::new(product, false),
+                            AccountMeta::new(authority, true),
+                            AccountMeta::new_readonly(system_program::ID, false),
+                        ],
+                        &args,
+                    );
                     submit(&chain, instruction, signer).await?;
-                    table(&["Product PDA", "SKU"], &[product.to_string(), sku.to_string()]);
+                    table(
+                        &["Product PDA", "SKU"],
+                        &[product.to_string(), sku.to_string()],
+                    );
                 }
                 ProductCommand::Delete { store, sku } => {
                     let store = parse_pubkey(&store, "store")?;
                     let sku = Sku::parse(sku)?;
                     let (product, _) = derive_product_pda(&store, &sku, &program_id);
-                    let instruction = anchor_instruction(program_id, "delete_product", vec![
-                        AccountMeta::new_readonly(store, false),
-                        AccountMeta::new(product, false),
-                        AccountMeta::new(authority, true),
-                    ], &[]);
+                    let instruction = anchor_instruction(
+                        program_id,
+                        "delete_product",
+                        vec![
+                            AccountMeta::new_readonly(store, false),
+                            AccountMeta::new(product, false),
+                            AccountMeta::new(authority, true),
+                        ],
+                        &[],
+                    );
                     submit(&chain, instruction, signer).await?;
                 }
             }
@@ -199,18 +307,33 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let authority = signer.pubkey();
             let chain = ChainClient::new(cli.rpc_url, program_id);
             let (store_text, sku_text, quantity, instruction_name) = match command {
-                StockCommand::Add { store, sku, quantity } => (store, sku, quantity, "increase_stock"),
-                StockCommand::Remove { store, sku, quantity } => (store, sku, quantity, "decrease_stock"),
+                StockCommand::Add {
+                    store,
+                    sku,
+                    quantity,
+                } => (store, sku, quantity, "increase_stock"),
+                StockCommand::Remove {
+                    store,
+                    sku,
+                    quantity,
+                } => (store, sku, quantity, "decrease_stock"),
             };
-            if quantity == 0 { return Err("quantity must be greater than zero".into()); }
+            if quantity == 0 {
+                return Err("quantity must be greater than zero".into());
+            }
             let store = parse_pubkey(&store_text, "store")?;
             let sku = Sku::parse(sku_text)?;
             let (product, _) = derive_product_pda(&store, &sku, &program_id);
-            let instruction = anchor_instruction(program_id, instruction_name, vec![
-                AccountMeta::new_readonly(store, false),
-                AccountMeta::new(product, false),
-                AccountMeta::new_readonly(authority, true),
-            ], &quantity.to_le_bytes());
+            let instruction = anchor_instruction(
+                program_id,
+                instruction_name,
+                vec![
+                    AccountMeta::new_readonly(store, false),
+                    AccountMeta::new(product, false),
+                    AccountMeta::new_readonly(authority, true),
+                ],
+                &quantity.to_le_bytes(),
+            );
             submit(&chain, instruction, signer).await?;
         }
     }

@@ -44,12 +44,16 @@ impl InventoryReport {
         let mut total_valuation_minor = 0_u64;
 
         for (sku, item) in inventory.iter() {
-            let line_value_minor = item.product().price_minor()
+            let line_value_minor = item
+                .product()
+                .price_minor()
                 .checked_mul(item.quantity())
                 .ok_or(ReportError::ArithmeticOverflow)?;
-            total_units = total_units.checked_add(item.quantity())
+            total_units = total_units
+                .checked_add(item.quantity())
                 .ok_or(ReportError::ArithmeticOverflow)?;
-            total_valuation_minor = total_valuation_minor.checked_add(line_value_minor)
+            total_valuation_minor = total_valuation_minor
+                .checked_add(line_value_minor)
                 .ok_or(ReportError::ArithmeticOverflow)?;
             products.push(ProductReport {
                 sku: sku.to_string(),
@@ -79,8 +83,12 @@ mod tests {
         let mut inventory = Inventory::new();
         let sku_b = Sku::parse("B-2").unwrap();
         let sku_a = Sku::parse("A-1").unwrap();
-        inventory.register(Product::new(sku_b.clone(), "Beta", 250).unwrap()).unwrap();
-        inventory.register(Product::new(sku_a.clone(), "Alpha", 100).unwrap()).unwrap();
+        inventory
+            .register(Product::new(sku_b.clone(), "Beta", 250).unwrap())
+            .unwrap();
+        inventory
+            .register(Product::new(sku_a.clone(), "Alpha", 100).unwrap())
+            .unwrap();
         inventory.add_stock(&sku_b, 3).unwrap();
         inventory.add_stock(&sku_a, 5).unwrap();
 
@@ -96,8 +104,13 @@ mod tests {
     fn report_rejects_valuation_overflow() {
         let mut inventory = Inventory::new();
         let sku = Sku::parse("MAX").unwrap();
-        inventory.register(Product::new(sku.clone(), "Overflow", u64::MAX).unwrap()).unwrap();
+        inventory
+            .register(Product::new(sku.clone(), "Overflow", u64::MAX).unwrap())
+            .unwrap();
         inventory.add_stock(&sku, 2).unwrap();
-        assert_eq!(InventoryReport::from_inventory(&inventory), Err(ReportError::ArithmeticOverflow));
+        assert_eq!(
+            InventoryReport::from_inventory(&inventory),
+            Err(ReportError::ArithmeticOverflow)
+        );
     }
 }
