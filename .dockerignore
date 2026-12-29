@@ -6,3 +6,10 @@ target
 !.env.example
 programs
 examples
+**/node_modules
+**/target
+**/dist
+**/.next
+**/coverage
+**/.turbo
+*.log
