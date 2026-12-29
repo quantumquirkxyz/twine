@@ -34,3 +34,8 @@ Report totals are computed over the complete Store inventory before pagination. 
 - The endpoint is restricted to the Store owner and currently authorized managers. A revoked manager loses access because role checks are performed against current chain state.
 
 The API requires `DATABASE_URL` and `TWINE_CLUSTER` to query the matching indexer projection. It applies the shared SQL migrations at startup.
+
+## Indexer status
+
+- `GET /v1/stores/{store}/indexing-status` returns the last confirmed Product PDA snapshot slot, last indexed transaction slot, estimated slot lag, and the count of mismatches between the latest movement event stock and reconciled on-chain Product stock.
+- This endpoint is Store-authenticated. A missing status row means the indexer has not completed its first reconciliation yet.
