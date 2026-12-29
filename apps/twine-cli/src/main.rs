@@ -349,16 +349,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let authority = signer.pubkey();
             let chain = ChainClient::new(cli.rpc_url, program_id);
             match command {
-                StockCommand::Add { store, sku, quantity }
-                | StockCommand::Remove { store, sku, quantity } => {
-                    let instruction_name = if matches!(
-                        command,
-                        StockCommand::Add { .. }
-                    ) {
-                        "increase_stock"
-                    } else {
-                        "decrease_stock"
-                    };
+                StockCommand::Add { store, sku, quantity } => {
                     if quantity == 0 {
                         return Err("quantity must be greater than zero".into());
                     }
@@ -367,7 +358,26 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     let (product, _) = derive_product_pda(&store, &sku, &program_id);
                     let instruction = anchor_instruction(
                         program_id,
-                        instruction_name,
+                        "increase_stock",
+                        vec![
+                            AccountMeta::new_readonly(store, false),
+                            AccountMeta::new(product, false),
+                            AccountMeta::new_readonly(authority, true),
+                        ],
+                        &quantity.to_le_bytes(),
+                    );
+                    submit(&chain, instruction, signer).await?;
+                }
+                StockCommand::Remove { store, sku, quantity } => {
+                    if quantity == 0 {
+                        return Err("quantity must be greater than zero".into());
+                    }
+                    let store = parse_pubkey(&store, "store")?;
+                    let sku = Sku::parse(sku)?;
+                    let (product, _) = derive_product_pda(&store, &sku, &program_id);
+                    let instruction = anchor_instruction(
+                        program_id,
+                        "decrease_stock",
                         vec![
                             AccountMeta::new_readonly(store, false),
                             AccountMeta::new(product, false),
