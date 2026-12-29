@@ -17,7 +17,7 @@ Optional:
 - `TWINE_INDEXER_POLL_INTERVAL_MS`: polling interval, minimum 250 ms (default `2000`).
 - `RUST_LOG`: tracing filter.
 
-At startup the service applies embedded SQL migrations. It scans signature pages backwards until it reaches the persisted signature cursor, then processes the unindexed range oldest-first. A missing cursor signature causes a hard error rather than silently skipping a possible gap. Failed transactions are not written to the event tables, but their signatures advance the cursor so the poller does not retry them forever.
+At startup the service applies embedded SQL migrations. It scans signature pages backwards until it reaches the persisted signature cursor, then processes the unindexed range oldest-first. A missing cursor signature causes a hard error rather than silently skipping a possible gap. Failed transactions are recorded in `indexed_transactions` with `success = false`, produce no event rows, and advance the cursor atomically so the poller does not retry them forever.
 
 Each successful transaction, its decoded events, and the cursor advancement are committed in one PostgreSQL transaction. Duplicate event delivery is idempotent only when the existing event identity has the same JSON payload; a conflicting payload stops ingestion. The process acquires a PostgreSQL session-level advisory lease scoped to (cluster, program ID). Only one worker can advance that cursor or reconcile that projection at a time. Runtime cursor, event, projection, and health writes use the lease-owning connection; if that connection is lost, the worker exits rather than continuing without ownership. A competing replica exits with an explicit lease-held error and can be restarted by the orchestrator.
 
