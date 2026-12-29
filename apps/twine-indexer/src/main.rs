@@ -701,7 +701,10 @@ fn decode_product_account(
     let bump = decoder.u8()?;
     decoder.finish_zero_padding()?;
     if sku.is_empty()
+        || sku.trim() != sku
         || sku.as_bytes().len() > 32
+        || sku.chars().any(char::is_control)
+        || sku.chars().any(|ch| ch.to_uppercase().to_string() != ch.to_string())
         || name.trim().is_empty()
         || name.as_bytes().len() > 64
         || price_minor == 0
@@ -709,10 +712,10 @@ fn decode_product_account(
         bail!("Product account {address} violates stored domain constraints");
     }
     let store = Pubkey::from_str(&store_address)?;
-    let (expected, _) =
+    let (expected, expected_bump) =
         Pubkey::find_program_address(&[b"product", store.as_ref(), sku.as_bytes()], program_id);
-    if expected.to_string() != address {
-        bail!("Product account address does not match Store/SKU PDA: {address}");
+    if expected.to_string() != address || bump != expected_bump {
+        bail!("Product account address or bump does not match Store/SKU PDA: {address}");
     }
     Ok(ProductSnapshot {
         address: address.to_owned(),
