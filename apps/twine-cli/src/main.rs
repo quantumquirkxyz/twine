@@ -340,3 +340,45 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     Ok(())
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clap_parses_sku_and_transaction_commands() {
+        assert!(Cli::try_parse_from(["twine", "sku", "validate", "item-01"]).is_ok());
+        assert!(Cli::try_parse_from(["twine", "store", "init"]).is_ok());
+        assert!(Cli::try_parse_from([
+            "twine",
+            "product",
+            "register",
+            "Store111111111111111111111111111111111111",
+            "SKU-1",
+            "Widget",
+            "250"
+        ]).is_ok());
+    }
+
+    #[test]
+    fn anchor_instruction_uses_expected_discriminator() {
+        let program_id = Pubkey::new_unique();
+        let instruction = anchor_instruction(program_id, "initialize_store", Vec::new(), &[]);
+        let expected = Sha256::digest(b"global:initialize_store");
+        assert_eq!(instruction.data, expected[..8]);
+    }
+
+    #[test]
+    fn borsh_string_encoding_is_length_prefixed_utf8() {
+        let mut encoded = Vec::new();
+        encode_string("SKU-1", &mut encoded);
+        assert_eq!(&encoded[..4], &5_u32.to_le_bytes());
+        assert_eq!(&encoded[4..], b"SKU-1");
+    }
+
+    #[test]
+    fn transaction_commands_require_a_keypair_path() {
+        assert!(payer(None).is_err());
+    }
+}
