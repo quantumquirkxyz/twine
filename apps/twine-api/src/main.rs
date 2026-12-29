@@ -10,6 +10,7 @@ use axum::{
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
 use rand::{distributions::Alphanumeric, Rng};
 use serde::{Deserialize, Serialize};
+use sqlx::{postgres::PgPoolOptions, PgPool, Row};
 use sha2::{Digest, Sha256};
 use solana_sdk::{pubkey::Pubkey, signature::Signature};
 use std::{
@@ -38,6 +39,8 @@ struct AppState {
     jwt_secret: Arc<String>,
     challenges: Arc<Mutex<HashMap<Pubkey, Challenge>>>,
     rate_limits: Arc<Mutex<HashMap<String, RateBucket>>>,
+    database: PgPool,
+    cluster: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -156,6 +159,29 @@ struct ListQuery {
     offset: Option<usize>,
 }
 
+#[derive(Debug, Deserialize)]
+struct MovementQuery {
+    sku: Option<String>,
+    limit: Option<usize>,
+    offset: Option<usize>,
+}
+
+#[derive(Debug, Serialize)]
+struct MovementView {
+    signature: String,
+    event_ordinal: i32,
+    slot: u64,
+    event_type: String,
+    schema_version: i16,
+    sku: Option<String>,
+    actor_wallet: Option<String>,
+    quantity_delta: Option<String>,
+    resulting_stock: Option<String>,
+    reason_code: Option<String>,
+    external_reference: Option<String>,
+    payload: serde_json::Value,
+}
+
 #[derive(Debug, Serialize)]
 struct Page<T> {
     total: usize,
@@ -191,12 +217,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if jwt_secret.as_bytes().len() < 32 {
         return Err("JWT_SECRET must contain at least 32 bytes".into());
     }
+    let database_url = env::var("DATABASE_URL")
+        .map_err(|_| "DATABASE_URL must be configured for inventory history")?;
+    let database = PgPoolOptions::new()
+        .max_connections(10)
+        .connect(&database_url)
+        .await?;
+    sqlx::migrate!("../twine-indexer/migrations")
+        .run(&database)
+        .await?;
+    let cluster = env::var("TWINE_CLUSTER").unwrap_or_else(|_| "localnet".to_owned());
 
     let state = AppState {
         chain: ChainClient::new(rpc_url, program_id),
         jwt_secret: Arc::new(jwt_secret),
         challenges: Arc::new(Mutex::new(HashMap::new())),
         rate_limits: Arc::new(Mutex::new(HashMap::new())),
+        database,
+        cluster,
     };
 
     let app = Router::new()
@@ -208,6 +246,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             get(check_store_authorization),
         )
         .route("/v1/stores/:store/products", get(list_products))
+        .route("/v1/stores/:store/movements", get(list_movements))
         .route("/v1/stores/:store/report", get(get_inventory_report))
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn_with_state(
@@ -357,6 +396,68 @@ async fn list_products(
         offset,
         items,
     }))
+}
+
+async fn list_movements(
+    State(state): State<AppState>,
+    Path(store_address): Path<String>,
+    Query(query): Query<MovementQuery>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<Page<MovementView>>, ApiError> {
+    let store = parse_wallet(&store_address)?;
+    authorize_store(&state, &headers, store).await?;
+    let sku = query
+        .sku
+        .map(|value| Sku::parse(value).map(|parsed| parsed.to_string()))
+        .transpose()
+        .map_err(|error| ApiError::BadRequest(format!("invalid SKU filter: {error}")))?;
+
+    let total: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM inventory_events WHERE cluster = $1 AND store_address = $2 AND ($3::text IS NULL OR sku = $3)",
+    )
+    .bind(&state.cluster)
+    .bind(store.to_string())
+    .bind(sku.as_deref())
+    .fetch_one(&state.database)
+    .await
+    .map_err(|_| ApiError::Internal("inventory history query failed".to_owned()))?;
+    let total = usize::try_from(total)
+        .map_err(|_| ApiError::Internal("inventory history count is invalid".to_owned()))?;
+    let (limit, offset) = page_window(total, query.limit, query.offset)?;
+
+    let rows = sqlx::query(
+        "SELECT signature, event_ordinal, slot, event_type, schema_version, sku, actor_wallet, quantity_delta::text AS quantity_delta, resulting_stock::text AS resulting_stock, reason_code, external_reference, payload FROM inventory_events WHERE cluster = $1 AND store_address = $2 AND ($3::text IS NULL OR sku = $3) ORDER BY slot DESC, event_ordinal DESC LIMIT $4 OFFSET $5",
+    )
+    .bind(&state.cluster)
+    .bind(store.to_string())
+    .bind(sku.as_deref())
+    .bind(i64::try_from(limit).map_err(|_| ApiError::BadRequest("limit is too large".to_owned()))?)
+    .bind(i64::try_from(offset).map_err(|_| ApiError::BadRequest("offset is too large".to_owned()))?)
+    .fetch_all(&state.database)
+    .await
+    .map_err(|_| ApiError::Internal("inventory history query failed".to_owned()))?;
+
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        let slot: i64 = row.try_get("slot")
+            .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?;
+        items.push(MovementView {
+            signature: row.try_get("signature").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            event_ordinal: row.try_get("event_ordinal").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            slot: u64::try_from(slot).map_err(|_| ApiError::Internal("invalid history slot".to_owned()))?,
+            event_type: row.try_get("event_type").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            schema_version: row.try_get("schema_version").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            sku: row.try_get("sku").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            actor_wallet: row.try_get("actor_wallet").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            quantity_delta: row.try_get("quantity_delta").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            resulting_stock: row.try_get("resulting_stock").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            reason_code: row.try_get("reason_code").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            external_reference: row.try_get("external_reference").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            payload: row.try_get("payload").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+        });
+    }
+
+    Ok(Json(Page { total, limit, offset, items }))
 }
 
 async fn get_inventory_report(
@@ -786,6 +887,8 @@ mod tests {
             jwt_secret: Arc::new(secret.to_owned()),
             challenges: Arc::new(Mutex::new(HashMap::new())),
             rate_limits: Arc::new(Mutex::new(HashMap::new())),
+            database: PgPoolOptions::new().connect_lazy("postgres://twine:twine@localhost/twine").unwrap(),
+            cluster: "test".to_owned(),
         };
         let mut headers = axum::http::HeaderMap::new();
         headers.insert(
@@ -839,6 +942,8 @@ mod tests {
             jwt_secret: Arc::new(secret.to_owned()),
             challenges: Arc::new(Mutex::new(HashMap::new())),
             rate_limits: Arc::new(Mutex::new(HashMap::new())),
+            database: PgPoolOptions::new().connect_lazy("postgres://twine:twine@localhost/twine").unwrap(),
+            cluster: "test".to_owned(),
         }
     }
 
