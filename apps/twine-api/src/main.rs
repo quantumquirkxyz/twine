@@ -19,9 +19,11 @@ use std::{
     env,
     net::SocketAddr,
     str::FromStr,
-    sync::{Arc, Mutex},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
 };
+#[cfg(test)]
+use std::sync::Mutex;
 use tokio::net::TcpListener;
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
 use twine_chain::{ChainClient, ChainError, OnChainProduct};
@@ -317,7 +319,7 @@ fn issue_or_reuse_challenge(
     if let Some(challenge) = active.get(&wallet) {
         return Ok(challenge.clone());
     }
-    if active.len() >= MAX_ACTIVE_CHALLENGES {
+    if active.len() as i64 >= MAX_ACTIVE_CHALLENGES {
         return Err(ApiError::TooManyRequests);
     }
 
@@ -1122,11 +1124,7 @@ mod tests {
         AppState {
             chain: ChainClient::new("http://127.0.0.1:8899", Pubkey::new_unique()),
             jwt_secret: Arc::new(secret.to_owned()),
-            challenges: Arc::new(Mutex::new(HashMap::new())),
-            rate_limits: Arc::new(Mutex::new(HashMap::new())),
-            database: PgPoolOptions::new()
-                .connect_lazy("postgres://twine:twine@localhost/twine")
-                .unwrap(),
+            database: None,
             cluster: "test".to_owned(),
         }
     }
