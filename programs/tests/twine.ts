@@ -106,6 +106,23 @@ describe("twine-program", () => {
 
     await expectFailure(
       program.methods
+        .updateProduct("Invalid", new BN(0))
+        .accounts({ store, product, authority: owner })
+        .rpc()
+    );
+
+    await program.methods
+      .updateProduct("Widget Pro", new BN(375))
+      .accounts({ store, product, authority: owner })
+      .rpc();
+
+    const updated = await program.account.product.fetch(product);
+    expect(updated.name).to.equal("Widget Pro");
+    expect(updated.price.toNumber()).to.equal(375);
+    expect(updated.stock.toNumber()).to.equal(0);
+
+    await expectFailure(
+      program.methods
         .increaseStock(new BN(0))
         .accounts({ store, product, authority: owner })
         .rpc()
