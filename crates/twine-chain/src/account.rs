@@ -60,12 +60,19 @@ impl OnChainProduct {
             || self.sku.trim() != self.sku
             || self.sku.len() > 32
             || self.sku.chars().any(char::is_control)
-            || self.sku.chars().any(|ch| ch.to_uppercase().to_string() != ch.to_string())
+            || self
+                .sku
+                .chars()
+                .any(|ch| ch.to_uppercase().to_string() != ch.to_string())
         {
-            return Err(ChainError("invalid or non-canonical Product SKU".to_owned()));
+            return Err(ChainError(
+                "invalid or non-canonical Product SKU".to_owned(),
+            ));
         }
         if self.name.trim().is_empty() || self.name.as_bytes().len() > 64 || self.price == 0 {
-            return Err(ChainError("Product account violates name or price constraints".to_owned()));
+            return Err(ChainError(
+                "Product account violates name or price constraints".to_owned(),
+            ));
         }
 
         let (expected_address, expected_bump) = Pubkey::find_program_address(
@@ -73,7 +80,9 @@ impl OnChainProduct {
             &program_id,
         );
         if self.address != expected_address || self.bump != expected_bump {
-            return Err(ChainError("Product account address or bump does not match its PDA".to_owned()));
+            return Err(ChainError(
+                "Product account address or bump does not match its PDA".to_owned(),
+            ));
         }
         Ok(())
     }
