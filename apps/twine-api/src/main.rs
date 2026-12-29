@@ -28,6 +28,9 @@ use twine_core::{Inventory, InventoryReport, Product, ProductReport, Sku};
 const JWT_TTL_SECONDS: u64 = 15 * 60;
 const CHALLENGE_TTL_SECONDS: u64 = 5 * 60;
 const MAX_MANAGERS: usize = 16;
+const MAX_ACTIVE_CHALLENGES: usize = 10_000;
+const MAX_RATE_LIMIT_BUCKETS: usize = 100_000;
+const RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 
 #[derive(Clone)]
 struct AppState {
@@ -37,7 +40,7 @@ struct AppState {
     rate_limits: Arc<Mutex<HashMap<String, RateBucket>>>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Challenge {
     message: String,
     expires_at: u64,
@@ -245,17 +248,21 @@ async fn create_challenge(
     let now = unix_time();
     let expires_at = now + CHALLENGE_TTL_SECONDS;
     let message = format!("Sign in to Twine\nWallet: {wallet}\nNonce: {nonce}\nIssued At: {now}");
-    state
+    let mut challenges = state
         .challenges
         .lock()
-        .map_err(|_| ApiError::Internal("challenge store lock poisoned".to_owned()))?
-        .insert(
-            wallet,
-            Challenge {
-                message: message.clone(),
-                expires_at,
-            },
-        );
+        .map_err(|_| ApiError::Internal("challenge store lock poisoned".to_owned()))?;
+    challenges.retain(|_, challenge| challenge.expires_at > now);
+    if !challenges.contains_key(&wallet) && challenges.len() >= MAX_ACTIVE_CHALLENGES {
+        return Err(ApiError::TooManyRequests);
+    }
+    challenges.insert(
+        wallet,
+        Challenge {
+            message: message.clone(),
+            expires_at,
+        },
+    );
     Ok(Json(ChallengeResponse {
         wallet: wallet.to_string(),
         message,
@@ -268,19 +275,7 @@ async fn verify_challenge(
     Json(payload): Json<VerifyRequest>,
 ) -> Result<Json<TokenResponse>, ApiError> {
     let wallet = parse_wallet(&payload.wallet)?;
-    // Consume the challenge atomically before checking the signature. This
-    // prevents two concurrent requests from replaying the same valid message.
-    let challenge = state
-        .challenges
-        .lock()
-        .map_err(|_| ApiError::Internal("challenge store lock poisoned".to_owned()))?
-        .remove(&wallet)
-        .ok_or_else(|| ApiError::Unauthorized("no active challenge for wallet".to_owned()))?;
-
-    if challenge.expires_at < unix_time() {
-        return Err(ApiError::Unauthorized("challenge expired".to_owned()));
-    }
-    verify_wallet_signature(wallet, &challenge.message, &payload.signature)?;
+    verify_and_consume_challenge(&state.challenges, wallet, &payload.signature)?;
 
     let issued_at = unix_time();
     let claims = Claims {
@@ -471,6 +466,39 @@ fn csv_escape(value: &str) -> String {
     format!("\"{}\"", value.replace("\"", "\"\""))
 }
 
+fn verify_and_consume_challenge(
+    challenges: &Mutex<HashMap<Pubkey, Challenge>>,
+    wallet: Pubkey,
+    encoded_signature: &str,
+) -> Result<(), ApiError> {
+    // Read a snapshot first. Invalid signatures must not consume the challenge.
+    let challenge = challenges
+        .lock()
+        .map_err(|_| ApiError::Internal("challenge store lock poisoned".to_owned()))?
+        .get(&wallet)
+        .cloned()
+        .ok_or_else(|| ApiError::Unauthorized("no active challenge for wallet".to_owned()))?;
+
+    if challenge.expires_at <= unix_time() {
+        return Err(ApiError::Unauthorized("challenge expired".to_owned()));
+    }
+    verify_wallet_signature(wallet, &challenge.message, encoded_signature)?;
+
+    // Re-check the exact snapshot under the lock before consuming it. This
+    // makes consumption single-use under concurrency and avoids deleting a
+    // newer challenge issued while signature verification was in progress.
+    let mut active = challenges
+        .lock()
+        .map_err(|_| ApiError::Internal("challenge store lock poisoned".to_owned()))?;
+    if active.get(&wallet) != Some(&challenge) {
+        return Err(ApiError::Unauthorized(
+            "challenge was replaced or already consumed".to_owned(),
+        ));
+    }
+    active.remove(&wallet);
+    Ok(())
+}
+
 fn verify_wallet_signature(
     wallet: Pubkey,
     message: &str,
@@ -605,11 +633,17 @@ fn allow_rate_limit(state: &AppState, peer: &str, is_get: bool) -> bool {
     let now = Instant::now();
     match state.rate_limits.lock() {
         Ok(mut buckets) => {
+            // Expired peers are removed on every request. The hard cap also
+            // bounds memory if a burst contains many unique peer addresses.
+            buckets.retain(|_, bucket| now.duration_since(bucket.started_at) < RATE_LIMIT_WINDOW);
+            if !buckets.contains_key(&key) && buckets.len() >= MAX_RATE_LIMIT_BUCKETS {
+                return false;
+            }
             let bucket = buckets.entry(key).or_insert(RateBucket {
                 started_at: now,
                 requests: 0,
             });
-            if now.duration_since(bucket.started_at) >= Duration::from_secs(60) {
+            if now.duration_since(bucket.started_at) >= RATE_LIMIT_WINDOW {
                 bucket.started_at = now;
                 bucket.requests = 0;
             }
@@ -761,6 +795,86 @@ mod tests {
             challenges: Arc::new(Mutex::new(HashMap::new())),
             rate_limits: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    #[test]
+    fn invalid_wallet_signature_does_not_consume_active_challenge() {
+        let signer = Keypair::new();
+        let wallet = signer.pubkey();
+        let message = "Sign in to Twine\\nNonce: challenge-preservation";
+        let challenge = Challenge {
+            message: message.to_owned(),
+            expires_at: unix_time() + CHALLENGE_TTL_SECONDS,
+        };
+        let challenges = Mutex::new(HashMap::from([(wallet, challenge)]));
+
+        assert!(matches!(
+            verify_and_consume_challenge(&challenges, wallet, &Signature::default().to_string()),
+            Err(ApiError::Unauthorized(_))
+        ));
+        assert!(challenges.lock().unwrap().contains_key(&wallet));
+
+        let valid_signature = signer.sign_message(message.as_bytes()).to_string();
+        assert!(verify_and_consume_challenge(&challenges, wallet, &valid_signature).is_ok());
+        assert!(!challenges.lock().unwrap().contains_key(&wallet));
+        assert!(matches!(
+            verify_and_consume_challenge(&challenges, wallet, &valid_signature),
+            Err(ApiError::Unauthorized(_))
+        ));
+    }
+
+    #[test]
+    fn expired_challenges_are_rejected_without_consuming_newer_challenges() {
+        let signer = Keypair::new();
+        let wallet = signer.pubkey();
+        let message = "Sign in to Twine\\nNonce: expired";
+        let challenges = Mutex::new(HashMap::from([(
+            wallet,
+            Challenge {
+                message: message.to_owned(),
+                expires_at: unix_time().saturating_sub(1),
+            },
+        )]));
+        let signature = signer.sign_message(message.as_bytes()).to_string();
+        assert!(matches!(
+            verify_and_consume_challenge(&challenges, wallet, &signature),
+            Err(ApiError::Unauthorized(_))
+        ));
+        assert!(challenges.lock().unwrap().contains_key(&wallet));
+    }
+
+    #[test]
+    fn rate_limit_buckets_are_pruned_and_hard_capped() {
+        let state = test_state("unit-test-secret-with-sufficient-entropy");
+        {
+            let mut buckets = state.rate_limits.lock().unwrap();
+            buckets.insert(
+                "expired:get".to_owned(),
+                RateBucket {
+                    started_at: Instant::now() - RATE_LIMIT_WINDOW - Duration::from_secs(1),
+                    requests: 1,
+                },
+            );
+        }
+        assert!(allow_rate_limit(&state, "fresh-peer", false));
+        let buckets = state.rate_limits.lock().unwrap();
+        assert!(!buckets.contains_key("expired:get"));
+        drop(buckets);
+
+        let mut buckets = state.rate_limits.lock().unwrap();
+        buckets.clear();
+        for index in 0..MAX_RATE_LIMIT_BUCKETS {
+            buckets.insert(
+                format!("peer-{index}:mutating"),
+                RateBucket {
+                    started_at: Instant::now(),
+                    requests: 1,
+                },
+            );
+        }
+        drop(buckets);
+        assert!(!allow_rate_limit(&state, "new-peer-at-capacity", false));
+        assert_eq!(state.rate_limits.lock().unwrap().len(), MAX_RATE_LIMIT_BUCKETS);
     }
 
     #[test]
