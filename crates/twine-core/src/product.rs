@@ -23,7 +23,7 @@ impl fmt::Display for ProductError {
                     f,
                     "product name is {actual} UTF-8 bytes; maximum is {maximum}"
                 )
-            },
+            }
         }
     }
 }
