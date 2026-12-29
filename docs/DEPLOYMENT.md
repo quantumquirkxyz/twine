@@ -13,12 +13,42 @@ docker compose up --build
 
 The API listens on port 3000 inside the container. The default compose mapping exposes it on host port 3000; override `TWINE_API_PORT` if needed.
 
+## Deployment topology
+
+```mermaid
+flowchart TB
+  subgraph Edge
+    Browser[Wallet browser]
+    Ingress[TLS ingress / trusted proxy]
+  end
+  subgraph Application
+    API[Twine API replicas]
+    Indexer[Single leased indexer per cluster/program]
+  end
+  subgraph Data
+    DB[(Managed PostgreSQL)]
+  end
+  subgraph Solana
+    RPC[Dedicated Solana RPC]
+    Program[Twine Anchor program]
+  end
+  Browser -->|HTTPS + wallet signatures| Ingress
+  Ingress --> API
+  API -->|current state and authorization| RPC
+  API -->|history, challenges, rate limits| DB
+  Indexer -->|confirmed transaction polling and reconciliation| RPC
+  Indexer -->|events, cursors, health, advisory lease| DB
+  RPC --> Program
+```
+
+The API is horizontally scalable with shared PostgreSQL-backed auth/rate-limit state. The indexer is deliberately singleton per cluster/program, enforced by a session advisory lease. PostgreSQL remains a rebuildable read model; the Anchor program and Solana accounts remain authoritative.
+
 ## Production requirements
 
 - Terminate TLS at a trusted reverse proxy or load balancer.
 - Configure trusted proxy addresses before using forwarded client-IP headers. The current API rate limiter uses the socket peer address.
 - Store JWT secrets in a managed secret store and define rotation/revocation procedures.
-- Replace process-local challenge and rate-limit maps with shared storage when running multiple replicas.
+- Keep challenge consumption and rate-limit counters in PostgreSQL so API replicas share replay protection and quotas.
 - Monitor RPC latency, request failures, rate-limit responses, and API availability.
 - Use a dedicated Solana RPC provider with appropriate availability and rate limits.
 - Deploy a program ID and IDL generated from the exact reviewed program source.
@@ -69,7 +99,7 @@ Configure secrets through the deployment environment or a secret manager, never 
 - `TWINE_WEB_ORIGIN`: exact HTTPS browser origin.
 - `VITE_SOLANA_RPC_URL`, `VITE_TWINE_PROGRAM_ID`, and `VITE_TWINE_API_URL`: browser build-time values.
 
-The indexer currently uses one active poller per (cluster, program ID) and a full filtered `getProgramAccounts` response for reconciliation. Validate that the RPC provider supports this response size before onboarding large stores. The API rate limiter uses the direct TCP peer IP; expose it only behind a trusted ingress configured to prevent direct untrusted access.
+The indexer enforces one active poller per (cluster, program ID) with a PostgreSQL session advisory lease and exits if its lease connection is lost. Reconciliation currently uses a full filtered `getProgramAccounts` response. Validate that the RPC provider supports this response size before onboarding large stores. The API rate limiter uses the direct TCP peer IP; expose it only behind a trusted ingress configured to prevent direct untrusted access.
 
 ### Mainnet gate
 
