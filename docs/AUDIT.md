@@ -33,9 +33,9 @@ Severity is relative to the current development-stage repository, not a deployed
 
 ### P1 — correctness and integrity
 
-1. **Product account integrity is not fully verified at every read boundary.** The API checks the Store relationship after decoding a Product, but the shared chain decoder does not itself verify the Product PDA, stored bump, normalized SKU, product-name bounds, or non-zero price. The indexer validates the PDA address but reads the stored bump without comparing it with the derived bump. Add a single validated account-decoding contract and test malformed, wrong-seed, wrong-bump, wrong-owner, and corrupted data.
+1. **Product account integrity — partially fixed in this branch.** The shared chain decoder now exposes domain/PDA validation, the API invokes it on product and report reads, and the indexer checks normalized SKU and the derived PDA bump. Unit tests cover malformed bump and domain values. Remaining work: verify the account owner and PDA in all adapters, add fuzz/property tests, and ensure every future decoder calls the validator.
 
-2. **Indexer start-slot semantics can omit valid events.** On an uninitialized cursor, `discover_unprocessed` stops when `info.slot <= start_slot`. If `TWINE_INDEXER_START_SLOT` is intended to include the deployment slot, valid program transactions later in that same slot are skipped. Define the variable as inclusive or exclusive, document it, and test multiple signatures sharing the boundary slot. Prefer inclusive deployment-slot backfill unless an explicit exclusive contract is selected.
+2. **Indexer start-slot boundary — fixed in this branch.** Initial backfill now treats `TWINE_INDEXER_START_SLOT` as inclusive and has a unit test proving that transactions at the configured slot are not skipped. Add an integration test with multiple signatures sharing the boundary slot and document the operator contract.
 
 3. **Indexing and reconciliation are not proven at scale.** Signature discovery accumulates the full unprocessed backlog in memory before processing. Product reconciliation fetches the complete filtered `getProgramAccounts` result in one RPC response, and the API fetches all Store products before applying pagination in memory. Introduce bounded batches, provider capability checks, explicit maximums, and documented large-store behavior.
 
@@ -137,8 +137,8 @@ The diagram describes a target boundary, not a claim that all these components e
 - [x] Remove the duplicate Anchor validator workflow.
 - [ ] Validate the new workflow on GitHub and resolve actual failing jobs.
 - [ ] Confirm the Anchor validator job runs successfully with its pinned toolchain and committed lockfile.
-- [ ] Add tests for inclusive/exclusive indexer start-slot behavior.
-- [ ] Add Product PDA and bump validation to every decoder/read path.
+- [x] Include the configured start slot in initial backfill and add a boundary unit test.
+- [x] Validate Product PDA/bump and domain constraints in the shared chain decoder, API reads, and indexer.
 - [ ] Add a Localnet end-to-end test covering owner, manager, revocation, product updates, movements, indexing, and reconciliation.
 
 ### Phase 1 — Rust correctness and API contracts
