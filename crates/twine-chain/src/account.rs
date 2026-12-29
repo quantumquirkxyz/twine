@@ -79,7 +79,10 @@ impl OnChainProduct {
                 "invalid or non-canonical Product SKU".to_owned(),
             ));
         }
-        if self.name.trim().is_empty() || self.name.len() > MAX_PRODUCT_NAME_BYTES || self.price == 0 {
+        if self.name.trim().is_empty()
+            || self.name.len() > MAX_PRODUCT_NAME_BYTES
+            || self.price == 0
+        {
             return Err(ChainError(
                 "Product account violates name or price constraints".to_owned(),
             ));
