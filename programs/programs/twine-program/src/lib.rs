@@ -124,6 +124,13 @@ pub mod twine_program {
                 .ok_or(TwineError::ArithmeticOverflow)?;
         }
 
+        emit!(StockChanged {
+            store: product.store,
+            sku: product.sku.clone(),
+            delta: signed_delta,
+            new_stock: product.stock,
+            buyer: WALK_IN_BUYER,
+        });
         emit!(InventoryMovementRecorded {
             schema_version: 1,
             store: product.store,
