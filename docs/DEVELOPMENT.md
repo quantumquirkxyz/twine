@@ -53,4 +53,4 @@ docker compose up --build
 
 Compose starts PostgreSQL, the confirmed-event indexer, and the API. The indexer and API apply the same versioned SQL migrations. Configure `TWINE_RPC_URL`, `TWINE_PROGRAM_ID`, `TWINE_CLUSTER`, and optionally `TWINE_INDEXER_START_SLOT` in the environment. The checked-in program address is only a Localnet placeholder; deploy the program locally before sending transactions.
 
-The indexer is currently a single-active-instance service. Its cursor and event writes are transactional and replay-safe, but product-account reconciliation and multi-instance leader election are not yet implemented.
+The indexer currently reconciles the full filtered Product PDA set every 60 seconds and records event-versus-account stock mismatches. It is a single-active-instance service: cursor and event writes are transactional and replay-safe, but multi-instance leader election and provider-specific pagination for large account sets remain unimplemented.
