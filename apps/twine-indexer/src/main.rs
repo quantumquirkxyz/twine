@@ -647,7 +647,7 @@ async fn discover_unprocessed(
         before = page.last().map(|item| item.signature.clone());
     }
 
-    if cursor.last_signature.is_some() && !reached_cursor && !discovered.is_empty() {
+    if cursor.last_signature.is_some() && !reached_cursor {
         bail!(
             "stored cursor signature is no longer discoverable; manual cursor recovery is required"
         );
