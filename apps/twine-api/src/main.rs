@@ -238,8 +238,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = AppState {
         chain: ChainClient::new(rpc_url, program_id),
         jwt_secret: Arc::new(jwt_secret),
-        challenges: Arc::new(Mutex::new(HashMap::new())),
-        rate_limits: Arc::new(Mutex::new(HashMap::new())),
         database: Some(database),
         cluster,
     };
