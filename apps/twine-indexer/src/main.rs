@@ -6,10 +6,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use sqlx::{postgres::PgPoolOptions, PgPool, Postgres, Transaction};
-use std::{
-    env,
-    time::Duration,
-};
+use std::{env, time::Duration};
 use tokio::time::sleep;
 use tracing::{error, info, warn};
 
@@ -65,8 +62,14 @@ impl<'a> Decoder<'a> {
     }
 
     fn take(&mut self, count: usize) -> Result<&'a [u8]> {
-        let end = self.offset.checked_add(count).context("event offset overflow")?;
-        let value = self.bytes.get(self.offset..end).context("truncated event payload")?;
+        let end = self
+            .offset
+            .checked_add(count)
+            .context("event offset overflow")?;
+        let value = self
+            .bytes
+            .get(self.offset..end)
+            .context("truncated event payload")?;
         self.offset = end;
         Ok(value)
     }
@@ -115,7 +118,10 @@ impl<'a> Decoder<'a> {
 
     fn finish(self) -> Result<()> {
         if self.offset != self.bytes.len() {
-            bail!("event payload has {} trailing bytes", self.bytes.len() - self.offset);
+            bail!(
+                "event payload has {} trailing bytes",
+                self.bytes.len() - self.offset
+            );
         }
         Ok(())
     }
@@ -123,7 +129,9 @@ impl<'a> Decoder<'a> {
 
 fn event_discriminator(name: &str) -> [u8; 8] {
     let digest = Sha256::digest(format!("event:{name}").as_bytes());
-    digest[..8].try_into().expect("SHA-256 prefix has eight bytes")
+    digest[..8]
+        .try_into()
+        .expect("SHA-256 prefix has eight bytes")
 }
 
 fn decode_event(data: &[u8]) -> Result<Option<EventRecord>> {
@@ -362,7 +370,10 @@ async fn rpc_call(client: &Client, url: &str, method: &str, params: Value) -> Re
     if let Some(error) = response.get("error") {
         bail!("Solana RPC {method} returned error: {error}");
     }
-    response.get("result").cloned().context("RPC response omitted result")
+    response
+        .get("result")
+        .cloned()
+        .context("RPC response omitted result")
 }
 
 async fn fetch_signatures(
@@ -463,7 +474,9 @@ async fn discover_unprocessed(
     }
 
     if cursor.last_signature.is_some() && !reached_cursor && !discovered.is_empty() {
-        bail!("stored cursor signature is no longer discoverable; manual cursor recovery is required");
+        bail!(
+            "stored cursor signature is no longer discoverable; manual cursor recovery is required"
+        );
     }
 
     discovered.reverse();
@@ -502,7 +515,9 @@ async fn persist_transaction(
         .get("slot")
         .and_then(Value::as_u64)
         .unwrap_or(info.slot);
-    let meta = transaction.get("meta").context("transaction response omitted meta")?;
+    let meta = transaction
+        .get("meta")
+        .context("transaction response omitted meta")?;
     if !meta.get("err").is_none_or(Value::is_null) {
         let mut tx = pool.begin().await?;
         persist_cursor(&mut tx, config, info.slot, &info.signature).await?;
@@ -518,7 +533,13 @@ async fn persist_transaction(
     let logs: Vec<String> = meta
         .get("logMessages")
         .and_then(Value::as_array)
-        .map(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
         .unwrap_or_default();
 
     let events = decode_program_logs(&logs, &config.program_id)
@@ -689,9 +710,7 @@ async fn main() -> Result<()> {
         .init();
 
     let config = config_from_env()?;
-    let client = Client::builder()
-        .timeout(Duration::from_secs(30))
-        .build()?;
+    let client = Client::builder().timeout(Duration::from_secs(30)).build()?;
     let pool = PgPoolOptions::new()
         .max_connections(5)
         .connect(&config.database_url)
@@ -709,7 +728,9 @@ async fn main() -> Result<()> {
         match run_once(&client, &pool, &config).await {
             Ok(0) => {}
             Ok(count) => info!(count, "indexed confirmed transactions"),
-            Err(error) => error!(%error, "indexing cycle failed; cursor remains at last committed transaction"),
+            Err(error) => {
+                error!(%error, "indexing cycle failed; cursor remains at last committed transaction")
+            }
         }
         tokio::select! {
             _ = sleep(config.poll_interval) => {}
@@ -794,8 +815,10 @@ mod tests {
             "Program data: ignored".to_owned(),
             "Program Other111111111111111111111111111111111 success".to_owned(),
         ];
-        assert!(decode_program_logs(&logs, "Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b")
-            .unwrap()
-            .is_empty());
+        assert!(
+            decode_program_logs(&logs, "Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b")
+                .unwrap()
+                .is_empty()
+        );
     }
 }

@@ -10,9 +10,9 @@ use axum::{
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
 use rand::{distributions::Alphanumeric, Rng};
 use serde::{Deserialize, Serialize};
-use sqlx::{postgres::PgPoolOptions, PgPool, Row};
 use sha2::{Digest, Sha256};
 use solana_sdk::{pubkey::Pubkey, signature::Signature};
+use sqlx::{postgres::PgPoolOptions, PgPool, Row};
 use std::{
     collections::HashMap,
     env,
@@ -439,25 +439,54 @@ async fn list_movements(
 
     let mut items = Vec::with_capacity(rows.len());
     for row in rows {
-        let slot: i64 = row.try_get("slot")
+        let slot: i64 = row
+            .try_get("slot")
             .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?;
         items.push(MovementView {
-            signature: row.try_get("signature").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
-            event_ordinal: row.try_get("event_ordinal").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
-            slot: u64::try_from(slot).map_err(|_| ApiError::Internal("invalid history slot".to_owned()))?,
-            event_type: row.try_get("event_type").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
-            schema_version: row.try_get("schema_version").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
-            sku: row.try_get("sku").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
-            actor_wallet: row.try_get("actor_wallet").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
-            quantity_delta: row.try_get("quantity_delta").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
-            resulting_stock: row.try_get("resulting_stock").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
-            reason_code: row.try_get("reason_code").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
-            external_reference: row.try_get("external_reference").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
-            payload: row.try_get("payload").map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            signature: row
+                .try_get("signature")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            event_ordinal: row
+                .try_get("event_ordinal")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            slot: u64::try_from(slot)
+                .map_err(|_| ApiError::Internal("invalid history slot".to_owned()))?,
+            event_type: row
+                .try_get("event_type")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            schema_version: row
+                .try_get("schema_version")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            sku: row
+                .try_get("sku")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            actor_wallet: row
+                .try_get("actor_wallet")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            quantity_delta: row
+                .try_get("quantity_delta")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            resulting_stock: row
+                .try_get("resulting_stock")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            reason_code: row
+                .try_get("reason_code")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            external_reference: row
+                .try_get("external_reference")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
+            payload: row
+                .try_get("payload")
+                .map_err(|_| ApiError::Internal("invalid history row".to_owned()))?,
         });
     }
 
-    Ok(Json(Page { total, limit, offset, items }))
+    Ok(Json(Page {
+        total,
+        limit,
+        offset,
+        items,
+    }))
 }
 
 async fn get_inventory_report(
@@ -887,7 +916,9 @@ mod tests {
             jwt_secret: Arc::new(secret.to_owned()),
             challenges: Arc::new(Mutex::new(HashMap::new())),
             rate_limits: Arc::new(Mutex::new(HashMap::new())),
-            database: PgPoolOptions::new().connect_lazy("postgres://twine:twine@localhost/twine").unwrap(),
+            database: PgPoolOptions::new()
+                .connect_lazy("postgres://twine:twine@localhost/twine")
+                .unwrap(),
             cluster: "test".to_owned(),
         };
         let mut headers = axum::http::HeaderMap::new();
@@ -942,7 +973,9 @@ mod tests {
             jwt_secret: Arc::new(secret.to_owned()),
             challenges: Arc::new(Mutex::new(HashMap::new())),
             rate_limits: Arc::new(Mutex::new(HashMap::new())),
-            database: PgPoolOptions::new().connect_lazy("postgres://twine:twine@localhost/twine").unwrap(),
+            database: PgPoolOptions::new()
+                .connect_lazy("postgres://twine:twine@localhost/twine")
+                .unwrap(),
             cluster: "test".to_owned(),
         }
     }
