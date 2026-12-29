@@ -248,29 +248,49 @@ async fn create_challenge(
     let now = unix_time();
     let expires_at = now + CHALLENGE_TTL_SECONDS;
     let message = format!("Sign in to Twine\nWallet: {wallet}\nNonce: {nonce}\nIssued At: {now}");
-    let mut challenges = state
-        .challenges
-        .lock()
-        .map_err(|_| ApiError::Internal("challenge store lock poisoned".to_owned()))?;
-    challenges.retain(|_, challenge| challenge.expires_at > now);
-    if !challenges.contains_key(&wallet) && challenges.len() >= MAX_ACTIVE_CHALLENGES {
-        return Err(ApiError::TooManyRequests);
-    }
-    challenges.insert(
-        wallet,
-        Challenge {
-            message: message.clone(),
-            expires_at,
-        },
-    );
+    let challenge = issue_or_reuse_challenge(&state.challenges, wallet, now)?;
     Ok(Json(ChallengeResponse {
         wallet: wallet.to_string(),
-        message,
-        expires_at,
+        message: challenge.message,
+        expires_at: challenge.expires_at,
     }))
 }
 
-async fn verify_challenge(
+
+/// Reuses an unexpired challenge for a wallet instead of replacing a challenge
+/// that may already be in the process of being signed by its owner.
+fn issue_or_reuse_challenge(
+    challenges: &Mutex<HashMap<Pubkey, Challenge>>,
+    wallet: Pubkey,
+    now: u64,
+) -> Result<Challenge, ApiError> {
+    let mut active = challenges
+        .lock()
+        .map_err(|_| ApiError::Internal("challenge store lock poisoned".to_owned()))?;
+    active.retain(|_, challenge| challenge.expires_at > now);
+    if let Some(challenge) = active.get(&wallet) {
+        return Ok(challenge.clone());
+    }
+    if active.len() >= MAX_ACTIVE_CHALLENGES {
+        return Err(ApiError::TooManyRequests);
+    }
+
+    let nonce: String = rand::thread_rng()
+        .sample_iter(&Alphanumeric)
+        .take(32)
+        .map(char::from)
+        .collect();
+    let message = format!(
+        "Sign in to Twine\\nWallet: {wallet}\\nNonce: {nonce}\\nIssued At: {now}"
+    );
+    let challenge = Challenge {
+        message,
+        expires_at: now + CHALLENGE_TTL_SECONDS,
+    };
+    active.insert(wallet, challenge.clone());
+    Ok(challenge)
+}
+\nasync fn verify_challenge(
     State(state): State<AppState>,
     Json(payload): Json<VerifyRequest>,
 ) -> Result<Json<TokenResponse>, ApiError> {
@@ -463,7 +483,17 @@ fn report_to_csv(report: &InventoryReportPage) -> String {
 }
 
 fn csv_escape(value: &str) -> String {
-    format!("\"{}\"", value.replace("\"", "\"\""))
+    // Spreadsheet applications may evaluate cells beginning with formula
+    // operators. Check past leading whitespace/control characters as well.
+    let formula_leading = value
+        .trim_start_matches(|character: char| character.is_whitespace() || character.is_control())
+        .starts_with(['=', '+', '-', '@']);
+    let safe_value = if formula_leading {
+        format!("'{value}")
+    } else {
+        value.to_owned()
+    };
+    format!("\"{}\"", safe_value.replace("\"", "\"\""))
 }
 
 fn verify_and_consume_challenge(
@@ -769,6 +799,15 @@ mod tests {
         );
     }
     #[test]
+    fn csv_export_neutralizes_spreadsheet_formula_fields() {
+        for value in ["=1+1", "+SUM(A1:A2)", "-1+2", "@SUM(A1)", "  =1+1", "\\t@SUM(A1)"] {
+            let escaped = csv_escape(value);
+            assert!(escaped.starts_with("\"'"), "unsafe CSV cell: {value:?}");
+        }
+        assert_eq!(csv_escape("ordinary text"), "\"ordinary text\"");
+    }
+
+    #[test]
     fn csv_export_quotes_fields_and_escapes_embedded_quotes() {
         let report = InventoryReportPage {
             product_count: 1,
@@ -795,6 +834,32 @@ mod tests {
             challenges: Arc::new(Mutex::new(HashMap::new())),
             rate_limits: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    #[test]
+    fn issuing_a_challenge_reuses_an_unexpired_wallet_challenge() {
+        let wallet = Pubkey::new_unique();
+        let challenges = Mutex::new(HashMap::new());
+        let first = issue_or_reuse_challenge(&challenges, wallet, 1_000).unwrap();
+        let second = issue_or_reuse_challenge(&challenges, wallet, 1_001).unwrap();
+
+        assert_eq!(first, second);
+        assert_eq!(challenges.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn issuing_a_challenge_replaces_an_expired_wallet_challenge() {
+        let wallet = Pubkey::new_unique();
+        let challenges = Mutex::new(HashMap::new());
+        let expired = Challenge {
+            message: "expired".to_owned(),
+            expires_at: 999,
+        };
+        challenges.lock().unwrap().insert(wallet, expired);
+
+        let fresh = issue_or_reuse_challenge(&challenges, wallet, 1_000).unwrap();
+        assert_ne!(fresh.message, "expired");
+        assert!(fresh.expires_at > 1_000);
     }
 
     #[test]
