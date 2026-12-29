@@ -41,6 +41,9 @@ jobs:
           solana-keygen new --no-bip39-passphrase --force --silent --outfile "$HOME/.config/solana/id.json"
           solana-keygen new --no-bip39-passphrase --force --silent --outfile target/deploy/twine_program-keypair.json
           anchor keys sync
+      - name: Resolve Anchor lockfile with host Cargo
+        working-directory: programs
+        run: cargo generate-lockfile
       - name: Install TypeScript test dependencies
         working-directory: programs
         run: |
