@@ -189,7 +189,7 @@ fn decode_event(data: &[u8]) -> Result<Option<EventRecord>> {
         let external_reference = decoder.optional_string()?;
         decoder.finish()?;
         if external_reference.as_ref().is_some_and(|value| {
-            value.trim().is_empty() || value.as_bytes().len() > MAX_EXTERNAL_REFERENCE_BYTES
+            value.trim().is_empty() || value.len() > MAX_EXTERNAL_REFERENCE_BYTES
         }) {
             bail!("decoded external reference violates the on-chain size contract");
         }
@@ -486,7 +486,8 @@ async fn discover_unprocessed(
                 reached_cursor = true;
                 break;
             }
-            if cursor.last_signature.is_none() && is_before_start_slot(info.slot, config.start_slot) {
+            if cursor.last_signature.is_none() && is_before_start_slot(info.slot, config.start_slot)
+            {
                 reached_cursor = true;
                 break;
             }
@@ -1063,9 +1064,7 @@ mod tests {
 
     #[test]
     fn borsh_decoder_rejects_oversized_strings_before_allocation() {
-        let encoded_length = (MAX_DECODED_STRING_BYTES as u32 + 1)
-            .to_le_bytes()
-            .to_vec();
+        let encoded_length = (MAX_DECODED_STRING_BYTES as u32 + 1).to_le_bytes().to_vec();
         let mut decoder = Decoder::new(&encoded_length);
         assert!(decoder.string().is_err());
     }
