@@ -194,8 +194,14 @@ mod tests {
         let mut inventory = Inventory::new();
         inventory.register(product("W-OVERFLOW")).unwrap();
         assert_eq!(inventory.add_stock(&sku, u64::MAX), Ok(u64::MAX));
-        assert_eq!(inventory.add_stock(&sku, 1), Err(InventoryError::StockOverflow));
-        assert_eq!(inventory.get(&sku).map(InventoryItem::quantity), Some(u64::MAX));
+        assert_eq!(
+            inventory.add_stock(&sku, 1),
+            Err(InventoryError::StockOverflow)
+        );
+        assert_eq!(
+            inventory.get(&sku).map(InventoryItem::quantity),
+            Some(u64::MAX)
+        );
     }
 
     #[test]
@@ -206,7 +212,10 @@ mod tests {
         inventory.add_stock(&sku, 5).unwrap();
         assert_eq!(
             inventory.remove_stock(&sku, 6),
-            Err(InventoryError::InsufficientStock { available: 5, requested: 6 })
+            Err(InventoryError::InsufficientStock {
+                available: 5,
+                requested: 6
+            })
         );
         assert_eq!(inventory.get(&sku).map(InventoryItem::quantity), Some(5));
     }
