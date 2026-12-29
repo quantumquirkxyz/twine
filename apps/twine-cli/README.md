@@ -1,15 +1,31 @@
 # twine-cli
 
-The CLI currently provides domain SKU validation and deterministic PDA inspection.
+Clap-based CLI for SKU validation, PDA derivation, and on-chain store/product/stock operations. All tabular output uses `comfy-table`.
 
-## Usage
+## Configuration
+
+- `TWINE_RPC_URL`: Solana RPC URL (default local validator).
+- `TWINE_PROGRAM_ID`: deployed program ID (default local development placeholder).
+- `TWINE_KEYPAIR`: path to a Solana JSON keypair for transactions.
+
+The same values can be supplied with `--rpc-url`, `--program-id`, and `--keypair`.
+
+## Commands
 
 ```sh
-cargo run -p twine-cli -- sku validate "sku-001"
-cargo run -p twine-cli -- pda store <OWNER_PUBKEY>
-cargo run -p twine-cli -- pda product <STORE_PUBKEY> <SKU>
+twine sku validate "sku-001"
+twine pda store <OWNER_PUBKEY>
+twine pda product <STORE_PUBKEY> <SKU>
+
+twine store init
+twine manager add <STORE_PUBKEY> <MANAGER_PUBKEY>
+twine manager remove <STORE_PUBKEY> <MANAGER_PUBKEY>
+twine product register <STORE_PUBKEY> <SKU> <NAME> <PRICE_MINOR>
+twine product delete <STORE_PUBKEY> <SKU>
+twine stock add <STORE_PUBKEY> <SKU> <QUANTITY>
+twine stock remove <STORE_PUBKEY> <SKU> <QUANTITY>
 ```
 
-Set `TWINE_PROGRAM_ID` or pass `--program-id` to target a deployed program. The checked-in ID is a local development placeholder.
+The wallet keypair is the transaction signer and fee payer. The program enforces owner/manager permissions, SKU, price, and stock invariants. Product prices are integer minor units; the currency and decimal convention must be agreed by the integrating application.
 
-The transaction commands for store creation, product registration, stock adjustments, and manager administration are not yet implemented. They will be added with the generated Anchor client/IDL integration; the current commands do not submit transactions.
+The default program ID is for local development only. Set `TWINE_PROGRAM_ID` to the deployed program ID before interacting with a non-local cluster.
