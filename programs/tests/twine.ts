@@ -1,14 +1,15 @@
-import * as anchor from "@anchor-lang/core";
-import { web3 } from "@anchor-lang/core";
+import { AnchorProvider, Program, setProvider } from "@anchor-lang/core";
+import { BN } from "bn.js";
 import { expect } from "chai";
+import { Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
 
 describe("twine-program", () => {
-  const provider = anchor.AnchorProvider.env();
-  anchor.setProvider(provider);
-  const workspace: any = (anchor as any).workspace;
-  const program: any = workspace.TwineProgram;
+  const provider = AnchorProvider.env();
+  setProvider(provider);
+  const idl: any = require("../target/idl/twine_program.json");
+  const program: any = new Program(idl, provider);
   const owner = provider.wallet.publicKey;
-  const [store] = web3.PublicKey.findProgramAddressSync(
+  const [store] = PublicKey.findProgramAddressSync(
     [Buffer.from("store"), owner.toBuffer()],
     program.programId
   );
@@ -19,7 +20,7 @@ describe("twine-program", () => {
       .accounts({
         store,
         owner,
-        systemProgram: web3.SystemProgram.programId,
+        systemProgram: SystemProgram.programId,
       })
       .rpc();
 
@@ -31,7 +32,7 @@ describe("twine-program", () => {
       program.methods.addManager(owner).accounts({ store, owner }).rpc()
     );
 
-    const managers = Array.from({ length: 16 }, () => web3.Keypair.generate());
+    const managers = Array.from({ length: 16 }, () => Keypair.generate());
     for (const manager of managers) {
       await program.methods
         .addManager(manager.publicKey)
@@ -44,7 +45,7 @@ describe("twine-program", () => {
 
     await expectFailure(
       program.methods
-        .addManager(web3.Keypair.generate().publicKey)
+        .addManager(Keypair.generate().publicKey)
         .accounts({ store, owner })
         .rpc()
     );
@@ -65,36 +66,36 @@ describe("twine-program", () => {
 
     await expectFailure(
       program.methods
-        .createProduct("lowercase", "Invalid", new anchor.BN(100))
+        .createProduct("lowercase", "Invalid", new BN(100))
         .accounts({
           store,
           product: deriveProduct("lowercase"),
           authority: owner,
-          systemProgram: web3.SystemProgram.programId,
+          systemProgram: SystemProgram.programId,
         })
         .rpc()
     );
 
     await expectFailure(
       program.methods
-        .createProduct("ITEM-1", "Widget", new anchor.BN(0))
+        .createProduct("ITEM-1", "Widget", new BN(0))
         .accounts({
           store,
           product: deriveProduct("ITEM-1"),
           authority: owner,
-          systemProgram: web3.SystemProgram.programId,
+          systemProgram: SystemProgram.programId,
         })
         .rpc()
     );
 
     const product = deriveProduct("ITEM-1");
     await program.methods
-      .createProduct("ITEM-1", " Widget ", new anchor.BN(250))
+      .createProduct("ITEM-1", " Widget ", new BN(250))
       .accounts({
         store,
         product,
         authority: owner,
-        systemProgram: web3.SystemProgram.programId,
+        systemProgram: SystemProgram.programId,
       })
       .rpc();
 
@@ -105,13 +106,13 @@ describe("twine-program", () => {
 
     await expectFailure(
       program.methods
-        .increaseStock(new anchor.BN(0))
+        .increaseStock(new BN(0))
         .accounts({ store, product, authority: owner })
         .rpc()
     );
 
     await program.methods
-      .increaseStock(new anchor.BN(5))
+      .increaseStock(new BN(5))
       .accounts({ store, product, authority: owner })
       .rpc();
 
@@ -124,13 +125,13 @@ describe("twine-program", () => {
 
     await expectFailure(
       program.methods
-        .decreaseStock(new anchor.BN(6))
+        .decreaseStock(new BN(6))
         .accounts({ store, product, authority: owner })
         .rpc()
     );
 
     await program.methods
-      .decreaseStock(new anchor.BN(5))
+      .decreaseStock(new BN(5))
       .accounts({ store, product, authority: owner })
       .rpc();
 
@@ -143,8 +144,8 @@ describe("twine-program", () => {
     expect(deleted).to.equal(null);
   });
 
-  function deriveProduct(sku: string): web3.PublicKey {
-    return web3.PublicKey.findProgramAddressSync(
+  function deriveProduct(sku: string): PublicKey {
+    return PublicKey.findProgramAddressSync(
       [Buffer.from("product"), store.toBuffer(), Buffer.from(sku, "utf8")],
       program.programId
     )[0];
