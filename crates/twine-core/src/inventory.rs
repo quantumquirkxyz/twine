@@ -8,6 +8,7 @@ use std::fmt;
 pub enum InventoryError {
     ProductAlreadyExists,
     ProductNotFound,
+    InvalidQuantity,
     InsufficientStock { available: u64, requested: u64 },
     StockOverflow,
     ProductHasStock { quantity: u64 },
@@ -18,13 +19,12 @@ impl fmt::Display for InventoryError {
         match self {
             Self::ProductAlreadyExists => write!(f, "product already exists"),
             Self::ProductNotFound => write!(f, "product not found"),
+            Self::InvalidQuantity => write!(f, "quantity must be greater than zero"),
             Self::InsufficientStock { available, requested } => {
                 write!(f, "insufficient stock: {available} available, {requested} requested")
             }
             Self::StockOverflow => write!(f, "stock quantity overflow"),
-            Self::ProductHasStock { quantity } => {
-                write!(f, "product cannot be deleted while stock is {quantity}")
-            }
+            Self::ProductHasStock { quantity } => write!(f, "product cannot be deleted while stock is {quantity}"),
         }
     }
 }
@@ -58,26 +58,23 @@ impl Inventory {
 
     pub fn register(&mut self, product: Product) -> Result<(), InventoryError> {
         let sku = product.sku().clone();
-        if self.items.contains_key(&sku) {
-            return Err(InventoryError::ProductAlreadyExists);
-        }
+        if self.items.contains_key(&sku) { return Err(InventoryError::ProductAlreadyExists); }
         self.items.insert(sku, InventoryItem { product, quantity: 0 });
         Ok(())
     }
 
     pub fn add_stock(&mut self, sku: &Sku, quantity: u64) -> Result<u64, InventoryError> {
+        if quantity == 0 { return Err(InventoryError::InvalidQuantity); }
         let item = self.items.get_mut(sku).ok_or(InventoryError::ProductNotFound)?;
         item.quantity = item.quantity.checked_add(quantity).ok_or(InventoryError::StockOverflow)?;
         Ok(item.quantity)
     }
 
     pub fn remove_stock(&mut self, sku: &Sku, quantity: u64) -> Result<u64, InventoryError> {
+        if quantity == 0 { return Err(InventoryError::InvalidQuantity); }
         let item = self.items.get_mut(sku).ok_or(InventoryError::ProductNotFound)?;
         if quantity > item.quantity {
-            return Err(InventoryError::InsufficientStock {
-                available: item.quantity,
-                requested: quantity,
-            });
+            return Err(InventoryError::InsufficientStock { available: item.quantity, requested: quantity });
         }
         item.quantity -= quantity;
         Ok(item.quantity)
@@ -85,13 +82,8 @@ impl Inventory {
 
     /// Removes product metadata only when its stock is exactly zero.
     pub fn delete(&mut self, sku: &Sku) -> Result<Product, InventoryError> {
-        let quantity = self.items
-            .get(sku)
-            .ok_or(InventoryError::ProductNotFound)?
-            .quantity;
-        if quantity != 0 {
-            return Err(InventoryError::ProductHasStock { quantity });
-        }
+        let quantity = self.items.get(sku).ok_or(InventoryError::ProductNotFound)?.quantity;
+        if quantity != 0 { return Err(InventoryError::ProductHasStock { quantity }); }
         let item = self.items.remove(sku).ok_or(InventoryError::ProductNotFound)?;
         Ok(item.product)
     }
@@ -100,7 +92,6 @@ impl Inventory {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Sku;
 
     fn product(sku: &str) -> Product {
         Product::new(Sku::parse(sku).unwrap(), "Widget", 100).unwrap()
@@ -112,18 +103,21 @@ mod tests {
         let mut inventory = Inventory::new();
         inventory.register(product("W-1")).unwrap();
         assert_eq!(inventory.add_stock(&sku, 10), Ok(10));
-        assert_eq!(
-            inventory.delete(&sku),
-            Err(InventoryError::ProductHasStock { quantity: 10 })
-        );
+        assert_eq!(inventory.delete(&sku), Err(InventoryError::ProductHasStock { quantity: 10 }));
         assert_eq!(inventory.remove_stock(&sku, 4), Ok(6));
-        assert_eq!(
-            inventory.remove_stock(&sku, 7),
-            Err(InventoryError::InsufficientStock { available: 6, requested: 7 })
-        );
+        assert_eq!(inventory.remove_stock(&sku, 7), Err(InventoryError::InsufficientStock { available: 6, requested: 7 }));
         inventory.remove_stock(&sku, 6).unwrap();
         inventory.delete(&sku).unwrap();
         assert!(inventory.is_empty());
+    }
+
+    #[test]
+    fn zero_quantity_is_rejected() {
+        let sku = Sku::parse("W-1").unwrap();
+        let mut inventory = Inventory::new();
+        inventory.register(product("W-1")).unwrap();
+        assert_eq!(inventory.add_stock(&sku, 0), Err(InventoryError::InvalidQuantity));
+        assert_eq!(inventory.remove_stock(&sku, 0), Err(InventoryError::InvalidQuantity));
     }
 
     #[test]

@@ -10,6 +10,14 @@ description = "Twine HTTP API"
 [dependencies]
 twine-core = { path = "../../crates/twine-core" }
 twine-chain = { path = "../../crates/twine-chain" }
+axum = "0.7"
+jsonwebtoken = "9"
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+solana-sdk = "2.1.21"
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.5", features = ["trace"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [lints]
 workspace = true

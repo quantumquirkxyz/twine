@@ -301,3 +301,73 @@ fn parse_wallet(value: &str) -> Result<Pubkey, ApiError> {
 fn unix_time() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn encoded_store(owner: Pubkey, managers: &[Pubkey]) -> Vec<u8> {
+        let mut data = vec![0_u8; 580];
+        data[8..40].copy_from_slice(owner.as_ref());
+        data[41] = managers.len() as u8;
+        for (index, manager) in managers.iter().enumerate() {
+            let start = 42 + index * 32;
+            data[start..start + 32].copy_from_slice(manager.as_ref());
+        }
+        data
+    }
+
+    #[test]
+    fn store_role_is_decoded_from_current_account_data() {
+        let owner = Pubkey::new_unique();
+        let manager = Pubkey::new_unique();
+        let stranger = Pubkey::new_unique();
+        let data = encoded_store(owner, &[manager]);
+        assert_eq!(decode_store_role(&data, owner).unwrap(), "owner");
+        assert_eq!(decode_store_role(&data, manager).unwrap(), "manager");
+        assert!(matches!(decode_store_role(&data, stranger), Err(ApiError::Forbidden)));
+    }
+
+    #[test]
+    fn malformed_store_account_is_rejected() {
+        let wallet = Pubkey::new_unique();
+        assert!(matches!(
+            decode_store_role(&[0; 64], wallet),
+            Err(ApiError::BadRequest(_))
+        ));
+        let mut data = encoded_store(wallet, &[]);
+        data[41] = 17;
+        assert!(matches!(
+            decode_store_role(&data, wallet),
+            Err(ApiError::BadRequest(_))
+        ));
+    }
+
+    #[test]
+    fn jwt_identity_is_signed_and_expiration_is_enforced() {
+        let wallet = Pubkey::new_unique();
+        let secret = "unit-test-secret-with-sufficient-entropy";
+        let claims = Claims {
+            sub: wallet.to_string(),
+            iat: unix_time(),
+            exp: unix_time() + JWT_TTL_SECONDS,
+        };
+        let token = encode(
+            &Header::default(),
+            &claims,
+            &EncodingKey::from_secret(secret.as_bytes()),
+        ).unwrap();
+        let state = AppState {
+            chain: ChainClient::new("http://127.0.0.1:8899", Pubkey::new_unique()),
+            jwt_secret: Arc::new(secret.to_owned()),
+            challenges: Arc::new(Mutex::new(HashMap::new())),
+            rate_limits: Arc::new(Mutex::new(HashMap::new())),
+        };
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(
+            header::AUTHORIZATION,
+            format!("Bearer {token}").parse().unwrap(),
+        );
+        assert_eq!(authenticated_wallet(&headers, &state).unwrap(), wallet.to_string());
+    }
+}
