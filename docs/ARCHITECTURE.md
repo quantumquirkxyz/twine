@@ -88,8 +88,7 @@ flowchart TD
   GPA --> Decode[Decode Product account data]
   Decode --> PDA[Verify Store/SKU PDA derivation]
   PDA -->|valid snapshot| Upsert[Upsert product_projection]
-  Upsert --> Prune[Remove stale projection rows at or before snapshot slot]
-  Prune --> Compare[Compare latest movement stock with on-chain stock]
+  Upsert --> Compare[Compare latest movement stock with on-chain stock]
   Compare --> Health[(indexer_health)]
   Health --> API[Authenticated indexing-status API]
 ```
