@@ -77,11 +77,7 @@ pub mod twine_program {
         Ok(())
     }
 
-    pub fn update_product(
-        ctx: Context<AuthorizedProduct>,
-        name: String,
-        price: u64,
-    ) -> Result<()> {
+    pub fn update_product(ctx: Context<AuthorizedProduct>, name: String, price: u64) -> Result<()> {
         let name = name.trim().to_owned();
         require!(!name.is_empty(), TwineError::EmptyProductName);
         require!(
