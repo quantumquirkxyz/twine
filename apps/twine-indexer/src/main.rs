@@ -823,11 +823,12 @@ async fn reconcile_products(
     .await?;
 
     sqlx::query(
-        "INSERT INTO indexer_health (cluster, program_id, observed_slot, last_reconciled_slot, event_projection_mismatches, last_error) \
-         VALUES ($1,$2,$3,$3,$4,NULL) \
+        "INSERT INTO indexer_health (cluster, program_id, observed_slot, last_reconciled_slot, event_projection_mismatches, last_reconciled_at, reconciliation_error) \
+         VALUES ($1,$2,$3,$3,$4,NOW(),NULL) \
          ON CONFLICT (cluster, program_id) DO UPDATE SET observed_slot=EXCLUDED.observed_slot, \
          last_reconciled_slot=EXCLUDED.last_reconciled_slot, \
-         event_projection_mismatches=EXCLUDED.event_projection_mismatches, last_error=NULL, updated_at=NOW()",
+         event_projection_mismatches=EXCLUDED.event_projection_mismatches, \
+         last_reconciled_at=NOW(), reconciliation_error=NULL, updated_at=NOW()",
     )
     .bind(&config.cluster)
     .bind(&config.program_id)
