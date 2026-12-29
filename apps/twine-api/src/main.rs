@@ -227,7 +227,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .run(&database)
         .await?;
     let cluster = env::var("TWINE_CLUSTER").unwrap_or_else(|_| "localnet".to_owned());
-    let web_origin = env::var("TWINE_WEB_ORIGIN")
+    let web_origin: axum::http::HeaderValue = env::var("TWINE_WEB_ORIGIN")
         .unwrap_or_else(|_| "http://localhost:5173".to_owned())
         .parse()?;
 
