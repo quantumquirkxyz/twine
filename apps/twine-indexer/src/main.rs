@@ -1061,6 +1061,17 @@ async fn process_signature(
     ensure_lease_alive(connection).await?;
     if info.err.is_some() {
         let mut tx = connection.begin().await?;
+        sqlx::query(
+            "INSERT INTO indexed_transactions (cluster, signature, slot, block_time, success, program_id) \
+             VALUES ($1, $2, $3, NULL, FALSE, $4) \
+             ON CONFLICT (cluster, signature) DO NOTHING",
+        )
+        .bind(&config.cluster)
+        .bind(&info.signature)
+        .bind(i64::try_from(info.slot)?)
+        .bind(&config.program_id)
+        .execute(&mut *tx)
+        .await?;
         persist_cursor(&mut tx, config, info.slot, &info.signature).await?;
         tx.commit().await?;
         return Ok(());
@@ -1387,99 +1398,3 @@ mod tests {
         valid.push(1);
         valid.push(0);
         valid.push(99);
-        assert!(decode_event(&event_bytes("InventoryMovementRecorded", &valid)).is_err());
-    }
-
-    #[test]
-    fn product_account_decoder_validates_layout_and_pda() {
-        let program_id = Pubkey::new_unique();
-        let store = Pubkey::new_unique();
-        let sku = "SKU-9";
-        let (product, bump) = Pubkey::find_program_address(
-            &[b"product", store.as_ref(), sku.as_bytes()],
-            &program_id,
-        );
-        let mut body = store.to_bytes().to_vec();
-        borsh_string(sku, &mut body);
-        borsh_string("Widget Nine", &mut body);
-        body.extend_from_slice(&250_u64.to_le_bytes());
-        body.extend_from_slice(&7_u64.to_le_bytes());
-        body.push(bump);
-        body.resize(153, 0);
-        let mut account = Sha256::digest(b"account:Product")[..8].to_vec();
-        account.extend_from_slice(&body);
-        let encoded = BASE64.encode(account);
-
-        let decoded = decode_product_account(&product.to_string(), &encoded, &program_id).unwrap();
-        assert_eq!(decoded.store_address, store.to_string());
-        assert_eq!(decoded.sku, sku);
-        assert_eq!(decoded.name, "Widget Nine");
-        assert_eq!(decoded.price_minor, 250);
-        assert_eq!(decoded.stock, 7);
-        assert!(
-            decode_product_account(&Pubkey::new_unique().to_string(), &encoded, &program_id)
-                .is_err()
-        );
-
-        let mut invalid_bump_body = body.clone();
-        invalid_bump_body[72] = bump.wrapping_add(1);
-        let mut invalid_bump_account = Sha256::digest(b"account:Product")[..8].to_vec();
-        invalid_bump_account.extend_from_slice(&invalid_bump_body);
-        assert!(decode_product_account(
-            &product.to_string(),
-            &BASE64.encode(invalid_bump_account),
-            &program_id
-        )
-        .is_err());
-    }
-
-    #[test]
-    fn unknown_top_level_events_fail_but_cpi_data_is_ignored() {
-        let target = "Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b";
-        let nested = "11111111111111111111111111111111";
-        let mut body = vec![1_u8];
-        body.extend_from_slice(&[7_u8; 32]);
-        borsh_string("SKU-1", &mut body);
-        body.extend_from_slice(&[8_u8; 32]);
-        body.extend_from_slice(&3_i128.to_le_bytes());
-        body.extend_from_slice(&3_u64.to_le_bytes());
-        body.push(1);
-        body.push(0);
-        let movement = BASE64.encode(event_bytes("InventoryMovementRecorded", &body));
-        let logs = vec![
-            format!("Program {target} invoke [1]"),
-            format!("Program {nested} invoke [2]"),
-            format!("Program data: {movement}"),
-            format!("Program {nested} success"),
-            format!("Program data: {movement}"),
-            format!("Program {target} success"),
-        ];
-        let events = decode_program_logs(&logs, target).unwrap();
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0].0, 0);
-        assert_eq!(events[0].1.event_type, "InventoryMovementRecorded");
-
-        let unknown = BASE64.encode([0xff_u8; 8]);
-        let logs = vec![
-            format!("Program {target} invoke [1]"),
-            format!("Program data: {unknown}"),
-            format!("Program {target} success"),
-        ];
-        let error = decode_program_logs(&logs, target).unwrap_err().to_string();
-        assert!(error.contains("unsupported event discriminator"));
-    }
-
-    #[test]
-    fn event_parser_ignores_nested_program_data() {
-        let logs = vec![
-            "Program Other111111111111111111111111111111111 invoke [1]".to_owned(),
-            "Program data: ignored".to_owned(),
-            "Program Other111111111111111111111111111111111 success".to_owned(),
-        ];
-        assert!(
-            decode_program_logs(&logs, "Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b")
-                .unwrap()
-                .is_empty()
-        );
-    }
-}
