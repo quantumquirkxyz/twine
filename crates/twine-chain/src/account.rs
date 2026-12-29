@@ -4,6 +4,10 @@ use crate::ChainError;
 use sha2::{Digest, Sha256};
 use solana_sdk::pubkey::Pubkey;
 
+const PRODUCT_ACCOUNT_BYTES: usize = 161;
+const MAX_SKU_BYTES: usize = 32;
+const MAX_PRODUCT_NAME_BYTES: usize = 64;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OnChainProduct {
     pub address: Pubkey,
@@ -17,6 +21,12 @@ pub struct OnChainProduct {
 
 impl OnChainProduct {
     pub fn decode(address: Pubkey, data: &[u8]) -> Result<Self, ChainError> {
+        if data.len() != PRODUCT_ACCOUNT_BYTES {
+            return Err(ChainError(format!(
+                "invalid Product account size: expected {PRODUCT_ACCOUNT_BYTES} bytes, got {}",
+                data.len()
+            )));
+        }
         let discriminator = Sha256::digest(b"account:Product");
         if data.len() < 8 || data[..8] != discriminator[..8] {
             return Err(ChainError(
@@ -25,8 +35,8 @@ impl OnChainProduct {
         }
         let mut offset = 8;
         let store = read_pubkey(data, &mut offset)?;
-        let sku = read_string(data, &mut offset)?;
-        let name = read_string(data, &mut offset)?;
+        let sku = read_string(data, &mut offset, MAX_SKU_BYTES)?;
+        let name = read_string(data, &mut offset, MAX_PRODUCT_NAME_BYTES)?;
         let price = read_u64(data, &mut offset)?;
         let stock = read_u64(data, &mut offset)?;
         let bump = *data
@@ -127,9 +137,18 @@ fn read_u64(data: &[u8], offset: &mut usize) -> Result<u64, ChainError> {
     Ok(u64::from_le_bytes(bytes))
 }
 
-fn read_string(data: &[u8], offset: &mut usize) -> Result<String, ChainError> {
+fn read_string(
+    data: &[u8],
+    offset: &mut usize,
+    maximum_bytes: usize,
+) -> Result<String, ChainError> {
     let length = usize::try_from(read_u32(data, offset)?)
         .map_err(|_| ChainError("Product string length overflow".to_owned()))?;
+    if length > maximum_bytes {
+        return Err(ChainError(format!(
+            "Product string length {length} exceeds the {maximum_bytes}-byte limit"
+        )));
+    }
     let end = (*offset)
         .checked_add(length)
         .ok_or_else(|| ChainError("account offset overflow".to_owned()))?;
@@ -205,5 +224,19 @@ mod tests {
     #[test]
     fn rejects_wrong_discriminator_and_truncated_data() {
         assert!(OnChainProduct::decode(Pubkey::new_unique(), &[0; 20]).is_err());
+    }
+
+    #[test]
+    fn rejects_oversized_product_accounts_and_strings() {
+        let address = Pubkey::new_unique();
+        assert!(OnChainProduct::decode(address, &[0; PRODUCT_ACCOUNT_BYTES + 1]).is_err());
+
+        let store = Pubkey::new_unique();
+        let mut data = Sha256::digest(b"account:Product")[..8].to_vec();
+        data.extend_from_slice(store.as_ref());
+        data.extend_from_slice(&((MAX_SKU_BYTES + 1) as u32).to_le_bytes());
+        data.extend_from_slice(&vec![b'A'; MAX_SKU_BYTES + 1]);
+        data.resize(PRODUCT_ACCOUNT_BYTES, 0);
+        assert!(OnChainProduct::decode(address, &data).is_err());
     }
 }
