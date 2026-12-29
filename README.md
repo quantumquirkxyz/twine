@@ -76,6 +76,7 @@ anchor test
 
 ## Documentation
 
+- [Engineering audit and modernization plan](docs/AUDIT.md)
 - [Architecture and data flows](docs/ARCHITECTURE.md)
 - [Implementation roadmap and acceptance gates](docs/ROADMAP.md)
 - [API reference](docs/API.md)
