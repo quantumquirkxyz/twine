@@ -2,7 +2,7 @@
 
 Twine is a Rust workspace for Web3 inventory management on Solana. The architecture separates the domain model, Solana integration, command-line client, HTTP API, and Anchor program.
 
-> **Status:** foundational implementation is in place on the feature branch. The root Rust workspace and Anchor host unit tests are being validated in CI. Deployment readiness still requires a real program keypair/ID, validator-backed integration tests, operational secret storage, and production infrastructure hardening.
+> **Status:** foundational implementation is in place on the feature branch. The Rust workspace and Anchor host tests are validated by CI. The validator-backed Anchor suite is provided for local execution; deployment readiness still requires a real program keypair/ID, production secret storage, and infrastructure hardening.
 
 ## Workspace
 
@@ -12,7 +12,7 @@ Twine is a Rust workspace for Web3 inventory management on Solana. The architect
 | `crates/twine-chain` | Solana RPC adapter, PDA derivation, and Anchor account decoding |
 | `apps/twine-cli` | Clap transaction CLI; `comfy-table` is the sole table renderer |
 | `apps/twine-api` | Axum wallet challenge/JWT authentication, live role checks, products, JSON/CSV reports |
-| `programs/twine-program` | Standalone Anchor program and host-side unit tests |
+| `programs/programs/twine-program` | Standalone Anchor program and validator integration tests |
 | `examples/banking_system` | Preserved original Rust banking exercise |
 
 ## Core invariants
@@ -41,6 +41,7 @@ For the standalone Anchor workspace:
 
 ```sh
 cd programs
+yarn install
 cargo test --workspace
 anchor build
 anchor test

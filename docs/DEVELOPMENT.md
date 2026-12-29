@@ -16,15 +16,17 @@ Install the Solana CLI and Anchor CLI versions compatible with Anchor 0.31.1. Th
 
 ```sh
 cd programs
+yarn install
+cargo test --workspace
 anchor build
 anchor test
 ```
 
-The root Cargo workspace deliberately excludes the Anchor workspace.
+The root Cargo workspace deliberately excludes the independent Anchor workspace. Anchor's workspace root is `programs/`, and its program crate lives under `programs/programs/twine-program/`.
 
 ## Local validator
 
-Start a local Solana validator in another terminal:
+Anchor CLI manages the local validator for `anchor test`. To run one manually, use another terminal:
 
 ```sh
 solana-test-validator
