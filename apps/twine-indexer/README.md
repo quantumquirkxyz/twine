@@ -47,4 +47,4 @@ TWINE_CLUSTER=localnet \
 cargo run -p twine-indexer
 ```
 
-The current service provides confirmed event ingestion and a rebuildable history table. Product account reconciliation, materialized product projections, historical API endpoints, and multi-instance leasing remain separate completion gates; the presence of the initial `product_projection` table does not imply those capabilities are implemented.
+The current service provides confirmed event ingestion and a rebuildable history table. Confirmed Product PDA snapshots are now reconciled into `product_projection` every 60 seconds, with event-versus-account stock mismatches recorded in `indexer_health`. The API exposes this operational state to authorized Store users. Multi-instance leasing, provider-specific `getProgramAccounts` pagination, and large-account-set load tests remain completion gates.
