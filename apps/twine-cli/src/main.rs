@@ -349,7 +349,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let authority = signer.pubkey();
             let chain = ChainClient::new(cli.rpc_url, program_id);
             match command {
-                StockCommand::Add { store, sku, quantity } => {
+                StockCommand::Add {
+                    store,
+                    sku,
+                    quantity,
+                } => {
                     if quantity == 0 {
                         return Err("quantity must be greater than zero".into());
                     }
@@ -368,7 +372,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     );
                     submit(&chain, instruction, signer).await?;
                 }
-                StockCommand::Remove { store, sku, quantity } => {
+                StockCommand::Remove {
+                    store,
+                    sku,
+                    quantity,
+                } => {
                     if quantity == 0 {
                         return Err("quantity must be greater than zero".into());
                     }
@@ -387,7 +395,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     );
                     submit(&chain, instruction, signer).await?;
                 }
-                StockCommand::Adjust { store, sku, delta, reason, external_reference } => {
+                StockCommand::Adjust {
+                    store,
+                    sku,
+                    delta,
+                    reason,
+                    external_reference,
+                } => {
                     if delta == 0 {
                         return Err("stock delta must be non-zero".into());
                     }

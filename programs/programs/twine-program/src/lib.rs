@@ -206,7 +206,10 @@ pub const MAX_EXTERNAL_REFERENCE_BYTES: usize = 64;
 
 fn validate_external_reference(reference: Option<&str>) -> Result<()> {
     if let Some(reference) = reference {
-        require!(!reference.trim().is_empty(), TwineError::InvalidExternalReference);
+        require!(
+            !reference.trim().is_empty(),
+            TwineError::InvalidExternalReference
+        );
         require!(
             reference.as_bytes().len() <= MAX_EXTERNAL_REFERENCE_BYTES,
             TwineError::ExternalReferenceTooLong
