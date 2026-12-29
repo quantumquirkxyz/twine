@@ -1,5 +1,3 @@
-BEGIN;
-
 CREATE TABLE IF NOT EXISTS auth_challenges (
     wallet TEXT PRIMARY KEY,
     message TEXT NOT NULL,
@@ -20,4 +18,3 @@ CREATE TABLE IF NOT EXISTS api_rate_limits (
 
 CREATE INDEX IF NOT EXISTS api_rate_limits_expiry_idx ON api_rate_limits (expires_at);
 
-COMMIT;
