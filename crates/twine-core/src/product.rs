@@ -97,4 +97,14 @@ mod tests {
             })
         ));
     }
+
+    #[test]
+    fn product_name_limit_counts_utf8_bytes_after_trimming() {
+        let sku = Sku::parse("SKU-UTF8").unwrap();
+        assert!(Product::new(sku.clone(), "é".repeat(32), 1).is_ok());
+        assert!(matches!(
+            Product::new(sku, "é".repeat(33), 1),
+            Err(ProductError::NameTooLong { actual: 66, maximum: 64 })
+        ));
+    }
 }
