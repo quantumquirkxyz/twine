@@ -8,7 +8,7 @@ reference implementation for authoritative state, event indexing, policy
 enforcement, and auditability. Solana is the first adapter and reference
 environment, not the conceptual limit of the platform.
 
-> **Project status:** the repository currently contains the first Solana domain vertical with an Anchor program, Rust domain/chain crates, signing CLI, wallet-connected web client, authenticated HTTP API, and PostgreSQL event indexer. The first platform milestone is an auditable Solana paper-trading vertical slice with no live-funds authority. A successful CI build is not equivalent to a production deployment.
+> **Project status:** the repository currently contains the first Solana domain vertical with an Anchor program, Rust domain/chain crates, signing CLI, wallet-connected web client, authenticated HTTP API, and PostgreSQL event indexer. The first product milestone is an auditable Solana paper-trading vertical slice with no live-funds authority; the platform foundation milestone comes first. A successful CI build is not equivalent to a production deployment.
 
 ## Platform promise
 

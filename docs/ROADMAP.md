@@ -60,7 +60,9 @@ implemented.
 | Shared auth/rate-limit state | Implemented with PostgreSQL | Multi-instance load testing and trusted-proxy deployment validation |
 | Production operations | Not implemented | Devnet deployment, secret management, observability, backups, load/security tests |
 
-These statuses describe code present on the feature branch, not a release or production-readiness claim. A stage remains open until its acceptance gate is backed by passing automated tests and operator evidence.
+These statuses describe code present in the repository, not a release or
+production-readiness claim. A stage remains open until its acceptance gate is
+backed by passing automated tests and operator evidence.
 
 ## Current inventory vertical workstreams
 
