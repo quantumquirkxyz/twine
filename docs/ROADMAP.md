@@ -9,8 +9,8 @@ This roadmap turns the agreed product gaps into implementation stages with expli
 | Versioned movement contract and reason-coded stock adjustment | Implemented in the feature branch | CI/validator confirmation and event-payload assertions |
 | Confirmed transaction poller, event decoder, cursor, and PostgreSQL persistence | Implemented in the feature branch | Live Localnet ingestion, restart/replay tests, and cursor-gap recovery tests |
 | Authenticated movement-history API | Implemented in the feature branch | API/database integration tests and indexer lag/reconciliation metadata |
-| Wallet-connected web application | Not implemented | UI architecture, wallet adapter, workflows, and E2E coverage |
-| Signed mutation transaction API | Not implemented | Transaction construction/relay semantics and client-side signing UX |
+| Wallet-connected web application | Implemented in the feature branch | Browser build, wallet workflow, Localnet transaction E2E and responsive review |
+| Signed mutation transaction API | Client-side signing implemented | API relay is intentionally not used; add E2E proof that wallet signs and submits each supported instruction |
 | Shared auth/rate-limit state and production operations | Not implemented | Redis/PostgreSQL-backed challenge state, deployment, observability, and hardening |
 
 These statuses describe code present on the feature branch, not a release or production-readiness claim. A stage remains open until its acceptance gate is backed by passing automated tests and operator evidence.
