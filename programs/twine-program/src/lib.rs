@@ -239,6 +239,7 @@ impl Store {
                 .get(..usize::from(self.manager_count))
                 .is_some_and(|managers| managers.contains(&wallet))
     }
+}
 
 #[account]
 pub struct Product {
