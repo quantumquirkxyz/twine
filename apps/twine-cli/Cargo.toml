@@ -14,6 +14,9 @@ path = "src/main.rs"
 [dependencies]
 twine-core = { path = "../../crates/twine-core" }
 twine-chain = { path = "../../crates/twine-chain" }
+clap = { version = "4.5", features = ["derive", "env"] }
+comfy-table = "7.1"
+solana-sdk = "2.1.21"
 
 [lints]
 workspace = true
