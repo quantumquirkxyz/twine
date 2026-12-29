@@ -80,6 +80,22 @@ sequenceDiagram
 
 Reason/direction constraints are enforced on-chain: purchase, return, and transfer-in require a positive delta; sale, damage, and transfer-out require a negative delta; correction permits either non-zero direction. External references are optional and limited to 64 UTF-8 bytes. They must not contain personal data.
 
+## Reconciliation lifecycle
+
+```mermaid
+flowchart TD
+  RPC[Confirmed Solana RPC] --> GPA[getProgramAccounts: Product discriminator]
+  GPA --> Decode[Decode Product account data]
+  Decode --> PDA[Verify Store/SKU PDA derivation]
+  PDA -->|valid snapshot| Upsert[Upsert product_projection]
+  Upsert --> Prune[Remove stale projection rows at or before snapshot slot]
+  Prune --> Compare[Compare latest movement stock with on-chain stock]
+  Compare --> Health[(indexer_health)]
+  Health --> API[Authenticated indexing-status API]
+```
+
+The indexer performs a full Product-account snapshot every 60 seconds. This currently assumes the configured RPC provider can return the full filtered account set in one `getProgramAccounts` response. Providers that impose result-size limits require pagination or a dedicated account scan before large inventories are supported.
+
 ## Trust boundaries and consistency
 
 1. **Wallet boundary:** a challenge must be fresh, single-use, bound to the wallet, and verified against the exact signed message.
