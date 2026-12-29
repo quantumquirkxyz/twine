@@ -48,6 +48,7 @@ export default function App() {
   const [storeAddress, setStoreAddress] = useState("");
   const [storeInput, setStoreInput] = useState("");
   const [storeReady, setStoreReady] = useState<boolean | null>(null);
+  const [storeExists, setStoreExists] = useState<boolean | null>(null);
   const [role, setRole] = useState<Role | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [movements, setMovements] = useState<Movement[]>([]);
@@ -83,7 +84,7 @@ export default function App() {
     let cancelled = false;
     async function authenticate() {
       if (!publicKey || !connected) {
-        setToken(""); setStoreAddress(""); setStoreInput(""); setStoreReady(null); setRole(null);
+        setToken(""); setStoreAddress(""); setStoreInput(""); setStoreReady(null); setStoreExists(null); setRole(null);
         setProducts([]); setMovements([]); setReport(null); setIndexerStatus(null); setStatus("Connect a wallet to begin.");
         return;
       }
@@ -110,6 +111,7 @@ export default function App() {
         setStoreInput(address);
         const account = await connection.getAccountInfo(deriveStore(publicKey), "confirmed");
         if (cancelled) return;
+        setStoreExists(Boolean(account));
         setStoreReady(false);
         if (account) {
           const authorization = await api<{ role: Role }>("/v1/stores/" + address + "/authorization", verified.access_token);
@@ -155,7 +157,7 @@ export default function App() {
       { pubkey: publicKey, isSigner: true, isWritable: true },
       { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
     ]), "Store initialized.");
-    setStoreReady(true); setRole("owner");
+    setStoreReady(true); setStoreExists(true); setRole("owner");
     if (token) await refresh(token, address.toBase58());
   }
 
@@ -169,6 +171,7 @@ export default function App() {
       setStoreReady(false);
       setRole(null);
       const account = await connection.getAccountInfo(selected, "confirmed");
+      setStoreExists(Boolean(account));
       if (!account) {
         throw new Error("No Store account exists at the supplied address.");
       }
@@ -276,7 +279,7 @@ export default function App() {
     <section className="hero"><div><span className="eyebrow">SOLANA INVENTORY WORKSPACE</span><h1>Inventory, with verifiable state.</h1><p>Current product and stock state is read from Solana. Historical movements are served by the confirmed-event indexer.</p></div><div className="connection"><span className={connected ? "dot online" : "dot"} />{connected ? "Wallet connected" : "Wallet disconnected"}<small>{storeAddress || "No Store PDA"}</small></div></section>
     {status && <div className="status">{status}</div>}{error && <div className="error">{error}</div>}
     {connected && token && <section className="panel store-selector"><div className="section-head"><div><h2>Store workspace</h2><p>Owners can use their derived Store PDA. Managers can paste the Store PDA shared by its owner.</p></div></div><form onSubmit={loadStore}><label>Store PDA address<input value={storeInput} onChange={event => setStoreInput(event.target.value)} placeholder="Base58 Store PDA" required /></label><button disabled={busy}>Load Store</button></form></section>}
-    {connected && publicKey && storeReady === false && storeAddress === deriveStore(publicKey).toBase58() && <section className="panel"><h2>Initialize Store</h2><p>This wallet does not have a Store PDA yet. Initialization is signed by your wallet.</p><button disabled={busy || !token} onClick={() => void initializeStore()}>Initialize Store</button></section>}
+    {connected && publicKey && storeExists === false && storeAddress === deriveStore(publicKey).toBase58() && <section className="panel"><h2>Initialize Store</h2><p>This wallet does not have a Store PDA yet. Initialization is signed by your wallet.</p><button disabled={busy || !token} onClick={() => void initializeStore()}>Initialize Store</button></section>}
     {connected && storeReady && token && <>
       <section className="metrics">
         <div className="metric"><span>Products</span><strong>{report?.product_count ?? products.length}</strong></div>
