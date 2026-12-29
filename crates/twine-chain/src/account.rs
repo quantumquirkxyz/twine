@@ -67,7 +67,7 @@ impl OnChainProduct {
     pub fn validate(&self, program_id: Pubkey) -> Result<(), ChainError> {
         if self.sku.is_empty()
             || self.sku.trim() != self.sku
-            || self.sku.len() > 32
+            || self.sku.len() > MAX_SKU_BYTES
             || self.sku.chars().any(char::is_control)
             || self
                 .sku
@@ -78,7 +78,7 @@ impl OnChainProduct {
                 "invalid or non-canonical Product SKU".to_owned(),
             ));
         }
-        if self.name.trim().is_empty() || self.name.as_bytes().len() > 64 || self.price == 0 {
+        if self.name.trim().is_empty() || self.name.len() > MAX_PRODUCT_NAME_BYTES || self.price == 0 {
             return Err(ChainError(
                 "Product account violates name or price constraints".to_owned(),
             ));
