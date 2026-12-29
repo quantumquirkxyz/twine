@@ -1060,6 +1060,16 @@ mod tests {
     }
 
     #[test]
+    fn borsh_decoder_rejects_oversized_strings_before_allocation() {
+        let mut encoded_length = (MAX_DECODED_STRING_BYTES as u32 + 1)
+            .to_le_bytes()
+            .to_vec();
+        let mut decoder = Decoder::new(&encoded_length);
+        assert!(decoder.string().is_err());
+        encoded_length.clear();
+    }
+
+    #[test]
     fn initial_backfill_includes_the_configured_start_slot() {
         assert!(is_before_start_slot(99, 100));
         assert!(!is_before_start_slot(100, 100));
