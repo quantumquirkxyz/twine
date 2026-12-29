@@ -389,24 +389,61 @@ fn decode_program_logs(logs: &[String], program_id: &str) -> Result<Vec<(i32, Ev
     Ok(events)
 }
 
+const RPC_MAX_ATTEMPTS: usize = 4;
+
 async fn rpc_call(client: &Client, url: &str, method: &str, params: Value) -> Result<Value> {
-    let response: Value = client
-        .post(url)
-        .json(&json!({"jsonrpc":"2.0","id":1,"method":method,"params":params}))
-        .send()
-        .await
-        .with_context(|| format!("RPC request {method} failed"))?
-        .error_for_status()?
-        .json()
-        .await
-        .with_context(|| format!("RPC response {method} was not valid JSON"))?;
-    if let Some(error) = response.get("error") {
-        bail!("Solana RPC {method} returned error: {error}");
+    for attempt in 0..RPC_MAX_ATTEMPTS {
+        let response = match client
+            .post(url)
+            .json(&json!({"jsonrpc":"2.0","id":1,"method":method,"params":params}))
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => {
+                let retryable = error.is_timeout() || error.is_connect();
+                if !retryable || attempt + 1 == RPC_MAX_ATTEMPTS {
+                    return Err(error).with_context(|| format!("RPC request {method} failed"));
+                }
+                let delay_ms = 200_u64
+                    .saturating_mul(1_u64 << attempt)
+                    .saturating_add((attempt as u64 * 73) % 101);
+                warn!(%method, attempt = attempt + 1, %error, delay_ms, "transient Solana RPC transport error; retrying");
+                sleep(Duration::from_millis(delay_ms)).await;
+                continue;
+            }
+        };
+
+        let status = response.status();
+        if status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error() {
+            if attempt + 1 == RPC_MAX_ATTEMPTS {
+                bail!("Solana RPC {method} remained unavailable after {RPC_MAX_ATTEMPTS} attempts (HTTP {status})");
+            }
+            let delay_ms = 200_u64
+                .saturating_mul(1_u64 << attempt)
+                .saturating_add((attempt as u64 * 73) % 101);
+            warn!(%method, attempt = attempt + 1, %status, delay_ms, "transient Solana RPC HTTP response; retrying");
+            sleep(Duration::from_millis(delay_ms)).await;
+            continue;
+        }
+        if !status.is_success() {
+            bail!("Solana RPC {method} returned HTTP {status}");
+        }
+
+        let response: Value = response
+            .json()
+            .await
+            .with_context(|| format!("RPC response {method} was not valid JSON"))?;
+        if let Some(error) = response.get("error") {
+            bail!("Solana RPC {method} returned error: {error}");
+        }
+        return response
+            .get("result")
+            .cloned()
+            .context("RPC response omitted result");
     }
-    response
-        .get("result")
-        .cloned()
-        .context("RPC response omitted result")
+
+    bail!("Solana RPC {method} exhausted its retry budget")
 }
 
 async fn fetch_signatures(
