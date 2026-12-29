@@ -1142,13 +1142,12 @@ async fn main() -> Result<()> {
                     return Err(error);
                 }
                 error!(%error, "indexing cycle failed; cursor remains at last committed transaction");
-                if let Err(storage_error) =
-                    record_indexer_error(
-                        &mut leader_connection,
-                        &config,
-                        "indexing",
-                        &error.to_string(),
-                    )
+                if let Err(storage_error) = record_indexer_error(
+                    &mut leader_connection,
+                    &config,
+                    "indexing",
+                    &error.to_string(),
+                )
                     .await
                 {
                     error!(%storage_error, "failed to persist indexer health error");
@@ -1167,14 +1166,13 @@ async fn main() -> Result<()> {
                         return Err(error);
                     }
                     error!(%error, "Product PDA reconciliation failed");
-                    if let Err(storage_error) =
-                        record_indexer_error(
-                            &mut leader_connection,
-                            &config,
-                            "reconciliation",
-                            &error.to_string(),
-                        )
-                            .await
+                    if let Err(storage_error) = record_indexer_error(
+                        &mut leader_connection,
+                        &config,
+                        "reconciliation",
+                        &error.to_string(),
+                    )
+                    .await
                     {
                         error!(%storage_error, "failed to persist indexer health error");
                     }
