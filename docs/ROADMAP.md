@@ -7,9 +7,9 @@ This roadmap turns the agreed product gaps into implementation stages with expli
 | Capability | Status | Remaining gate |
 | --- | --- | --- |
 | Versioned movement contract and reason-coded stock adjustment | Implemented in the feature branch | CI/validator confirmation and event-payload assertions |
-| Confirmed transaction poller, event decoder, cursor, and PostgreSQL persistence | Implemented in the feature branch | Live Localnet ingestion, restart/replay tests, and cursor-gap recovery tests |
-| Authenticated movement-history API | Implemented in the feature branch | API/database integration tests and indexer lag/reconciliation metadata |
-| Wallet-connected web application | Implemented in the feature branch | Browser build, wallet workflow, Localnet transaction E2E and responsive review |
+| Confirmed transaction poller, event decoder, cursor, PostgreSQL persistence, Product PDA reconciliation, and health status | Implemented in the feature branch | Live Localnet ingestion, restart/replay tests, cursor-gap recovery, RPC account pagination, and multi-instance leasing |
+| Authenticated movement-history and indexer-status API | Implemented in the feature branch | API/database integration tests and end-to-end authorization/revocation checks |
+| Wallet-connected web application | Implemented in the feature branch | Browser build, Localnet transaction E2E, pagination UX, and responsive/accessibility review |
 | Signed mutation transaction API | Client-side signing implemented | API relay is intentionally not used; add E2E proof that wallet signs and submits each supported instruction |
 | Shared auth/rate-limit state and production operations | Not implemented | Redis/PostgreSQL-backed challenge state, deployment, observability, and hardening |
 
@@ -40,7 +40,7 @@ These statuses describe code present on the feature branch, not a release or pro
 - Implemented a durable slot/signature cursor and oldest-first confirmed-history backfill. Add controlled replay tooling, live restart/replay tests, and cursor recovery operations.
 - Implemented transaction-scoped persistence, stable event identity, and payload-checked duplicate handling. Process-restart, large-backlog, and out-of-order RPC observation tests remain.
 - Expose per-store and per-product movement history with bounded pagination and deterministic ordering.
-- Not implemented: reconcile current projected stock against Product PDAs and expose lag/mismatch metrics.
+- Implemented: reconcile Product PDA snapshots against PostgreSQL every 60 seconds, validate PDA derivation, update the current product projection, and record event-versus-account stock mismatches and indexer errors.
 
 ## Stage 3 — application layer
 
