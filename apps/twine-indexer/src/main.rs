@@ -408,7 +408,13 @@ async fn rpc_call(client: &Client, url: &str, method: &str, params: Value) -> Re
                 let delay_ms = 200_u64
                     .saturating_mul(1_u64 << attempt)
                     .saturating_add((attempt as u64 * 73) % 101);
-                warn!(%method, attempt = attempt + 1, %error, delay_ms, "transient Solana RPC transport error; retrying");
+                warn!(
+                    %method,
+                    attempt = attempt + 1,
+                    %error,
+                    delay_ms,
+                    "transient Solana RPC transport error; retrying"
+                );
                 sleep(Duration::from_millis(delay_ms)).await;
                 continue;
             }
@@ -417,12 +423,20 @@ async fn rpc_call(client: &Client, url: &str, method: &str, params: Value) -> Re
         let status = response.status();
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error() {
             if attempt + 1 == RPC_MAX_ATTEMPTS {
-                bail!("Solana RPC {method} remained unavailable after {RPC_MAX_ATTEMPTS} attempts (HTTP {status})");
+                bail!(
+                    "Solana RPC {method} remained unavailable after {RPC_MAX_ATTEMPTS} attempts (HTTP {status})"
+                );
             }
             let delay_ms = 200_u64
                 .saturating_mul(1_u64 << attempt)
                 .saturating_add((attempt as u64 * 73) % 101);
-            warn!(%method, attempt = attempt + 1, %status, delay_ms, "transient Solana RPC HTTP response; retrying");
+            warn!(
+                %method,
+                attempt = attempt + 1,
+                %status,
+                delay_ms,
+                "transient Solana RPC HTTP response; retrying"
+            );
             sleep(Duration::from_millis(delay_ms)).await;
             continue;
         }
