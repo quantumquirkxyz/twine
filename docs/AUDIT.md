@@ -33,7 +33,7 @@ Severity is relative to the current development-stage repository, not a deployed
 
 ### P1 — correctness and integrity
 
-1. **Product account integrity — partially fixed in this branch.** The shared chain decoder now exposes domain/PDA validation, the API invokes it on product and report reads, and the indexer checks normalized SKU and the derived PDA bump. Unit tests cover malformed bump and domain values. Remaining work: verify the account owner and PDA in all adapters, add fuzz/property tests, and ensure every future decoder calls the validator.
+1. **Product account integrity — partially fixed in this branch.** The shared chain decoder now enforces the fixed 161-byte Product account layout, bounds Borsh SKU/name lengths before allocation, and exposes domain/PDA validation. The API invokes validation on product and report reads; the indexer checks normalized SKU and the derived PDA bump. Tests cover malformed bump/domain data and oversized account/string inputs. The chain-agnostic core now exports and enforces the 64-byte product-name contract. Remaining work: property/fuzz tests and cross-adapter golden fixtures. Remaining work: verify the account owner and PDA in all adapters, add fuzz/property tests, and ensure every future decoder calls the validator.
 
 2. **Indexer start-slot boundary — fixed in this branch.** Initial backfill now treats `TWINE_INDEXER_START_SLOT` as inclusive and has a unit test proving that transactions at the configured slot are not skipped. Add an integration test with multiple signatures sharing the boundary slot and document the operator contract.
 
