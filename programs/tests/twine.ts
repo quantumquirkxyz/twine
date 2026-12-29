@@ -1,11 +1,12 @@
 import * as anchor from "@coral-xyz/anchor";
-import { Program, web3 } from "@coral-xyz/anchor";
+import { web3 } from "@coral-xyz/anchor";
 import { expect } from "chai";
 
 describe("twine-program", () => {
   const provider = anchor.AnchorProvider.env();
   anchor.setProvider(provider);
-  const program = anchor.workspace.TwineProgram as Program<any>;
+  const workspace: any = (anchor as any).workspace;
+  const program: any = workspace.TwineProgram;
   const owner = provider.wallet.publicKey;
   const [store] = web3.PublicKey.findProgramAddressSync(
     [Buffer.from("store"), owner.toBuffer()],
