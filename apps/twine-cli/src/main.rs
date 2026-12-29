@@ -89,6 +89,12 @@ enum ProductCommand {
         name: String,
         price: u64,
     },
+    Update {
+        store: String,
+        sku: String,
+        name: String,
+        price: u64,
+    },
     Delete {
         store: String,
         sku: String,
@@ -283,6 +289,35 @@ async fn main() -> Result<(), Box<dyn Error>> {
                         &["Product PDA", "SKU"],
                         &[product.to_string(), sku.to_string()],
                     );
+                }
+                ProductCommand::Update {
+                    store,
+                    sku,
+                    name,
+                    price,
+                } => {
+                    let store = parse_pubkey(&store, "store")?;
+                    let sku = Sku::parse(sku)?;
+                    let name = name.trim().to_owned();
+                    Product::new(sku.clone(), name.clone(), price)?;
+                    if name.as_bytes().len() > 64 {
+                        return Err("product name exceeds 64 UTF-8 bytes".into());
+                    }
+                    let (product, _) = derive_product_pda(&store, &sku, &program_id);
+                    let mut args = Vec::new();
+                    encode_string(&name, &mut args);
+                    args.extend_from_slice(&price.to_le_bytes());
+                    let instruction = anchor_instruction(
+                        program_id,
+                        "update_product",
+                        vec![
+                            AccountMeta::new_readonly(store, false),
+                            AccountMeta::new(product, false),
+                            AccountMeta::new_readonly(authority, true),
+                        ],
+                        &args,
+                    );
+                    submit(&chain, instruction, signer).await?;
                 }
                 ProductCommand::Delete { store, sku } => {
                     let store = parse_pubkey(&store, "store")?;
