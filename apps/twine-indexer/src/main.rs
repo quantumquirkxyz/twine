@@ -20,6 +20,7 @@ use tracing::{error, info, warn};
 
 const PAGE_SIZE: usize = 1_000;
 const MAX_EXTERNAL_REFERENCE_BYTES: usize = 64;
+const MAX_DECODED_STRING_BYTES: usize = 4_096;
 
 #[derive(Clone, Debug)]
 struct Config {
@@ -112,6 +113,9 @@ impl<'a> Decoder<'a> {
 
     fn string(&mut self) -> Result<String> {
         let len = usize::try_from(self.u32()?)?;
+        if len > MAX_DECODED_STRING_BYTES {
+            bail!("Borsh string length {len} exceeds the decoder limit");
+        }
         let bytes = self.take(len)?;
         Ok(std::str::from_utf8(bytes)?.to_owned())
     }
