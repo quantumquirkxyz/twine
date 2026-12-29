@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   test:
-    name: Workspace and Anchor host tests
+    name: Workspace, Anchor host tests, and container build
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -44,3 +44,5 @@ jobs:
         run: cargo test --manifest-path programs/Cargo.toml --workspace
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets -- -A clippy::pedantic
+      - name: Build API container
+        run: docker build --tag twine-api:ci .
