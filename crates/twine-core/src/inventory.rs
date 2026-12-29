@@ -49,7 +49,6 @@ pub struct Inventory {
 
 impl Inventory {
     pub fn new() -> Self { Self::default() }
-
     pub fn len(&self) -> usize { self.items.len() }
     pub fn is_empty(&self) -> bool { self.items.is_empty() }
 
@@ -86,11 +85,15 @@ impl Inventory {
 
     /// Removes product metadata only when its stock is exactly zero.
     pub fn delete(&mut self, sku: &Sku) -> Result<Product, InventoryError> {
-        let item = self.items.get(sku).ok_or(InventoryError::ProductNotFound)?;
-        if item.quantity != 0 {
-            return Err(InventoryError::ProductHasStock { quantity: item.quantity });
+        let quantity = self.items
+            .get(sku)
+            .ok_or(InventoryError::ProductNotFound)?
+            .quantity;
+        if quantity != 0 {
+            return Err(InventoryError::ProductHasStock { quantity });
         }
-        Ok(self.items.remove(sku).expect("item was checked above").product)
+        let item = self.items.remove(sku).ok_or(InventoryError::ProductNotFound)?;
+        Ok(item.product)
     }
 }
 
