@@ -45,7 +45,7 @@ Severity is relative to the current development-stage repository, not a deployed
 
 ### P1 — correctness and integrity
 
-1. **Product account integrity — partially fixed in this branch.** The shared chain decoder now enforces the fixed 161-byte Product account layout, bounds Borsh SKU/name lengths before allocation, and exposes domain/PDA validation. The API invokes validation on product and report reads; the indexer checks normalized SKU and the derived PDA bump. Tests cover malformed bump/domain data and oversized account/string inputs. The chain-agnostic core now exports and enforces the 64-byte product-name contract. Remaining work: property/fuzz tests and cross-adapter golden fixtures. Remaining work: verify the account owner and PDA in all adapters, add fuzz/property tests, and ensure every future decoder calls the validator.
+1. **Product account integrity — partially fixed in this branch.** The shared chain decoder enforces the fixed 161-byte Product account layout, bounds Borsh SKU/name lengths before allocation, and exposes domain/PDA validation. The API invokes validation on product and report reads; the indexer checks normalized SKU and the derived PDA bump. Tests cover malformed bump/domain data and oversized account/string inputs. The chain-agnostic core exports and enforces the 64-byte product-name contract. Remaining work: property/fuzz tests, cross-adapter golden fixtures, and continued verification that every adapter checks account ownership and PDA constraints.
 
 2. **Indexer start-slot boundary — fixed in this branch.** Initial backfill now treats `TWINE_INDEXER_START_SLOT` as inclusive and has a unit test proving that transactions at the configured slot are not skipped. Add an integration test with multiple signatures sharing the boundary slot and document the operator contract.
 
@@ -57,7 +57,7 @@ Severity is relative to the current development-stage repository, not a deployed
 
 ### P2 — resilience, security, and operability
 
-6. **RPC ingestion needs bounded retry policy and observable backpressure.** Add retry classification for rate limits, transport errors, unavailable transaction history, and permanent decode failures. Use exponential backoff with jitter, bounded concurrency, per-cycle limits, and explicit quarantine handling for unsupported event versions. Do not advance the cursor past an event that failed durable processing.
+6. **RPC ingestion needs bounded retry policy and observable backpressure — partially implemented.** The indexer now retries connection/timeout failures and HTTP 429/5xx responses with a bounded exponential delay and a retry budget. Non-retryable HTTP responses and JSON-RPC application errors fail immediately. Still required: true jitter, classification of temporarily unavailable transaction history, bounded concurrency/per-cycle budgets, explicit quarantine handling for unsupported event versions, and tests for retry behavior. Do not advance the cursor past an event that failed durable processing.
 
 7. **Cursor recovery needs an operator-safe procedure.** Document how to inspect the stored signature, restart from a known slot, replay idempotently, and verify reconciliation. Any cursor rewind must be an explicit operator action with an audit record; never silently reset a missing cursor.
 
@@ -147,8 +147,8 @@ The diagram describes a target boundary, not a claim that all these components e
 - [x] Use committed workspace and Anchor lockfiles in their relevant jobs.
 - [x] Separate Rust, web, and container checks.
 - [x] Remove the duplicate Anchor validator workflow.
-- [ ] Validate the new workflow on GitHub and resolve actual failing jobs.
-- [ ] Confirm the Anchor validator job runs successfully with its pinned toolchain and committed lockfile.
+- [ ] Validate the new workflow on GitHub and resolve actual failing jobs. Formatting and wallet web checks have passed on the latest reviewed commit; the Rust workspace test exposed and led to a correction of an API CSV fixture type mismatch. The rerun is pending.
+- [ ] Confirm the Anchor validator job runs successfully with its pinned toolchain and committed lockfile; the latest run is still in progress.
 - [x] Include the configured start slot in initial backfill and add a boundary unit test.
 - [x] Validate Product PDA/bump and domain constraints in the shared chain decoder, API reads, and indexer.
 - [ ] Add a Localnet end-to-end test covering owner, manager, revocation, product updates, movements, indexing, and reconciliation.
@@ -168,7 +168,8 @@ The diagram describes a target boundary, not a claim that all these components e
 
 - Process signature history in bounded batches with explicit RPC budgets.
 - Implement cursor replay/backfill tooling and safe recovery procedures.
-- Add retry/backoff, transient/permanent error classification, and quarantined event records.
+- [x] Add an initial bounded retry/backoff policy for transient transport and HTTP 429/5xx failures.
+- [ ] Complete retry classification/tests, add per-cycle budgets and bounded concurrency, and quarantine unsupported event versions.
 - Support provider-aware account snapshot pagination or document a hard supported limit.
 - Add projection repair and deterministic reconciliation reports.
 - Add metrics for cursor lag, poll duration, RPC errors, decode failures, replay counts, lease status, reconciliation age, and mismatches.
