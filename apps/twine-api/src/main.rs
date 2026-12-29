@@ -585,7 +585,7 @@ async fn list_movements(
     let (limit, offset) = page_window(total, query.limit, query.offset)?;
 
     let rows = sqlx::query(
-        "SELECT signature, event_ordinal, slot, event_type, schema_version, sku, actor_wallet, quantity_delta::text AS quantity_delta, resulting_stock::text AS resulting_stock, reason_code, external_reference, payload FROM inventory_events WHERE cluster = $1 AND store_address = $2 AND ($3::text IS NULL OR sku = $3) ORDER BY slot DESC, event_ordinal DESC, id DESC LIMIT $4 OFFSET $5",
+        "SELECT signature, event_ordinal, slot, event_type, schema_version, sku, actor_wallet, quantity_delta::text AS quantity_delta, resulting_stock::text AS resulting_stock, reason_code, external_reference, payload FROM inventory_events WHERE cluster = $1 AND store_address = $2 AND event_type IN ('InventoryMovementRecorded', 'StockChanged') AND ($3::text IS NULL OR sku = $3) ORDER BY slot DESC, event_ordinal DESC, id DESC LIMIT $4 OFFSET $5",
     )
     .bind(&state.cluster)
     .bind(store.to_string())
@@ -661,7 +661,7 @@ async fn get_indexer_status(
         .ok_or_else(|| ApiError::Internal("history database is not configured".to_owned()))?;
     let program_id = state.chain.program_id().to_string();
     let row = sqlx::query_as::<_, (i64, i64, i64, Option<i64>, bool)>(
-        "SELECT h.observed_slot, h.last_reconciled_slot, h.event_projection_mismatches, c.last_processed_slot, (h.last_error IS NULL) AS healthy FROM indexer_health h LEFT JOIN indexer_cursors c ON c.cluster = h.cluster AND c.program_id = h.program_id WHERE h.cluster = $1 AND h.program_id = $2",
+        "SELECT h.observed_slot, h.last_reconciled_slot, h.event_projection_mismatches, c.last_processed_slot, (h.last_error IS NULL AND h.updated_at > NOW() - INTERVAL '120 seconds') AS healthy FROM indexer_health h LEFT JOIN indexer_cursors c ON c.cluster = h.cluster AND c.program_id = h.program_id WHERE h.cluster = $1 AND h.program_id = $2",
     )
     .bind(&state.cluster)
     .bind(program_id)
