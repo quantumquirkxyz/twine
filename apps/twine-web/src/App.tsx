@@ -82,7 +82,9 @@ export default function App() {
       api<{ product_count: number; total_units: string; total_valuation_minor: string }>("/v1/stores/" + activeStore + "/report", activeToken),
       api<IndexerStatus>("/v1/stores/" + activeStore + "/indexing-status", activeToken).catch(() => null),
     ]);
-    setProducts(productPage.items); setProductTotal(productPage.total); setProductOffset(productPage.offset);\n    setMovements(movementPage.items); setMovementTotal(movementPage.total); setMovementOffset(movementPage.offset);\n    setReport(inventoryReport); setIndexerStatus(indexerHealth);
+    setProducts(productPage.items); setProductTotal(productPage.total); setProductOffset(productPage.offset);
+    setMovements(movementPage.items); setMovementTotal(movementPage.total); setMovementOffset(movementPage.offset);
+    setReport(inventoryReport); setIndexerStatus(indexerHealth);
   }, []);
 
   useEffect(() => {
