@@ -1,0 +1,48 @@
+name: Anchor Validator Integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["feat/**"]
+    paths:
+      - "programs/**"
+      - "crates/twine-chain/**"
+
+permissions:
+  contents: read
+
+jobs:
+  anchor-test:
+    name: Build and test Anchor program on local validator
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install Solana CLI
+        run: |
+          sh -c "$(curl -sSfL https://release.anza.xyz/v2.1.21/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      - name: Install Anchor CLI
+        run: |
+          cargo install --git https://github.com/coral-xyz/anchor avm --locked --force
+          avm install 0.31.1
+          avm use 0.31.1
+          anchor --version
+      - name: Configure local validator wallet
+        run: |
+          mkdir -p "$HOME/.config/solana"
+          solana-keygen new --no-bip39-passphrase --force --outfile "$HOME/.config/solana/id.json"
+      - name: Install TypeScript test dependencies
+        working-directory: programs
+        run: |
+          corepack enable
+          yarn install --frozen-lockfile --non-interactive
+      - name: Run Anchor validator integration tests
+        working-directory: programs
+        run: anchor test
