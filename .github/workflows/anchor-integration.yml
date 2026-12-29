@@ -34,10 +34,13 @@ jobs:
           avm install 0.31.1
           avm use 0.31.1
           anchor --version
-      - name: Configure local validator wallet
+      - name: Configure local validator wallet and program keypair
+        working-directory: programs
         run: |
-          mkdir -p "$HOME/.config/solana"
+          mkdir -p "$HOME/.config/solana" target/deploy
           solana-keygen new --no-bip39-passphrase --force --outfile "$HOME/.config/solana/id.json"
+          solana-keygen new --no-bip39-passphrase --force --outfile target/deploy/twine_program-keypair.json
+          anchor keys sync
       - name: Install TypeScript test dependencies
         working-directory: programs
         run: |
