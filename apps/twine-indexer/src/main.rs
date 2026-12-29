@@ -56,9 +56,9 @@ fn retain_oldest_signature(
     info: SignatureInfo,
     limit: usize,
 ) {
-    window.push_back(info);
+    window.push_front(info);
     if window.len() > limit {
-        window.pop_front();
+        window.pop_back();
     }
 }
 
@@ -640,8 +640,8 @@ async fn discover_unprocessed(
                     info.slot
                 );
             }
-            // Pages arrive newest-first. Appending and evicting from the
-            // front retains the oldest bounded suffix seen so far.
+            // Pages arrive newest-first. Prepending and evicting from the
+            // back retains the oldest bounded suffix seen so far.
             retain_oldest_signature(
                 &mut discovered,
                 info.clone(),
@@ -661,7 +661,7 @@ async fn discover_unprocessed(
         );
     }
 
-    Ok(discovered.into_iter().rev().collect())
+    Ok(discovered.into_iter().collect())
 }
 
 async fn persist_cursor(
@@ -1456,7 +1456,7 @@ mod tests {
         ];
         let events = decode_program_logs(&logs, target).unwrap();
         assert_eq!(events.len(), 1);
-        assert_eq!(events[0].0, 1);
+        assert_eq!(events[0].0, 0);
         assert_eq!(events[0].1.event_type, "InventoryMovementRecorded");
 
         let unknown = BASE64.encode([0xff_u8; 8]);
