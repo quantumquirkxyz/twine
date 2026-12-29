@@ -12,7 +12,7 @@ cargo clippy --workspace --all-targets -- -A clippy::pedantic
 
 ## Anchor program
 
-Install the Solana CLI and Anchor CLI versions compatible with Anchor 0.31.1. Then:
+Install the Solana CLI and Anchor CLI 0.32.2 and Solana CLI 2.3.0. Then:
 
 ```sh
 cd programs

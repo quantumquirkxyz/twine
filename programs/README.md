@@ -1,6 +1,6 @@
 # Solana / Anchor workspace
 
-This directory is an independent Anchor workspace. It is deliberately excluded from the root application Cargo workspace.
+This directory is an independent Anchor 0.32.2 workspace using the Solana 2.3.0 toolchain. It is deliberately excluded from the root application Cargo workspace.
 
 ## Layout
 
