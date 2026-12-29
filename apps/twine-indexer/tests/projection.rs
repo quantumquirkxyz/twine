@@ -1,5 +1,5 @@
 use serde_json::json;
-use sqlx::PgPool;
+use sqlx::{postgres::PgConnection, Connection, PgPool};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[tokio::test]
@@ -73,5 +73,60 @@ async fn migration_and_event_identity_are_idempotent() -> Result<(), Box<dyn std
     assert_eq!(count, 0, "rolled-back event and transaction must not leak");
 
     pool.close().await;
+    Ok(())
+}
+
+
+#[tokio::test]
+async fn advisory_lease_allows_only_one_indexer_for_a_cluster_program_pair(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let database_url = std::env::var("DATABASE_URL")?;
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    let lock_key = format!("twine-indexer-lease-test-{nonce}");
+
+    let mut leader = PgConnection::connect(&database_url).await?;
+    let mut contender = PgConnection::connect(&database_url).await?;
+
+    let leader_acquired: bool = sqlx::query_scalar(
+        "SELECT pg_try_advisory_lock(hashtextextended($1, 0))",
+    )
+    .bind(&lock_key)
+    .fetch_one(&mut leader)
+    .await?;
+    assert!(leader_acquired);
+
+    let contender_acquired: bool = sqlx::query_scalar(
+        "SELECT pg_try_advisory_lock(hashtextextended($1, 0))",
+    )
+    .bind(&lock_key)
+    .fetch_one(&mut contender)
+    .await?;
+    assert!(!contender_acquired, "a second worker must not acquire the same lease");
+
+    let released: bool = sqlx::query_scalar(
+        "SELECT pg_advisory_unlock(hashtextextended($1, 0))",
+    )
+    .bind(&lock_key)
+    .fetch_one(&mut leader)
+    .await?;
+    assert!(released);
+
+    let acquired_after_release: bool = sqlx::query_scalar(
+        "SELECT pg_try_advisory_lock(hashtextextended($1, 0))",
+    )
+    .bind(&lock_key)
+    .fetch_one(&mut contender)
+    .await?;
+    assert!(acquired_after_release);
+
+    let _ = sqlx::query_scalar::<_, bool>(
+        "SELECT pg_advisory_unlock(hashtextextended($1, 0))",
+    )
+    .bind(&lock_key)
+    .fetch_one(&mut contender)
+    .await?;
+
+    leader.close().await?;
+    contender.close().await?;
     Ok(())
 }
