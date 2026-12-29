@@ -74,14 +74,14 @@
     "postVerification": "Run a new approved EngineeringPreflightArtifact before the first code-changing implement operation."
   },
   "sourceDigests": {
-    "requirements": "sha256:785be35dee2358ca97f117e765b654dcc355fccdd383fcdfba42a01bfe591400",
+    "requirements": "sha256:3e7237e0a4d0beddea7e72ac1484cf2bb93ddf06b99c8dd2ada3efa1911fcf07",
     "context": "sha256:b28cf8bca0b56037639066efaebb0f21e01607f94c4970a68524ab8db6276915",
     "architecture": "sha256:9f0dcacce014776850489902db5ff8393f4fdd821cdcc85e6ea3342ee38d317f"
   },
   "fixedPoint": {
     "repository": "quantumquirkxyz/twine",
     "branch": "docs/twine-platform-documentation",
-    "commit": "b93fd78"
+    "commit": "d798376"
   }
 }
 ```

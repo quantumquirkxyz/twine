@@ -1,4 +1,4 @@
-# ArchitectureArtifact
+# architecture-artifact
 
 ```json
 {
@@ -22,7 +22,7 @@
   "fixedPoint": {
     "repository": "quantumquirkxyz/twine",
     "branch": "docs/twine-platform-documentation",
-    "commit": "b93fd78"
+    "commit": "d798376"
   },
   "producer": "architecture-evaluation",
   "owner": "quantumquirkxyz",
