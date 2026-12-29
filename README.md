@@ -1,8 +1,8 @@
 # Twine
 
-Twine is a Rust and Solana inventory-management system. Its on-chain Anchor program owns authoritative store, product, authorization, and stock state; the API and future indexer provide query projections without replacing that authority.
+Twine is a Rust and Solana inventory-management system. Its on-chain Anchor program owns authoritative store, product, authorization, and stock state; the API and event indexer provide query projections without replacing that authority.
 
-> **Project status:** the repository currently contains the foundational on-chain inventory MVP (Anchor program, Rust domain and chain crates, signing CLI, and read-only HTTP API). Product-completion work is tracked in [the implementation roadmap](docs/ROADMAP.md). A successful CI build is not equivalent to a production deployment.
+> **Project status:** the repository currently contains the on-chain inventory application with Anchor program, Rust domain/chain crates, signing CLI, wallet-connected web client, authenticated HTTP API, and PostgreSQL event indexer. Product-completion work is tracked in [the implementation roadmap](docs/ROADMAP.md). A successful CI build is not equivalent to a production deployment.
 
 ## Workspace
 
@@ -11,7 +11,9 @@ Twine is a Rust and Solana inventory-management system. Its on-chain Anchor prog
 | crates/twine-core | Chain-agnostic SKU, product, store, inventory, and report domain |
 | crates/twine-chain | Solana RPC adapter, PDA derivation, and Anchor account decoding |
 | apps/twine-cli | Wallet-backed transaction CLI |
-| apps/twine-api | Axum wallet challenge/JWT authentication and inventory queries |
+| apps/twine-api | Axum wallet challenge/JWT authentication, live inventory, reports, and indexed movement history |
+| apps/twine-indexer | Confirmed Solana event poller, event decoder, and PostgreSQL history projection |
+| apps/twine-web | Vite/React wallet-connected inventory client |
 | programs/programs/twine-program | Anchor program and on-chain invariants |
 | examples/banking_system | Preserved original Rust banking exercise |
 
@@ -22,7 +24,7 @@ The intended separation between authoritative state, transaction execution, and 
 ```mermaid
 flowchart TB
   U[Store owner / manager] --> CLI[Twine CLI]
-  U --> UI[Web application - planned]
+  U --> UI[Wallet-connected web application]
   CLI --> RPC[Solana RPC]
   UI --> API[Twine HTTP API]
   API --> RPC
