@@ -661,10 +661,12 @@ mod tests {
     }
     #[test]
     fn csv_export_quotes_fields_and_escapes_embedded_quotes() {
-        let report = InventoryReport {
+        let report = InventoryReportPage {
             product_count: 1,
             total_units: 2,
             total_valuation_minor: 500,
+            limit: 100,
+            offset: 0,
             products: vec![twine_core::ProductReport {
                 sku: "SKU,1".to_owned(),
                 name: "Widget \"Pro\"".to_owned(),
