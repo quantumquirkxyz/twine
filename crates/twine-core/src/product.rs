@@ -18,7 +18,9 @@ impl fmt::Display for ProductError {
         match self {
             Self::InvalidPrice => write!(f, "price must be greater than zero"),
             Self::EmptyName => write!(f, "product name cannot be empty"),
-            Self::NameTooLong { actual, maximum } => write!(f, "product name is {actual} UTF-8 bytes; maximum is {maximum}"),
+            Self::NameTooLong { actual, maximum } => {
+                write!(f, "product name is {actual} UTF-8 bytes; maximum is {maximum}")
+            },
         }
     }
 }
@@ -40,7 +42,7 @@ impl Product {
         if name.is_empty() {
             return Err(ProductError::EmptyName);
         }
-        if name.as_bytes().len() > MAX_PRODUCT_NAME_BYTES {
+        if name.len() > MAX_PRODUCT_NAME_BYTES {
             return Err(ProductError::NameTooLong {
                 actual: name.as_bytes().len(),
                 maximum: MAX_PRODUCT_NAME_BYTES,
@@ -86,7 +88,10 @@ mod tests {
         assert!(Product::new(sku.clone(), "W".repeat(64), 1).is_ok());
         assert!(matches!(
             Product::new(sku, "W".repeat(65), 1),
-            Err(ProductError::NameTooLong { actual: 65, maximum: 64 })
+            Err(ProductError::NameTooLong {
+                actual: 65,
+                maximum: 64,
+            })
         ));
     }
 }
