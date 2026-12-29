@@ -47,11 +47,28 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in your environment}
       DATABASE_URL: postgres://${POSTGRES_USER:-twine}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@twine-db:5432/${POSTGRES_DB:-twine}
       TWINE_CLUSTER: ${TWINE_CLUSTER:-localnet}
+      TWINE_WEB_ORIGIN: ${TWINE_WEB_ORIGIN:-http://localhost:5173}
     depends_on:
       twine-db:
         condition: service_healthy
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  twine-web:
+    build:
+      context: .
+      dockerfile: apps/twine-web/Dockerfile
+      args:
+        VITE_SOLANA_RPC_URL: ${VITE_SOLANA_RPC_URL:-http://localhost:8899}
+        VITE_TWINE_PROGRAM_ID: ${TWINE_PROGRAM_ID:-Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b}
+        VITE_TWINE_API_URL: ${VITE_TWINE_API_URL:-http://localhost:3000}
+    image: twine-web:local
+    ports:
+      - "${TWINE_WEB_PORT:-5173}:80"
+    depends_on:
+      twine-api:
+        condition: service_started
     restart: unless-stopped
 
 volumes:
