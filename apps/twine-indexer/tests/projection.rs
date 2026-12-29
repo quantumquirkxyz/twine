@@ -24,20 +24,6 @@ async fn migration_and_event_identity_are_idempotent() -> Result<(), Box<dyn std
     .execute(&mut *tx)
     .await?;
 
-    let insert_event = |payload: serde_json::Value| async {
-        sqlx::query(
-            "INSERT INTO inventory_events (cluster, signature, event_ordinal, slot, store_address, event_type, schema_version, payload) \
-             VALUES ($1,$2,0,1,'store-test','InventoryMovementRecorded',1,$3) \
-             ON CONFLICT (cluster, signature, event_ordinal) DO UPDATE \
-             SET payload = inventory_events.payload WHERE inventory_events.payload = EXCLUDED.payload",
-        )
-        .bind(&cluster)
-        .bind(&signature)
-        .bind(payload)
-        .execute(&pool)
-        .await
-    };
-
     let first = sqlx::query(
         "INSERT INTO inventory_events (cluster, signature, event_ordinal, slot, store_address, event_type, schema_version, payload) \
          VALUES ($1,$2,0,1,'store-test','InventoryMovementRecorded',1,$3)",
@@ -86,7 +72,6 @@ async fn migration_and_event_identity_are_idempotent() -> Result<(), Box<dyn std
     .await?;
     assert_eq!(count, 0, "rolled-back event and transaction must not leak");
 
-    let _ = insert_event; // Keep the SQL operation shape close to the production idempotency contract.
     pool.close().await;
     Ok(())
 }
