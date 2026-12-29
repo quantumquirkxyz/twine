@@ -36,17 +36,20 @@ fn main() {
         Err(message) => println!("Withdrawal rejected: {message}"),
     }
 
-    // 5. Report both balances. `balance` cannot fail, so it is printed directly.
+    // 5. Read balances before formatting to avoid overlapping immutable and
+    // mutable borrows inside the println! argument list.
+    let savings_balance = savings.balance();
+    let checking_balance = checking.balance();
     println!(
         "Account {} ({}): balance = {:.2}",
         savings.account_number,
         savings.holder_name,
-        savings.balance()
+        savings_balance
     );
     println!(
         "Account {} ({}): balance = {:.2}",
         checking.account_number,
         checking.holder_name,
-        checking.balance()
+        checking_balance
     );
 }
