@@ -784,7 +784,7 @@ async fn reconcile_products(client: &Client, pool: &PgPool, config: &Config) -> 
         "SELECT COUNT(*) FROM ( \
            SELECT DISTINCT ON (store_address, sku) store_address, sku, resulting_stock \
            FROM inventory_events WHERE cluster = $1 AND sku IS NOT NULL AND resulting_stock IS NOT NULL \
-           ORDER BY store_address, sku, slot DESC, event_ordinal DESC \
+           ORDER BY store_address, sku, slot DESC, event_ordinal DESC, id DESC \
          ) latest \
          JOIN product_projection p ON p.cluster = $1 AND p.store_address = latest.store_address AND p.sku = latest.sku \
          WHERE p.stock <> latest.resulting_stock",
