@@ -7,9 +7,9 @@ This roadmap turns the agreed product gaps into implementation stages with expli
 | Capability | Status | Remaining gate |
 | --- | --- | --- |
 | Versioned movement contract and reason-coded stock adjustment | Implemented in the feature branch | CI/validator confirmation and event-payload assertions |
-| Confirmed transaction poller, event decoder, cursor, PostgreSQL persistence, Product PDA reconciliation, and health status | Implemented in the feature branch | Live Localnet ingestion, restart/replay tests, cursor-gap recovery, RPC account pagination, and multi-instance leasing |
-| Authenticated movement-history and indexer-status API | Implemented in the feature branch | API/database integration tests and end-to-end authorization/revocation checks |
-| Wallet-connected web application | Implemented in the feature branch | Browser build, Localnet transaction E2E, pagination UX, and responsive/accessibility review |
+| Confirmed transaction poller, event decoder, cursor, PostgreSQL persistence, Product PDA reconciliation, separate poll/reconciliation health, and singleton advisory lease | Implemented in the feature branch | Live Localnet ingestion, restart/replay tests, cursor-gap recovery, provider-specific account pagination, and large-account-set tests |
+| Authenticated movement-history and indexer-status API; decimal-string serialization for u64 inventory values | Implemented in the feature branch | API/database integration tests and end-to-end authorization/revocation checks |
+| Wallet-connected web application with catalog and movement pagination | Implemented in the feature branch | Browser build, Localnet transaction E2E, and responsive/accessibility review |
 | Signed mutation transaction API | Client-side signing implemented | API relay is intentionally not used; add E2E proof that wallet signs and submits each supported instruction |
 | Shared auth/rate-limit state | Implemented with PostgreSQL | Multi-instance load testing and trusted-proxy deployment validation |
 | Production operations | Not implemented | Devnet deployment, secret management, observability, backups, load/security tests |
@@ -41,13 +41,13 @@ These statuses describe code present on the feature branch, not a release or pro
 - Implemented a durable slot/signature cursor and oldest-first confirmed-history backfill. Add controlled replay tooling, live restart/replay tests, and cursor recovery operations.
 - Implemented transaction-scoped persistence, stable event identity, and payload-checked duplicate handling. Process-restart, large-backlog, and out-of-order RPC observation tests remain.
 - Expose per-store and per-product movement history with bounded pagination and deterministic ordering.
-- Implemented: reconcile Product PDA snapshots against PostgreSQL every 60 seconds, validate PDA derivation, update the current product projection, and record event-versus-account stock mismatches and indexer errors.
+- Implemented: reconcile Product PDA snapshots against PostgreSQL every 60 seconds, validate PDA derivation, update the current product projection, and record event-versus-account stock mismatches. Polling and reconciliation heartbeats/errors are independent. A PostgreSQL session advisory lease prevents multiple workers from advancing the same cursor; the worker exits if its lease connection is lost.
 
 ## Stage 3 — application layer
 
 - Keep wallet signature authentication and live on-chain authorization checks.
 - Add mutation endpoints only as transaction-construction/relay flows with explicit wallet signing semantics; never custody user keys in the API.
-- Implemented authenticated paginated movement history backed by the projection. Add API/database integration tests, indexing-lag metadata, and richer audit filters.
+- Implemented authenticated paginated movement history backed by the projection, lossless decimal-string serialization for u64 product/report values, and UI pagination for catalog and movements. Add API/database integration tests, indexing-lag metadata, and richer audit filters.
 - Build a wallet-connected UI for store setup, catalog, stock operations, managers, and reports.
 - Include clear transaction states: draft, awaiting signature, submitted, confirmed, failed, and projection pending.
 - Add E2E tests for owner and manager roles, revoked access, multi-store isolation, and chain/indexer consistency.
@@ -60,6 +60,15 @@ These statuses describe code present on the feature branch, not a release or pro
 - Add managed secret rotation, TLS, trusted proxy configuration, least-privilege IAM, database backups, restore drills, structured logs, metrics, alerts, and incident runbooks.
 - Test API and indexer under RPC degradation, database unavailability, retries, duplicate events, and load.
 - Mainnet deployment and any real-customer data migration require explicit human approval.
+
+
+## Additional implementation notes
+
+- API product and report fields backed by Rust `u64` values are emitted as decimal strings. This avoids IEEE-754 precision loss in browser JavaScript for values above `Number.MAX_SAFE_INTEGER`.
+- The indexer uses a session-level PostgreSQL advisory lease scoped to cluster/program ID and verifies its lease connection before each polling cycle.
+- Indexer health requires independent recent polling and reconciliation heartbeats. A successful snapshot cannot clear an event-ingestion error.
+- The web client now exposes bounded previous/next pagination for the product catalog and movement history.
+- README and architecture/deployment documentation include Mermaid diagrams for system context, write lifecycle, event contract, reconciliation, indexer ownership/health, and deployment topology.
 
 ## Non-goals and safety constraints
 
