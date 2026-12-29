@@ -60,7 +60,7 @@ From the repository root:
 ```sh
 cargo fmt --all -- --check
 cargo test --workspace --all-targets
-cargo clippy --workspace --all-targets -- -A clippy::pedantic
+cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic
 ```
 
 For the standalone Anchor workspace:
@@ -77,6 +77,8 @@ anchor test
 ## Documentation
 
 - [Engineering audit and modernization plan](docs/AUDIT.md)
+- [Contributor guide](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
 - [Architecture and data flows](docs/ARCHITECTURE.md)
 - [Implementation roadmap and acceptance gates](docs/ROADMAP.md)
 - [API reference](docs/API.md)
