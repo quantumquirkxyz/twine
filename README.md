@@ -59,7 +59,7 @@ From the repository root:
 
 ```sh
 cargo fmt --all -- --check
-cargo test --workspace --all-targets
+cargo test --workspace --all-targets --locked
 cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic
 ```
 
@@ -67,7 +67,7 @@ For the standalone Anchor workspace:
 
 ```sh
 cd programs
-yarn install
+yarn install --frozen-lockfile
 yarn tsc --noEmit
 cargo test --workspace
 anchor build
