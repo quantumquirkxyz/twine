@@ -11,7 +11,10 @@ use sqlx::{
     Connection, PgPool, Postgres, Transaction,
 };
 use std::{
+    collections::VecDeque,
     env,
+    error::Error as StdError,
+    fmt,
     str::FromStr,
     time::{Duration, Instant},
 };
@@ -19,6 +22,10 @@ use tokio::time::sleep;
 use tracing::{error, info, warn};
 
 const PAGE_SIZE: usize = 1_000;
+const DEFAULT_MAX_SIGNATURES_PER_CYCLE: usize = 1_000;
+const MAX_MAX_SIGNATURES_PER_CYCLE: usize = 10_000;
+const DEFAULT_MAX_RECONCILIATION_ACCOUNTS: usize = 10_000;
+const MAX_MAX_RECONCILIATION_ACCOUNTS: usize = 100_000;
 const MAX_EXTERNAL_REFERENCE_BYTES: usize = 64;
 const MAX_DECODED_STRING_BYTES: usize = 4_096;
 
@@ -30,6 +37,8 @@ struct Config {
     cluster: String,
     start_slot: u64,
     poll_interval: Duration,
+    max_signatures_per_cycle: usize,
+    max_reconciliation_accounts: usize,
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -45,6 +54,17 @@ struct CursorState {
     last_signature: Option<String>,
 }
 
+fn retain_oldest_signature(
+    window: &mut VecDeque<SignatureInfo>,
+    info: SignatureInfo,
+    limit: usize,
+) {
+    window.push_front(info);
+    if window.len() > limit {
+        window.pop_back();
+    }
+}
+
 #[derive(Debug)]
 struct EventRecord {
     event_type: &'static str,
@@ -58,6 +78,52 @@ struct EventRecord {
     reason_code: Option<String>,
     external_reference: Option<String>,
     payload: Value,
+}
+
+#[derive(Debug)]
+struct EventDecodeFailure {
+    ordinal: i32,
+    discriminator: Option<String>,
+    payload_hash: String,
+    reason: String,
+}
+
+impl fmt::Display for EventDecodeFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "event ordinal {}: {}", self.ordinal, self.reason)
+    }
+}
+
+impl StdError for EventDecodeFailure {}
+
+fn payload_hash(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+#[derive(Debug)]
+struct LeaseLivenessError(sqlx::Error);
+
+impl fmt::Display for LeaseLivenessError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "indexer leader lease connection was lost: {}", self.0)
+    }
+}
+
+impl StdError for LeaseLivenessError {
+    fn source(&self) -> Option<&(dyn StdError + 'static)> {
+        Some(&self.0)
+    }
+}
+
+async fn ensure_lease_alive(connection: &mut PgConnection) -> Result<(), LeaseLivenessError> {
+    sqlx::query_scalar::<_, i32>("SELECT 1")
+        .fetch_one(connection)
+        .await
+        .map(|_| ())
+        .map_err(LeaseLivenessError)
 }
 
 struct Decoder<'a> {
@@ -159,7 +225,7 @@ fn event_discriminator(name: &str) -> [u8; 8] {
 
 fn decode_event(data: &[u8]) -> Result<Option<EventRecord>> {
     if data.len() < 8 {
-        return Ok(None);
+        bail!("event payload is shorter than the 8-byte discriminator");
     }
     let discriminator: [u8; 8] = data[..8].try_into()?;
     let body = &data[8..];
@@ -344,7 +410,10 @@ fn decode_event(data: &[u8]) -> Result<Option<EventRecord>> {
         }));
     }
 
-    Ok(None)
+    bail!(
+        "unsupported event discriminator {}",
+        format_args!("{discriminator:02x?}")
+    )
 }
 
 fn decode_program_logs(logs: &[String], program_id: &str) -> Result<Vec<(i32, EventRecord)>> {
@@ -369,8 +438,33 @@ fn decode_program_logs(logs: &[String], program_id: &str) -> Result<Vec<(i32, Ev
             if let Some(encoded) = line.strip_prefix("Program data: ") {
                 let current_ordinal = ordinal;
                 ordinal = ordinal.checked_add(1).context("event ordinal overflow")?;
-                let bytes = BASE64.decode(encoded)?;
-                if let Some(mut event) = decode_event(&bytes)? {
+                let bytes = match BASE64.decode(encoded) {
+                    Ok(bytes) => bytes,
+                    Err(error) => {
+                        return Err(EventDecodeFailure {
+                            ordinal: current_ordinal,
+                            discriminator: None,
+                            payload_hash: payload_hash(encoded.as_bytes()),
+                            reason: format!("invalid base64 event data: {error}"),
+                        }
+                        .into())
+                    }
+                };
+                let decoded = match decode_event(&bytes) {
+                    Ok(decoded) => decoded,
+                    Err(error) => {
+                        return Err(EventDecodeFailure {
+                            ordinal: current_ordinal,
+                            discriminator: bytes.get(..8).map(|value| {
+                                value.iter().map(|byte| format!("{byte:02x}")).collect()
+                            }),
+                            payload_hash: payload_hash(&bytes),
+                            reason: error.to_string(),
+                        }
+                        .into())
+                    }
+                };
+                if let Some(mut event) = decoded {
                     if let Some(sku) = event.sku.as_deref() {
                         let store = Pubkey::from_str(&event.store_address)
                             .context("event contained an invalid Store address")?;
@@ -497,13 +591,13 @@ async fn fetch_transaction(client: &Client, config: &Config, signature: &str) ->
     Ok(result)
 }
 
-async fn load_cursor(pool: &PgPool, config: &Config) -> Result<CursorState> {
+async fn load_cursor(connection: &mut PgConnection, config: &Config) -> Result<CursorState> {
     let row = sqlx::query_as::<_, (i64, Option<String>)>(
         "SELECT last_processed_slot, last_signature FROM indexer_cursors WHERE cluster = $1 AND program_id = $2",
     )
     .bind(&config.cluster)
     .bind(&config.program_id)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *connection)
     .await?;
     match row {
         Some((slot, signature)) => Ok(CursorState {
@@ -523,7 +617,7 @@ async fn discover_unprocessed(
     cursor: &CursorState,
 ) -> Result<Vec<SignatureInfo>> {
     let mut before: Option<String> = None;
-    let mut discovered = Vec::new();
+    let mut discovered = VecDeque::with_capacity(config.max_signatures_per_cycle);
     let mut reached_cursor = false;
 
     loop {
@@ -549,7 +643,13 @@ async fn discover_unprocessed(
                     info.slot
                 );
             }
-            discovered.push(info.clone());
+            // Pages arrive newest-first. Prepending and evicting from the
+            // back retains the oldest bounded suffix seen so far.
+            retain_oldest_signature(
+                &mut discovered,
+                info.clone(),
+                config.max_signatures_per_cycle,
+            );
         }
 
         if reached_cursor || page.len() < PAGE_SIZE {
@@ -558,14 +658,13 @@ async fn discover_unprocessed(
         before = page.last().map(|item| item.signature.clone());
     }
 
-    if cursor.last_signature.is_some() && !reached_cursor && !discovered.is_empty() {
+    if cursor.last_signature.is_some() && !reached_cursor {
         bail!(
             "stored cursor signature is no longer discoverable; manual cursor recovery is required"
         );
     }
 
-    discovered.reverse();
-    Ok(discovered)
+    Ok(discovered.into_iter().collect())
 }
 
 async fn persist_cursor(
@@ -591,7 +690,7 @@ async fn persist_cursor(
 }
 
 async fn persist_transaction(
-    pool: &PgPool,
+    connection: &mut PgConnection,
     config: &Config,
     info: &SignatureInfo,
     transaction: &Value,
@@ -604,7 +703,7 @@ async fn persist_transaction(
         .get("meta")
         .context("transaction response omitted meta")?;
     if !meta.get("err").is_none_or(Value::is_null) {
-        let mut tx = pool.begin().await?;
+        let mut tx = connection.begin().await?;
         persist_cursor(&mut tx, config, info.slot, &info.signature).await?;
         tx.commit().await?;
         return Ok(());
@@ -627,10 +726,37 @@ async fn persist_transaction(
         })
         .unwrap_or_default();
 
-    let events = decode_program_logs(&logs, &config.program_id)
-        .with_context(|| format!("failed to decode events in {}", info.signature))?;
+    let events = match decode_program_logs(&logs, &config.program_id) {
+        Ok(events) => events,
+        Err(error) => {
+            if let Some(failure) = error.downcast_ref::<EventDecodeFailure>() {
+                let mut quarantine_tx = connection.begin().await?;
+                sqlx::query(
+                    "INSERT INTO unsupported_indexer_events \
+                     (cluster, program_id, signature, slot, event_ordinal, discriminator, payload_hash, error) \
+                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) \
+                     ON CONFLICT (cluster, program_id, signature, event_ordinal) DO UPDATE SET \
+                     discriminator = EXCLUDED.discriminator, payload_hash = EXCLUDED.payload_hash, \
+                     error = EXCLUDED.error, last_seen_at = NOW(), observations = unsupported_indexer_events.observations + 1",
+                )
+                .bind(&config.cluster)
+                .bind(&config.program_id)
+                .bind(&info.signature)
+                .bind(i64::try_from(slot)?)
+                .bind(failure.ordinal)
+                .bind(&failure.discriminator)
+                .bind(&failure.payload_hash)
+                .bind(&failure.reason)
+                .execute(&mut *quarantine_tx)
+                .await?;
+                quarantine_tx.commit().await?;
+            }
+            return Err(error)
+                .with_context(|| format!("failed to decode events in {}", info.signature));
+        }
+    };
 
-    let mut tx = pool.begin().await?;
+    let mut tx = connection.begin().await?;
     sqlx::query(
         "INSERT INTO indexed_transactions (cluster, signature, slot, block_time, success, program_id) \
          VALUES ($1, $2, $3, $4, TRUE, $5) \
@@ -791,9 +917,10 @@ fn decode_product_account(
 
 async fn reconcile_products(
     client: &Client,
-    pool: &PgPool,
     config: &Config,
+    connection: &mut PgConnection,
 ) -> Result<(u64, usize, i64)> {
+    ensure_lease_alive(connection).await?;
     let program_id = Pubkey::from_str(&config.program_id)?;
     let discriminator = Sha256::digest(b"account:Product");
     let result = rpc_call(
@@ -813,15 +940,14 @@ async fn reconcile_products(
         }]),
     )
     .await?;
-    let slot = result
-        .get("context")
-        .and_then(|value| value.get("slot"))
-        .and_then(Value::as_u64)
-        .context("getProgramAccounts omitted context slot")?;
-    let accounts = result
-        .get("value")
-        .and_then(Value::as_array)
-        .context("getProgramAccounts omitted account list")?;
+    let (slot, accounts) = complete_program_accounts_snapshot(&result)?;
+    if accounts.len() > config.max_reconciliation_accounts {
+        bail!(
+            "getProgramAccounts returned {} accounts, exceeding TWINE_INDEXER_MAX_RECONCILIATION_ACCOUNTS={}",
+            accounts.len(),
+            config.max_reconciliation_accounts
+        );
+    }
     let mut products = Vec::with_capacity(accounts.len());
     for account in accounts {
         let address = account
@@ -838,10 +964,8 @@ async fn reconcile_products(
         products.push(decode_product_account(address, encoded_data, &program_id)?);
     }
 
-    let mut tx = pool.begin().await?;
-    let mut addresses = Vec::with_capacity(products.len());
+    let mut tx = connection.begin().await?;
     for product in &products {
-        addresses.push(product.address.clone());
         sqlx::query(
             "INSERT INTO product_projection (cluster, product_address, store_address, sku, name, price_minor, stock, observed_slot) \
              VALUES ($1,$2,$3,$4,$5,$6::numeric,$7::numeric,$8) \
@@ -862,20 +986,11 @@ async fn reconcile_products(
         .await?;
     }
 
-    if addresses.is_empty() {
-        sqlx::query("DELETE FROM product_projection WHERE cluster = $1 AND observed_slot <= $2")
-            .bind(&config.cluster)
-            .bind(i64::try_from(slot)?)
-            .execute(&mut *tx)
-            .await?;
-    } else {
-        sqlx::query("DELETE FROM product_projection WHERE cluster = $1 AND observed_slot <= $2 AND NOT (product_address = ANY($3))")
-            .bind(&config.cluster)
-            .bind(i64::try_from(slot)?)
-            .bind(&addresses)
-            .execute(&mut *tx)
-            .await?;
-    }
+    // `getProgramAccounts` does not provide a completeness proof for this
+    // snapshot. Never delete projection rows merely because they were absent
+    // from one response: a truncated, provider-limited, or otherwise partial
+    // snapshot must not erase valid historical state. Pruning requires a
+    // separately verified complete snapshot/reconciliation protocol.
 
     let mismatches: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM ( \
@@ -906,39 +1021,95 @@ async fn reconcile_products(
     .await?;
 
     tx.commit().await?;
+    ensure_lease_alive(connection).await?;
     Ok((slot, products.len(), mismatches))
+}
+
+/// Return the account list only when the RPC response has the complete,
+/// non-paginated shape expected by reconciliation.  Reconciliation is allowed
+/// to delete projections only from such a snapshot.  Providers that expose a
+/// partial-response or pagination marker are rejected fail-closed; the caller
+/// records the error in indexer health and leaves existing projections intact.
+fn complete_program_accounts_snapshot(result: &Value) -> Result<(u64, &Vec<Value>)> {
+    let slot = result
+        .get("context")
+        .and_then(|value| value.get("slot"))
+        .and_then(Value::as_u64)
+        .context("getProgramAccounts omitted context slot")?;
+    let accounts = result
+        .get("value")
+        .and_then(Value::as_array)
+        .context("getProgramAccounts omitted account list")?;
+
+    for marker in [
+        "truncated",
+        "incomplete",
+        "hasMore",
+        "has_more",
+        "nextCursor",
+        "next_cursor",
+    ] {
+        if result.get(marker).is_some_and(|value| match value {
+            Value::Bool(flag) => *flag,
+            Value::String(cursor) => !cursor.is_empty(),
+            Value::Null => false,
+            _ => true,
+        }) {
+            bail!("getProgramAccounts did not provide a complete snapshot: {marker}");
+        }
+    }
+
+    Ok((slot, accounts))
 }
 
 async fn process_signature(
     client: &Client,
-    pool: &PgPool,
     config: &Config,
+    connection: &mut PgConnection,
     info: &SignatureInfo,
 ) -> Result<()> {
+    ensure_lease_alive(connection).await?;
     if info.err.is_some() {
-        let mut tx = pool.begin().await?;
+        let mut tx = connection.begin().await?;
+        sqlx::query(
+            "INSERT INTO indexed_transactions (cluster, signature, slot, block_time, success, program_id) \
+             VALUES ($1, $2, $3, NULL, FALSE, $4) \
+             ON CONFLICT (cluster, signature) DO NOTHING",
+        )
+        .bind(&config.cluster)
+        .bind(&info.signature)
+        .bind(i64::try_from(info.slot)?)
+        .bind(&config.program_id)
+        .execute(&mut *tx)
+        .await?;
         persist_cursor(&mut tx, config, info.slot, &info.signature).await?;
         tx.commit().await?;
         return Ok(());
     }
     let transaction = fetch_transaction(client, config, &info.signature).await?;
-    persist_transaction(pool, config, info, &transaction).await
+    persist_transaction(connection, config, info, &transaction).await
 }
 
-async fn run_once(client: &Client, pool: &PgPool, config: &Config) -> Result<usize> {
-    let cursor = load_cursor(pool, config).await?;
+async fn run_once(
+    client: &Client,
+    config: &Config,
+    connection: &mut PgConnection,
+) -> Result<usize> {
+    ensure_lease_alive(connection).await?;
+    let cursor = load_cursor(connection, config).await?;
     let signatures = discover_unprocessed(client, config, &cursor).await?;
     let mut processed = 0;
     for info in &signatures {
-        process_signature(client, pool, config, info)
+        process_signature(client, config, connection, info)
             .await
             .with_context(|| format!("failed processing signature {}", info.signature))?;
         processed += 1;
     }
+    ensure_lease_alive(connection).await?;
     Ok(processed)
 }
 
-async fn record_indexer_poll_success(pool: &PgPool, config: &Config) -> Result<()> {
+async fn record_indexer_poll_success(connection: &mut PgConnection, config: &Config) -> Result<()> {
     sqlx::query(
         "UPDATE indexer_health SET last_indexed_at = NOW(), indexing_error = NULL, \
          last_error = CASE WHEN reconciliation_error IS NULL THEN NULL ELSE last_error END, \
@@ -946,13 +1117,13 @@ async fn record_indexer_poll_success(pool: &PgPool, config: &Config) -> Result<(
     )
     .bind(&config.cluster)
     .bind(&config.program_id)
-    .execute(pool)
+    .execute(&mut *connection)
     .await?;
     Ok(())
 }
 
 async fn record_indexer_error(
-    pool: &PgPool,
+    connection: &mut PgConnection,
     config: &Config,
     stage: &str,
     message: &str,
@@ -975,7 +1146,7 @@ async fn record_indexer_error(
         .bind(&config.cluster)
         .bind(&config.program_id)
         .bind(message)
-        .execute(pool)
+        .execute(&mut *connection)
         .await?;
     Ok(())
 }
@@ -995,6 +1166,19 @@ fn config_from_env() -> Result<Config> {
     if poll_interval_ms < 250 {
         bail!("TWINE_INDEXER_POLL_INTERVAL_MS must be at least 250");
     }
+    let max_signatures_per_cycle = parse_max_signatures_per_cycle(
+        env::var("TWINE_INDEXER_MAX_SIGNATURES_PER_CYCLE")
+            .ok()
+            .as_deref(),
+    )?;
+    let max_reconciliation_accounts = parse_bounded_positive_env(
+        "TWINE_INDEXER_MAX_RECONCILIATION_ACCOUNTS",
+        env::var("TWINE_INDEXER_MAX_RECONCILIATION_ACCOUNTS")
+            .ok()
+            .as_deref(),
+        DEFAULT_MAX_RECONCILIATION_ACCOUNTS,
+        MAX_MAX_RECONCILIATION_ACCOUNTS,
+    )?;
     Ok(Config {
         rpc_url,
         database_url,
@@ -1002,7 +1186,40 @@ fn config_from_env() -> Result<Config> {
         cluster,
         start_slot,
         poll_interval: Duration::from_millis(poll_interval_ms),
+        max_signatures_per_cycle,
+        max_reconciliation_accounts,
     })
+}
+
+fn parse_bounded_positive_env(
+    name: &str,
+    value: Option<&str>,
+    default: usize,
+    maximum: usize,
+) -> Result<usize> {
+    let value = match value {
+        Some(value) => value
+            .parse::<usize>()
+            .with_context(|| format!("{name} must be a positive integer"))?,
+        None => default,
+    };
+    if value == 0 || value > maximum {
+        bail!("{name} must be between 1 and {maximum}");
+    }
+    Ok(value)
+}
+
+fn parse_max_signatures_per_cycle(value: Option<&str>) -> Result<usize> {
+    let value = match value {
+        Some(value) => value
+            .parse::<usize>()
+            .context("TWINE_INDEXER_MAX_SIGNATURES_PER_CYCLE must be a positive integer")?,
+        None => DEFAULT_MAX_SIGNATURES_PER_CYCLE,
+    };
+    if value == 0 || value > MAX_MAX_SIGNATURES_PER_CYCLE {
+        bail!("TWINE_INDEXER_MAX_SIGNATURES_PER_CYCLE must be between 1 and {MAX_MAX_SIGNATURES_PER_CYCLE}");
+    }
+    Ok(value)
 }
 
 #[tokio::main]
@@ -1037,21 +1254,21 @@ async fn main() -> Result<()> {
         program_id = %config.program_id,
         cluster = %config.cluster,
         start_slot = config.start_slot,
+        max_signatures_per_cycle = config.max_signatures_per_cycle,
         "Twine indexer started"
     );
 
     let mut last_reconciliation = Instant::now() - Duration::from_secs(60);
     loop {
-        // Fail closed if the dedicated lease session has disconnected. A
-        // disconnected PostgreSQL session releases its advisory lock.
-        let _: i32 = sqlx::query_scalar("SELECT 1")
-            .fetch_one(&mut leader_connection)
-            .await
-            .context("indexer leader lease connection was lost")?;
+        // A disconnected PostgreSQL session releases its advisory lock. Stop
+        // instead of continuing if the lease connection cannot be verified.
+        ensure_lease_alive(&mut leader_connection).await?;
 
-        match run_once(&client, &pool, &config).await {
+        match run_once(&client, &config, &mut leader_connection).await {
             Ok(count) => {
-                if let Err(heartbeat_error) = record_indexer_poll_success(&pool, &config).await {
+                if let Err(heartbeat_error) =
+                    record_indexer_poll_success(&mut leader_connection, &config).await
+                {
                     error!(%heartbeat_error, "failed to persist successful indexer poll heartbeat");
                 }
                 if count > 0 {
@@ -1059,25 +1276,41 @@ async fn main() -> Result<()> {
                 }
             }
             Err(error) => {
+                if error.downcast_ref::<LeaseLivenessError>().is_some() {
+                    return Err(error);
+                }
                 error!(%error, "indexing cycle failed; cursor remains at last committed transaction");
-                if let Err(storage_error) =
-                    record_indexer_error(&pool, &config, "indexing", &error.to_string()).await
+                if let Err(storage_error) = record_indexer_error(
+                    &mut leader_connection,
+                    &config,
+                    "indexing",
+                    &error.to_string(),
+                )
+                .await
                 {
                     error!(%storage_error, "failed to persist indexer health error");
                 }
             }
         }
         if last_reconciliation.elapsed() >= Duration::from_secs(60) {
-            match reconcile_products(&client, &pool, &config).await {
+            ensure_lease_alive(&mut leader_connection).await?;
+            match reconcile_products(&client, &config, &mut leader_connection).await {
                 Ok((slot, products, mismatches)) => info!(
                     slot,
                     products, mismatches, "reconciled Product PDAs against PostgreSQL projection"
                 ),
                 Err(error) => {
+                    if error.downcast_ref::<LeaseLivenessError>().is_some() {
+                        return Err(error);
+                    }
                     error!(%error, "Product PDA reconciliation failed");
-                    if let Err(storage_error) =
-                        record_indexer_error(&pool, &config, "reconciliation", &error.to_string())
-                            .await
+                    if let Err(storage_error) = record_indexer_error(
+                        &mut leader_connection,
+                        &config,
+                        "reconciliation",
+                        &error.to_string(),
+                    )
+                    .await
                     {
                         error!(%storage_error, "failed to persist indexer health error");
                     }
@@ -1125,6 +1358,36 @@ mod tests {
         assert!(is_before_start_slot(99, 100));
         assert!(!is_before_start_slot(100, 100));
         assert!(!is_before_start_slot(101, 100));
+    }
+
+    #[test]
+    fn signature_cycle_limit_has_safe_bounds() {
+        assert_eq!(
+            parse_max_signatures_per_cycle(None).unwrap(),
+            DEFAULT_MAX_SIGNATURES_PER_CYCLE
+        );
+        assert_eq!(parse_max_signatures_per_cycle(Some("37")).unwrap(), 37);
+        assert!(parse_max_signatures_per_cycle(Some("0")).is_err());
+        assert!(parse_max_signatures_per_cycle(Some("10001")).is_err());
+    }
+
+    #[test]
+    fn bounded_discovery_retains_oldest_prefix_in_processing_order() {
+        let mut window = VecDeque::new();
+        for slot in (1..=100).rev() {
+            retain_oldest_signature(
+                &mut window,
+                SignatureInfo {
+                    signature: format!("sig-{slot}"),
+                    slot,
+                    err: None,
+                },
+                10,
+            );
+        }
+
+        let slots: Vec<_> = window.into_iter().map(|info| info.slot).collect();
+        assert_eq!(slots, (1..=10).collect::<Vec<_>>());
     }
 
     #[test]
@@ -1219,7 +1482,7 @@ mod tests {
     }
 
     #[test]
-    fn event_ordinals_include_unknown_events_but_ignore_cpi_data() {
+    fn unknown_top_level_events_fail_but_cpi_data_is_ignored() {
         let target = "Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b";
         let nested = "11111111111111111111111111111111";
         let mut body = vec![1_u8];
@@ -1231,10 +1494,8 @@ mod tests {
         body.push(1);
         body.push(0);
         let movement = BASE64.encode(event_bytes("InventoryMovementRecorded", &body));
-        let unknown = BASE64.encode([0xff_u8; 8]);
         let logs = vec![
             format!("Program {target} invoke [1]"),
-            format!("Program data: {unknown}"),
             format!("Program {nested} invoke [2]"),
             format!("Program data: {movement}"),
             format!("Program {nested} success"),
@@ -1243,8 +1504,17 @@ mod tests {
         ];
         let events = decode_program_logs(&logs, target).unwrap();
         assert_eq!(events.len(), 1);
-        assert_eq!(events[0].0, 1);
+        assert_eq!(events[0].0, 0);
         assert_eq!(events[0].1.event_type, "InventoryMovementRecorded");
+
+        let unknown = BASE64.encode([0xff_u8; 8]);
+        let logs = vec![
+            format!("Program {target} invoke [1]"),
+            format!("Program data: {unknown}"),
+            format!("Program {target} success"),
+        ];
+        let error = decode_program_logs(&logs, target).unwrap_err().to_string();
+        assert!(error.contains("unsupported event discriminator"));
     }
 
     #[test]
