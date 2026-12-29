@@ -58,7 +58,7 @@ pub mod twine_program {
         let name = name.trim().to_owned();
         require!(!name.is_empty(), TwineError::EmptyProductName);
         require!(
-            name.as_bytes().len() <= MAX_PRODUCT_NAME_BYTES,
+            name.len() <= MAX_PRODUCT_NAME_BYTES,
             TwineError::ProductNameTooLong
         );
         require!(price > 0, TwineError::InvalidPrice);
@@ -218,7 +218,7 @@ fn validate_external_reference(reference: Option<&str>) -> Result<()> {
             TwineError::InvalidExternalReference
         );
         require!(
-            reference.as_bytes().len() <= MAX_EXTERNAL_REFERENCE_BYTES,
+            reference.len() <= MAX_EXTERNAL_REFERENCE_BYTES,
             TwineError::ExternalReferenceTooLong
         );
     }
