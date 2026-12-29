@@ -136,8 +136,18 @@ struct ProductView {
     address: String,
     sku: String,
     name: String,
-    price_minor: u64,
-    stock: u64,
+    // Decimal strings preserve the full u64 range in JavaScript clients.
+    price_minor: String,
+    stock: String,
+}
+
+#[derive(Debug, Serialize)]
+struct ProductReportView {
+    sku: String,
+    name: String,
+    unit_price_minor: String,
+    quantity: String,
+    line_value_minor: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -197,11 +207,11 @@ struct Page<T> {
 #[derive(Debug, Serialize)]
 struct InventoryReportPage {
     product_count: usize,
-    total_units: u64,
-    total_valuation_minor: u64,
+    total_units: String,
+    total_valuation_minor: String,
     limit: usize,
     offset: usize,
-    products: Vec<ProductReport>,
+    products: Vec<ProductReportView>,
 }
 
 #[tokio::main]
@@ -537,8 +547,8 @@ async fn list_products(
             address: product.address.to_string(),
             sku: product.sku,
             name: product.name,
-            price_minor: product.price,
-            stock: product.stock,
+            price_minor: product.price.to_string(),
+            stock: product.stock.to_string(),
         });
     }
     products.sort_by(|left, right| left.sku.cmp(&right.sku));
@@ -722,8 +732,8 @@ async fn get_inventory_report(
     let (limit, offset) = page_window(report.product_count, query.limit, query.offset)?;
     let page = InventoryReportPage {
         product_count: report.product_count,
-        total_units: report.total_units,
-        total_valuation_minor: report.total_valuation_minor,
+        total_units: report.total_units.to_string(),
+        total_valuation_minor: report.total_valuation_minor.to_string(),
         limit,
         offset,
         products: report
@@ -731,6 +741,13 @@ async fn get_inventory_report(
             .into_iter()
             .skip(offset)
             .take(limit)
+            .map(|product| ProductReportView {
+                sku: product.sku,
+                name: product.name,
+                unit_price_minor: product.unit_price_minor.to_string(),
+                quantity: product.quantity.to_string(),
+                line_value_minor: product.line_value_minor.to_string(),
+            })
             .collect(),
     };
     match query.format.as_deref().unwrap_or("json") {
@@ -1156,16 +1173,16 @@ mod tests {
     fn csv_export_quotes_fields_and_escapes_embedded_quotes() {
         let report = InventoryReportPage {
             product_count: 1,
-            total_units: 2,
-            total_valuation_minor: 500,
+            total_units: "2".to_owned(),
+            total_valuation_minor: "500".to_owned(),
             limit: 100,
             offset: 0,
             products: vec![twine_core::ProductReport {
                 sku: "SKU,1".to_owned(),
                 name: "Widget \"Pro\"".to_owned(),
-                unit_price_minor: 250,
-                quantity: 2,
-                line_value_minor: 500,
+                unit_price_minor: "250".to_owned(),
+                quantity: "2".to_owned(),
+                line_value_minor: "500".to_owned(),
             }],
         };
         let csv = report_to_csv(&report);
