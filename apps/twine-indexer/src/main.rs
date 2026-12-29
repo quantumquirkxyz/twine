@@ -840,6 +840,19 @@ async fn run_once(client: &Client, pool: &PgPool, config: &Config) -> Result<usi
     Ok(processed)
 }
 
+async fn record_indexer_error(pool: &PgPool, config: &Config, message: &str) -> Result<()> {
+    let message: String = message.chars().take(512).collect();
+    sqlx::query(
+        "INSERT INTO indexer_health (cluster, program_id, last_error) VALUES ($1,$2,$3)          ON CONFLICT (cluster, program_id) DO UPDATE SET last_error=EXCLUDED.last_error, updated_at=NOW()",
+    )
+    .bind(&config.cluster)
+    .bind(&config.program_id)
+    .bind(message)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 fn config_from_env() -> Result<Config> {
     let rpc_url = env::var("TWINE_RPC_URL").unwrap_or_else(|_| "http://127.0.0.1:8899".to_owned());
     let database_url = env::var("DATABASE_URL").context("DATABASE_URL is required")?;
@@ -894,13 +907,21 @@ async fn main() -> Result<()> {
             Ok(0) => {}
             Ok(count) => info!(count, "indexed confirmed transactions"),
             Err(error) => {
-                error!(%error, "indexing cycle failed; cursor remains at last committed transaction")
+                error!(%error, "indexing cycle failed; cursor remains at last committed transaction");
+                if let Err(storage_error) = record_indexer_error(&pool, &config, &error.to_string()).await {
+                    error!(%storage_error, "failed to persist indexer health error");
+                }
             }
         }
         if last_reconciliation.elapsed() >= Duration::from_secs(60) {
             match reconcile_products(&client, &pool, &config).await {
                 Ok((slot, products, mismatches)) => info!(slot, products, mismatches, "reconciled Product PDAs against PostgreSQL projection"),
-                Err(error) => error!(%error, "Product PDA reconciliation failed"),
+                Err(error) => {
+                    error!(%error, "Product PDA reconciliation failed");
+                    if let Err(storage_error) = record_indexer_error(&pool, &config, &error.to_string()).await {
+                        error!(%storage_error, "failed to persist indexer health error");
+                    }
+                }
             }
             last_reconciliation = Instant::now();
         }
