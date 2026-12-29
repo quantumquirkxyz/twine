@@ -9,7 +9,7 @@ All request and response bodies use JSON unless a report is explicitly requested
 3. Send `POST /v1/auth/verify` with wallet and base58 signature.
 4. Use the returned `access_token` as `Authorization: Bearer <token>`.
 
-Challenges are single-use and expire after five minutes. JWTs expire after 15 minutes. The current challenge store is in-memory and process-local.
+Challenges are persisted in PostgreSQL, single-use, and expire after five minutes. JWTs expire after 15 minutes. Challenge consumption and rate-limit counters are shared across API instances.
 
 ## Store authorization
 
@@ -22,7 +22,7 @@ The caller's wallet is extracted from the JWT. The API reads the current Store a
 - `GET /v1/stores/{store}/report` returns `product_count`, `total_units`, `total_valuation_minor`, and a page of per-product line values.
 - Add `?format=csv` to export the report page as CSV. CSV begins with a metadata comment containing the full-report totals and page window, followed by the product rows.
 
-Report totals are computed over the complete Store inventory before pagination. Product rows are deterministically ordered by SKU. All prices and valuations use integer minor currency units; currency and exponent are deployment-level business configuration.
+Report totals are computed over the complete Store inventory before pagination. Product rows are deterministically ordered by SKU. All u64 inventory quantities, prices, and valuations are serialized as base-10 decimal strings to preserve the full u64 range in JavaScript clients; product_count and pagination metadata remain JSON integers. All prices and valuations use integer minor currency units; currency and exponent are deployment-level business configuration.
 
 ## Inventory movement history
 
@@ -38,7 +38,7 @@ The API requires `DATABASE_URL` and `TWINE_CLUSTER` to query the matching indexe
 ## Indexer status
 
 - `GET /v1/stores/{store}/indexing-status` returns the last confirmed Product PDA snapshot slot, last indexed transaction slot, estimated slot lag, and the count of mismatches between the latest movement event stock and reconciled on-chain Product stock.
-- This endpoint is Store-authenticated. A missing status row means the indexer has not completed its first reconciliation yet.
+- This endpoint is Store-authenticated. `healthy` is true only when both the confirmed-history polling heartbeat and Product-account reconciliation heartbeat are recent (within 120 seconds) and neither stage has a recorded error. A missing status row means the indexer has not completed its first reconciliation yet.
 
 ## Authentication and shared limits
 
