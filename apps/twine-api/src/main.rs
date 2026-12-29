@@ -22,7 +22,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::net::TcpListener;
-use tower_http::trace::TraceLayer;
+use tower_http::{cors::CorsLayer, trace::TraceLayer};
 use twine_chain::{ChainClient, ChainError, OnChainProduct};
 use twine_core::{Inventory, InventoryReport, Product, ProductReport, Sku};
 
@@ -227,6 +227,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .run(&database)
         .await?;
     let cluster = env::var("TWINE_CLUSTER").unwrap_or_else(|_| "localnet".to_owned());
+    let web_origin = env::var("TWINE_WEB_ORIGIN")
+        .unwrap_or_else(|_| "http://localhost:5173".to_owned())
+        .parse()?;
 
     let state = AppState {
         chain: ChainClient::new(rpc_url, program_id),
@@ -249,6 +252,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/v1/stores/:store/movements", get(list_movements))
         .route("/v1/stores/:store/report", get(get_inventory_report))
         .layer(TraceLayer::new_for_http())
+        .layer(
+            CorsLayer::new()
+                .allow_origin(web_origin)
+                .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+                .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
+        )
         .layer(middleware::from_fn_with_state(
             state.clone(),
             rate_limit_middleware,
