@@ -98,6 +98,51 @@ pub mod twine_program {
         Ok(())
     }
 
+    pub fn adjust_stock(
+        ctx: Context<AuthorizedProduct>,
+        delta: i64,
+        reason: InventoryMovementReason,
+        external_reference: Option<String>,
+    ) -> Result<()> {
+        require!(delta != 0, TwineError::InvalidQuantity);
+        if let Some(reference) = external_reference.as_ref() {
+            require!(!reference.trim().is_empty(), TwineError::InvalidExternalReference);
+            require!(
+                reference.as_bytes().len() <= MAX_EXTERNAL_REFERENCE_BYTES,
+                TwineError::ExternalReferenceTooLong
+            );
+        }
+        validate_movement_reason(delta, reason)?;
+
+        let product = &mut ctx.accounts.product;
+        let signed_delta = i128::from(delta);
+        if delta > 0 {
+            product.stock = product
+                .stock
+                .checked_add(delta as u64)
+                .ok_or(TwineError::ArithmeticOverflow)?;
+        } else {
+            let quantity = delta.unsigned_abs();
+            require!(product.stock >= quantity, TwineError::InsufficientStock);
+            product.stock = product
+                .stock
+                .checked_sub(quantity)
+                .ok_or(TwineError::ArithmeticOverflow)?;
+        }
+
+        emit!(InventoryMovementRecorded {
+            schema_version: 1,
+            store: product.store,
+            sku: product.sku.clone(),
+            actor: ctx.accounts.authority.key(),
+            delta: signed_delta,
+            resulting_stock: product.stock,
+            reason,
+            external_reference,
+        });
+        Ok(())
+    }
+
     pub fn increase_stock(ctx: Context<AuthorizedProduct>, quantity: u64) -> Result<()> {
         require!(quantity > 0, TwineError::InvalidQuantity);
         let product = &mut ctx.accounts.product;
@@ -111,6 +156,16 @@ pub mod twine_program {
             delta: i128::from(quantity),
             new_stock: product.stock,
             buyer: WALK_IN_BUYER
+        });
+        emit!(InventoryMovementRecorded {
+            schema_version: 1,
+            store: product.store,
+            sku: product.sku.clone(),
+            actor: ctx.accounts.authority.key(),
+            delta: i128::from(quantity),
+            resulting_stock: product.stock,
+            reason: InventoryMovementReason::LegacyUnspecified,
+            external_reference: None,
         });
         Ok(())
     }
@@ -130,6 +185,16 @@ pub mod twine_program {
             new_stock: product.stock,
             buyer: WALK_IN_BUYER
         });
+        emit!(InventoryMovementRecorded {
+            schema_version: 1,
+            store: product.store,
+            sku: product.sku.clone(),
+            actor: ctx.accounts.authority.key(),
+            delta: -i128::from(quantity),
+            resulting_stock: product.stock,
+            reason: InventoryMovementReason::LegacyUnspecified,
+            external_reference: None,
+        });
         Ok(())
     }
 
@@ -141,6 +206,22 @@ pub mod twine_program {
         });
         Ok(())
     }
+}
+
+pub const MAX_EXTERNAL_REFERENCE_BYTES: usize = 64;
+
+fn validate_movement_reason(delta: i64, reason: InventoryMovementReason) -> Result<()> {
+    let valid = match reason {
+        InventoryMovementReason::LegacyUnspecified | InventoryMovementReason::Correction => true,
+        InventoryMovementReason::Purchase
+        | InventoryMovementReason::Return
+        | InventoryMovementReason::TransferIn => delta > 0,
+        InventoryMovementReason::Sale
+        | InventoryMovementReason::Damage
+        | InventoryMovementReason::TransferOut => delta < 0,
+    };
+    require!(valid, TwineError::MovementReasonDirectionMismatch);
+    Ok(())
 }
 
 fn validate_sku(sku: &str) -> Result<()> {
@@ -309,6 +390,31 @@ pub struct StockChanged {
     pub new_stock: u64,
     pub buyer: Pubkey,
 }
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InventoryMovementReason {
+    LegacyUnspecified,
+    Purchase,
+    Sale,
+    Return,
+    Damage,
+    TransferIn,
+    TransferOut,
+    Correction,
+}
+
+#[event]
+pub struct InventoryMovementRecorded {
+    pub schema_version: u8,
+    pub store: Pubkey,
+    pub sku: String,
+    pub actor: Pubkey,
+    pub delta: i128,
+    pub resulting_stock: u64,
+    pub reason: InventoryMovementReason,
+    pub external_reference: Option<String>,
+}
+
 #[event]
 pub struct ProductDeleted {
     pub store: Pubkey,
@@ -353,6 +459,12 @@ pub enum TwineError {
     ProductHasStock,
     #[msg("Arithmetic overflow.")]
     ArithmeticOverflow,
+    #[msg("The movement reason does not match the stock delta direction.")]
+    MovementReasonDirectionMismatch,
+    #[msg("External reference cannot be empty.")]
+    InvalidExternalReference,
+    #[msg("External reference exceeds 64 UTF-8 bytes.")]
+    ExternalReferenceTooLong,
 }
 
 #[cfg(test)]
