@@ -18,6 +18,7 @@ type Product = { address: string; sku: string; name: string; price_minor: number
 type Movement = { signature: string; event_ordinal: number; slot: number; event_type: string; sku: string | null; actor_wallet: string | null; quantity_delta: string | null; resulting_stock: string | null; reason_code: string | null; external_reference: string | null };
 type Page<T> = { total: number; limit: number; offset: number; items: T[] };
 type Role = "owner" | "manager";
+type IndexerStatus = { observed_slot: number; last_reconciled_slot: number; last_indexed_slot: number; indexing_lag_slots: number; event_projection_mismatches: number; healthy: boolean };
 
 function encodeString(value: string): Buffer {
   const bytes = Buffer.from(value, "utf8");
@@ -49,6 +50,7 @@ export default function App() {
   const [role, setRole] = useState<Role | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [movements, setMovements] = useState<Movement[]>([]);
+  const [indexerStatus, setIndexerStatus] = useState<IndexerStatus | null>(null);
   const [report, setReport] = useState<{ product_count: number; total_units: number; total_valuation_minor: number } | null>(null);
   const [sku, setSku] = useState("");
   const [stockSku, setStockSku] = useState("");
@@ -71,8 +73,9 @@ export default function App() {
       api<Page<Product>>("/v1/stores/" + activeStore + "/products?limit=100", activeToken),
       api<Page<Movement>>("/v1/stores/" + activeStore + "/movements?limit=100", activeToken),
       api<{ product_count: number; total_units: number; total_valuation_minor: number }>("/v1/stores/" + activeStore + "/report", activeToken),
+      api<IndexerStatus>("/v1/stores/" + activeStore + "/indexing-status", activeToken),
     ]);
-    setProducts(productPage.items); setMovements(movementPage.items); setReport(inventoryReport);
+    setProducts(productPage.items); setMovements(movementPage.items); setReport(inventoryReport); setIndexerStatus(indexerStatus);
   }, []);
 
   useEffect(() => {
@@ -80,7 +83,7 @@ export default function App() {
     async function authenticate() {
       if (!publicKey || !connected) {
         setToken(""); setStoreAddress(""); setStoreReady(null); setRole(null);
-        setProducts([]); setMovements([]); setReport(null); setStatus("Connect a wallet to begin.");
+        setProducts([]); setMovements([]); setReport(null); setIndexerStatus(null); setStatus("Connect a wallet to begin.");
         return;
       }
       if (!signMessage) { setError("The connected wallet does not support message signing."); return; }
@@ -280,7 +283,7 @@ export default function App() {
           <div className="button-row"><button disabled={busy}>Add manager</button><button className="secondary" type="button" disabled={busy || !managerAddress} onClick={() => void changeManager({ preventDefault() {} } as FormEvent, false)}>Remove manager</button></div>
         </form><small>Owner-only action. Membership is checked by the Anchor program.</small></section>}
       </div>
-      <section className="panel"><div className="section-head"><div><h2>Movement history</h2><p>Confirmed events from PostgreSQL. Projection may lag the latest confirmed transaction.</p></div><button className="secondary" disabled={busy} onClick={() => void refresh(token, storeAddress)}>Refresh</button></div>
+      <section className="panel"><div className="section-head"><div><h2>Movement history</h2><p>Confirmed events from PostgreSQL. {indexerStatus ? "Indexed slot " + indexerStatus.last_indexed_slot + " · lag " + indexerStatus.indexing_lag_slots + " slots · stock mismatches " + indexerStatus.event_projection_mismatches : "Indexer status is not available yet."}</p></div><button className="secondary" disabled={busy} onClick={() => void refresh(token, storeAddress)}>Refresh</button></div>
         <div className="table-wrap"><table><thead><tr><th>Slot</th><th>SKU</th><th>Event</th><th>Delta</th><th>Stock after</th><th>Reason</th><th>Actor</th><th>Reference</th></tr></thead><tbody>
           {movements.map((movement, index) => <tr key={movement.signature + ":" + movement.event_ordinal + ":" + index}><td>{movement.slot}</td><td className="mono">{movement.sku ?? "—"}</td><td>{movement.event_type}</td><td>{movement.quantity_delta ?? "—"}</td><td>{movement.resulting_stock ?? "—"}</td><td>{movement.reason_code ?? "—"}</td><td className="mono">{movement.actor_wallet ? movement.actor_wallet.slice(0, 8) + "…" : "—"}</td><td>{movement.external_reference ?? "—"}</td></tr>)}
           {movements.length === 0 && <tr><td colSpan={8} className="empty">No indexed movements yet.</td></tr>}
