@@ -9,7 +9,7 @@ description = "Solana event indexer and PostgreSQL history projection for Twine"
 
 [dependencies]
 anyhow = "1"
-base64 = "0.22"
+base64 = "0.23"
 bs58 = "0.5"
 chrono = { version = "0.4", features = ["serde"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
