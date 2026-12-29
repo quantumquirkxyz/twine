@@ -288,13 +288,17 @@ async fn health() -> Json<ApiMessage> {
 }
 
 async fn readiness(State(state): State<AppState>) -> Result<Json<serde_json::Value>, ApiError> {
-    let database = state.database.as_ref()
+    let database = state
+        .database
+        .as_ref()
         .ok_or_else(|| ApiError::Internal("readiness database is not configured".to_owned()))?;
     let _: i32 = sqlx::query_scalar("SELECT 1")
         .fetch_one(database)
         .await
         .map_err(|_| ApiError::Upstream("database is not ready".to_owned()))?;
-    Ok(Json(serde_json::json!({ "status": "ready", "cluster": state.cluster })))
+    Ok(Json(
+        serde_json::json!({ "status": "ready", "cluster": state.cluster }),
+    ))
 }
 
 async fn create_challenge(
