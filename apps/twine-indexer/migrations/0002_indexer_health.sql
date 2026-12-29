@@ -1,5 +1,3 @@
-BEGIN;
-
 CREATE TABLE IF NOT EXISTS indexer_health (
     cluster TEXT NOT NULL,
     program_id TEXT NOT NULL,
@@ -11,4 +9,3 @@ CREATE TABLE IF NOT EXISTS indexer_health (
     PRIMARY KEY (cluster, program_id)
 );
 
-COMMIT;
