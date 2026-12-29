@@ -134,7 +134,8 @@ fn validate_sku(sku: &str) -> Result<()> {
         TwineError::InvalidSku
     );
     require!(
-        sku.chars().all(|ch| ch.to_uppercase().to_string() == ch.to_string()),
+        sku.chars()
+            .all(|ch| ch.to_uppercase().to_string() == ch.to_string()),
         TwineError::SkuNotUppercase
     );
     Ok(())
@@ -384,5 +385,4 @@ mod tests {
         store.remove_manager(managers[0]).unwrap();
         assert_eq!(usize::from(store.manager_count), MAX_MANAGERS - 1);
     }
-
 }

@@ -606,5 +606,4 @@ mod tests {
         assert!(csv.contains("\"SKU,1\""));
         assert!(csv.contains("\"Widget \"\"Pro\"\"\""));
     }
-
 }
