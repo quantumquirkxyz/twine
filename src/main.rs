@@ -79,7 +79,32 @@ impl Account for BankAccount {
 }
 
 fn main() {
-    // Temporary placeholder main; replaced by the demonstration flow below.
+    // 1. Create two accounts with different numbers, holders, and initial
+    //    balances. Both are owned by `main`.
+    let mut savings = BankAccount::new("ACC-1001", "Ada Lovelace", 500.00);
+    let mut checking = BankAccount::new("ACC-2002", "Alan Turing", 150.00);
+
+    // 2. Deposit into the first account.
+    savings.deposit(250.00);
+
+    // 3. Withdraw from the second account.
+    checking.withdraw(75.00);
+
+    // 4. Report both balances. The calls go through the `Account` trait,
+    //    not through inherent methods: any other type implementing
+    //    `Account` could be used interchangeably here.
+    println!(
+        "Account {} ({}): balance = {:.2}",
+        savings.account_number,
+        savings.holder_name,
+        savings.balance()
+    );
+    println!(
+        "Account {} ({}): balance = {:.2}",
+        checking.account_number,
+        checking.holder_name,
+        checking.balance()
+    );
 }
 
 #[cfg(test)]
