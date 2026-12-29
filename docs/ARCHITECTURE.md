@@ -2,17 +2,17 @@
 
 ## System context
 
-Twine is an inventory system whose write authority is a Solana Anchor program. Wallet signatures authorize transactions. The HTTP API authenticates wallet ownership for read access and resolves current store roles against chain state. The future indexer consumes program events and maintains a query-optimized, rebuildable projection.
+Twine is an inventory system whose write authority is a Solana Anchor program. Wallet signatures authorize transactions. The HTTP API authenticates wallet ownership for read access and resolves current store roles against chain state. The indexer polls confirmed transactions for the configured program ID and maintains a query-optimized, rebuildable projection.
 
 ```mermaid
 flowchart LR
   subgraph Clients
     C[CLI]
-    W[Web UI - planned]
+    W[Wallet-connected web UI]
   end
   subgraph Services
     A[Axum API]
-    I[Event indexer - planned]
+    I[Confirmed-event indexer]
   end
   subgraph Solana
     R[RPC]
@@ -54,7 +54,7 @@ sequenceDiagram
   P->>P: Commit account state and emit event
   P-->>R: Transaction result
   R-->>C: Signature / confirmation
-  R-->>I: Confirmed program log (planned consumer)
+  R-->>I: Confirmed transaction history via RPC
   I->>I: Decode, deduplicate and order event
   I->>D: Upsert event and update projection
   D-->>I: Commit
