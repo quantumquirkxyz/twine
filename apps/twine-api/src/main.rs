@@ -240,14 +240,7 @@ async fn create_challenge(
     Json(payload): Json<ChallengeRequest>,
 ) -> Result<Json<ChallengeResponse>, ApiError> {
     let wallet = parse_wallet(&payload.wallet)?;
-    let nonce: String = rand::thread_rng()
-        .sample_iter(&Alphanumeric)
-        .take(32)
-        .map(char::from)
-        .collect();
     let now = unix_time();
-    let expires_at = now + CHALLENGE_TTL_SECONDS;
-    let message = format!("Sign in to Twine\nWallet: {wallet}\nNonce: {nonce}\nIssued At: {now}");
     let challenge = issue_or_reuse_challenge(&state.challenges, wallet, now)?;
     Ok(Json(ChallengeResponse {
         wallet: wallet.to_string(),
@@ -281,7 +274,7 @@ fn issue_or_reuse_challenge(
         .map(char::from)
         .collect();
     let message = format!(
-        "Sign in to Twine\\nWallet: {wallet}\\nNonce: {nonce}\\nIssued At: {now}"
+        "Sign in to Twine\nWallet: {wallet}\nNonce: {nonce}\nIssued At: {now}"
     );
     let challenge = Challenge {
         message,
@@ -290,7 +283,8 @@ fn issue_or_reuse_challenge(
     active.insert(wallet, challenge.clone());
     Ok(challenge)
 }
-\nasync fn verify_challenge(
+
+async fn verify_challenge(
     State(state): State<AppState>,
     Json(payload): Json<VerifyRequest>,
 ) -> Result<Json<TokenResponse>, ApiError> {
@@ -487,7 +481,9 @@ fn csv_escape(value: &str) -> String {
     // operators. Check past leading whitespace/control characters as well.
     let formula_leading = value
         .trim_start_matches(|character: char| character.is_whitespace() || character.is_control())
-        .starts_with(['=', '+', '-', '@']);
+        .chars()
+        .next()
+        .is_some_and(|character| matches!(character, '=' | '+' | '-' | '@'));
     let safe_value = if formula_leading {
         format!("'{value}")
     } else {
