@@ -1,0 +1,8 @@
+[package]
+name = "twine"
+version = "0.1.0"
+edition = "2021"
+description = "A small demonstration of ownership, borrowing, and references via string concatenation."
+license = "MIT"
+
+[dependencies]
