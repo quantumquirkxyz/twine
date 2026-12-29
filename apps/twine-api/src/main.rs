@@ -545,7 +545,7 @@ async fn list_movements(
     let database = state.database.as_ref()
         .ok_or_else(|| ApiError::Internal("history database is not configured".to_owned()))?;
     let total: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM inventory_events WHERE cluster = $1 AND store_address = $2 AND ($3::text IS NULL OR sku = $3)",
+        "SELECT COUNT(*) FROM inventory_events WHERE cluster = $1 AND store_address = $2 AND event_type IN ('InventoryMovementRecorded', 'StockChanged') AND ($3::text IS NULL OR sku = $3)",
     )
     .bind(&state.cluster)
     .bind(store.to_string())
