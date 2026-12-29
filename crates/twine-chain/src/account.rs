@@ -161,6 +161,39 @@ mod tests {
     }
 
     #[test]
+    fn validates_product_pda_bump_and_domain_constraints() {
+        let program_id = Pubkey::new_unique();
+        let store = Pubkey::new_unique();
+        let sku = "SKU-9";
+        let (address, bump) = Pubkey::find_program_address(
+            &[b"product", store.as_ref(), sku.as_bytes()],
+            &program_id,
+        );
+        let product = OnChainProduct {
+            address,
+            store,
+            sku: sku.to_owned(),
+            name: "Widget".to_owned(),
+            price: 125,
+            stock: 7,
+            bump,
+        };
+        assert!(product.validate(program_id).is_ok());
+
+        let mut wrong_bump = product.clone();
+        wrong_bump.bump = wrong_bump.bump.wrapping_add(1);
+        assert!(wrong_bump.validate(program_id).is_err());
+
+        let mut wrong_sku = product.clone();
+        wrong_sku.sku = "sku-9".to_owned();
+        assert!(wrong_sku.validate(program_id).is_err());
+
+        let mut zero_price = product;
+        zero_price.price = 0;
+        assert!(zero_price.validate(program_id).is_err());
+    }
+
+    #[test]
     fn rejects_wrong_discriminator_and_truncated_data() {
         assert!(OnChainProduct::decode(Pubkey::new_unique(), &[0; 20]).is_err());
     }
