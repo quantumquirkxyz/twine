@@ -6,7 +6,10 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use solana_sdk::pubkey::Pubkey;
-use sqlx::{postgres::{PgConnection, PgPoolOptions}, Connection, PgPool, Postgres, Transaction};
+use sqlx::{
+    postgres::{PgConnection, PgPoolOptions},
+    Connection, PgPool, Postgres, Transaction,
+};
 use std::{
     env,
     str::FromStr,
@@ -957,12 +960,10 @@ async fn main() -> Result<()> {
     // session-level advisory lock prevents replicas racing the same cursor.
     let mut leader_connection = PgConnection::connect(&config.database_url).await?;
     let lock_key = format!("twine-indexer:{}:{}", config.cluster, config.program_id);
-    let acquired: bool = sqlx::query_scalar(
-        "SELECT pg_try_advisory_lock(hashtextextended($1, 0))",
-    )
-    .bind(&lock_key)
-    .fetch_one(&mut leader_connection)
-    .await?;
+    let acquired: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock(hashtextextended($1, 0))")
+        .bind(&lock_key)
+        .fetch_one(&mut leader_connection)
+        .await?;
     if !acquired {
         bail!("another indexer instance already holds the lease for {lock_key}");
     }
@@ -985,15 +986,13 @@ async fn main() -> Result<()> {
 
         match run_once(&client, &pool, &config).await {
             Ok(count) => {
-                if let Err(heartbeat_error) =
-                    record_indexer_poll_success(&pool, &config).await
-                {
+                if let Err(heartbeat_error) = record_indexer_poll_success(&pool, &config).await {
                     error!(%heartbeat_error, "failed to persist successful indexer poll heartbeat");
                 }
                 if count > 0 {
                     info!(count, "indexed confirmed transactions");
                 }
-            },
+            }
             Err(error) => {
                 error!(%error, "indexing cycle failed; cursor remains at last committed transaction");
                 if let Err(storage_error) =
@@ -1012,7 +1011,8 @@ async fn main() -> Result<()> {
                 Err(error) => {
                     error!(%error, "Product PDA reconciliation failed");
                     if let Err(storage_error) =
-                        record_indexer_error(&pool, &config, "reconciliation", &error.to_string()).await
+                        record_indexer_error(&pool, &config, "reconciliation", &error.to_string())
+                            .await
                     {
                         error!(%storage_error, "failed to persist indexer health error");
                     }
