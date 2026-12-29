@@ -189,6 +189,29 @@ mod tests {
     }
 
     #[test]
+    fn add_stock_overflow_does_not_mutate_inventory() {
+        let sku = Sku::parse("W-OVERFLOW").unwrap();
+        let mut inventory = Inventory::new();
+        inventory.register(product("W-OVERFLOW")).unwrap();
+        assert_eq!(inventory.add_stock(&sku, u64::MAX), Ok(u64::MAX));
+        assert_eq!(inventory.add_stock(&sku, 1), Err(InventoryError::StockOverflow));
+        assert_eq!(inventory.get(&sku).map(InventoryItem::quantity), Some(u64::MAX));
+    }
+
+    #[test]
+    fn insufficient_removal_does_not_mutate_inventory() {
+        let sku = Sku::parse("W-REMOVE").unwrap();
+        let mut inventory = Inventory::new();
+        inventory.register(product("W-REMOVE")).unwrap();
+        inventory.add_stock(&sku, 5).unwrap();
+        assert_eq!(
+            inventory.remove_stock(&sku, 6),
+            Err(InventoryError::InsufficientStock { available: 5, requested: 6 })
+        );
+        assert_eq!(inventory.get(&sku).map(InventoryItem::quantity), Some(5));
+    }
+
+    #[test]
     fn duplicate_sku_is_rejected() {
         let mut inventory = Inventory::new();
         inventory.register(product("W-1")).unwrap();
