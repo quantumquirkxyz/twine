@@ -142,6 +142,10 @@ impl<'a> Decoder<'a> {
     }
 }
 
+fn is_before_start_slot(slot: u64, start_slot: u64) -> bool {
+    slot < start_slot
+}
+
 fn event_discriminator(name: &str) -> [u8; 8] {
     let digest = Sha256::digest(format!("event:{name}").as_bytes());
     digest[..8]
@@ -478,7 +482,7 @@ async fn discover_unprocessed(
                 reached_cursor = true;
                 break;
             }
-            if cursor.last_signature.is_none() && info.slot < config.start_slot {
+            if cursor.last_signature.is_none() && is_before_start_slot(info.slot, config.start_slot) {
                 reached_cursor = true;
                 break;
             }
@@ -1052,6 +1056,13 @@ mod tests {
     }
 
     #[test]
+    fn initial_backfill_includes_the_configured_start_slot() {
+        assert!(is_before_start_slot(99, 100));
+        assert!(!is_before_start_slot(100, 100));
+        assert!(!is_before_start_slot(101, 100));
+    }
+
+    #[test]
     fn decodes_versioned_movement_event_and_reason() {
         let store = [7_u8; 32];
         let actor = [8_u8; 32];
@@ -1129,6 +1140,18 @@ mod tests {
             decode_product_account(&Pubkey::new_unique().to_string(), &encoded, &program_id)
                 .is_err()
         );
+
+        let mut invalid_bump_body = body.clone();
+        invalid_bump_body[72] = bump.wrapping_add(1);
+        let mut invalid_bump_account =
+            Sha256::digest(b"account:Product")[..8].to_vec();
+        invalid_bump_account.extend_from_slice(&invalid_bump_body);
+        assert!(decode_product_account(
+            &product.to_string(),
+            &BASE64.encode(invalid_bump_account),
+            &program_id
+        )
+        .is_err());
     }
 
     #[test]
