@@ -2,6 +2,19 @@
 
 This roadmap turns the agreed product gaps into implementation stages with explicit exit criteria. Stages are ordered because the indexer depends on stable event contracts, and the UI depends on stable API use cases.
 
+## Current implementation status
+
+| Capability | Status | Remaining gate |
+| --- | --- | --- |
+| Versioned movement contract and reason-coded stock adjustment | Implemented in the feature branch | CI/validator confirmation and event-payload assertions |
+| Confirmed transaction poller, event decoder, cursor, and PostgreSQL persistence | Implemented in the feature branch | Live Localnet ingestion, restart/replay tests, and cursor-gap recovery tests |
+| Authenticated movement-history API | Implemented in the feature branch | API/database integration tests and indexer lag/reconciliation metadata |
+| Wallet-connected web application | Not implemented | UI architecture, wallet adapter, workflows, and E2E coverage |
+| Signed mutation transaction API | Not implemented | Transaction construction/relay semantics and client-side signing UX |
+| Shared auth/rate-limit state and production operations | Not implemented | Redis/PostgreSQL-backed challenge state, deployment, observability, and hardening |
+
+These statuses describe code present on the feature branch, not a release or production-readiness claim. A stage remains open until its acceptance gate is backed by passing automated tests and operator evidence.
+
 ## Workstreams
 
 | Stage | Scope | Exit gate |
@@ -17,23 +30,23 @@ This roadmap turns the agreed product gaps into implementation stages with expli
 - Define a versioned movement contract. Stock adjustments must include an explicit reason and authorized actor. Do not mislabel all stock changes as sales or purchases.
 - Keep stock arithmetic checked and reject zero quantity.
 - Emit events only after validation and state mutation succeeds.
-- Add tests for unauthorized signers, owner/manager permissions, invalid metadata, overflow, insufficient stock, and event payload correctness.
+- Implemented tests cover manager authorization/revocation, outsider rejection, reason direction, external-reference bounds, zero quantity, and insufficient stock. Event payload assertions and arithmetic-overflow validator coverage remain to be completed.
 - Update the Anchor IDL consumers and CLI instruction encoding in the same change.
 
 ## Stage 2 — indexer and historical read model
 
 - Persist confirmed, successful transactions only; identify events by (cluster, signature, event ordinal).
 - Store raw event envelope and normalized movement rows separately so projections can be rebuilt.
-- Track a durable slot/signature cursor; support replay from a checkpoint and controlled backfill.
-- Make ingestion idempotent and handle duplicate delivery, process restarts, and out-of-order observations.
+- Implemented a durable slot/signature cursor and oldest-first confirmed-history backfill. Add controlled replay tooling, live restart/replay tests, and cursor recovery operations.
+- Implemented transaction-scoped persistence, stable event identity, and payload-checked duplicate handling. Process-restart, large-backlog, and out-of-order RPC observation tests remain.
 - Expose per-store and per-product movement history with bounded pagination and deterministic ordering.
-- Reconcile current projected stock against Product PDAs; expose lag and mismatch metrics.
+- Not implemented: reconcile current projected stock against Product PDAs and expose lag/mismatch metrics.
 
 ## Stage 3 — application layer
 
 - Keep wallet signature authentication and live on-chain authorization checks.
 - Add mutation endpoints only as transaction-construction/relay flows with explicit wallet signing semantics; never custody user keys in the API.
-- Add historical movement and audit endpoints backed by the projection.
+- Implemented authenticated paginated movement history backed by the projection. Add API/database integration tests, indexing-lag metadata, and richer audit filters.
 - Build a wallet-connected UI for store setup, catalog, stock operations, managers, and reports.
 - Include clear transaction states: draft, awaiting signature, submitted, confirmed, failed, and projection pending.
 - Add E2E tests for owner and manager roles, revoked access, multi-store isolation, and chain/indexer consistency.
