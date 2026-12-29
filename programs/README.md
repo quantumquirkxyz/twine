@@ -22,3 +22,6 @@ anchor test
 ```
 
 The root CI runs Anchor host-side Rust unit tests and TypeScript type-checking. Running `anchor test` with a local validator is the end-to-end instruction validation step.
+
+
+The validator integration workflow is available under `.github/workflows/anchor-integration.yml`; it installs the pinned Solana/Anchor toolchains, generates ephemeral local program keys, and runs `anchor test` on pushes that change the Anchor workspace.
