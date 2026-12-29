@@ -8,6 +8,10 @@ on:
       - "programs/**"
       - "crates/twine-chain/**"
 
+concurrency:
+  group: twine-anchor-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
