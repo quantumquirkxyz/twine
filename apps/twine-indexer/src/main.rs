@@ -51,7 +51,11 @@ struct CursorState {
     last_signature: Option<String>,
 }
 
-fn retain_oldest_signature(window: &mut VecDeque<SignatureInfo>, info: SignatureInfo, limit: usize) {
+fn retain_oldest_signature(
+    window: &mut VecDeque<SignatureInfo>,
+    info: SignatureInfo,
+    limit: usize,
+) {
     window.push_back(info);
     if window.len() > limit {
         window.pop_front();
@@ -638,7 +642,11 @@ async fn discover_unprocessed(
             }
             // Pages arrive newest-first. Appending and evicting from the
             // front retains the oldest bounded suffix seen so far.
-            retain_oldest_signature(&mut discovered, info.clone(), config.max_signatures_per_cycle);
+            retain_oldest_signature(
+                &mut discovered,
+                info.clone(),
+                config.max_signatures_per_cycle,
+            );
         }
 
         if reached_cursor || page.len() < PAGE_SIZE {
@@ -740,7 +748,8 @@ async fn persist_transaction(
                 .await?;
                 quarantine_tx.commit().await?;
             }
-            return Err(error).with_context(|| format!("failed to decode events in {}", info.signature));
+            return Err(error)
+                .with_context(|| format!("failed to decode events in {}", info.signature));
         }
     };
 
@@ -1137,7 +1146,9 @@ fn config_from_env() -> Result<Config> {
         bail!("TWINE_INDEXER_POLL_INTERVAL_MS must be at least 250");
     }
     let max_signatures_per_cycle = parse_max_signatures_per_cycle(
-        env::var("TWINE_INDEXER_MAX_SIGNATURES_PER_CYCLE").ok().as_deref(),
+        env::var("TWINE_INDEXER_MAX_SIGNATURES_PER_CYCLE")
+            .ok()
+            .as_deref(),
     )?;
     Ok(Config {
         rpc_url,
@@ -1227,7 +1238,7 @@ async fn main() -> Result<()> {
                     "indexing",
                     &error.to_string(),
                 )
-                    .await
+                .await
                 {
                     error!(%storage_error, "failed to persist indexer health error");
                 }
