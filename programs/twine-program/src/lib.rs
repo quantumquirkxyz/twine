@@ -28,19 +28,7 @@ pub mod twine_program {
 
     pub fn add_manager(ctx: Context<ManageStore>, manager: Pubkey) -> Result<()> {
         let store = &mut ctx.accounts.store;
-        require_keys_neq!(manager, store.owner, TwineError::OwnerCannotBeManager);
-        let count = usize::from(store.manager_count);
-        require!(count <= MAX_MANAGERS, TwineError::CorruptStore);
-        require!(count < MAX_MANAGERS, TwineError::ManagerLimitReached);
-        require!(
-            !store.managers[..count].contains(&manager),
-            TwineError::ManagerAlreadyExists
-        );
-        store.managers[count] = manager;
-        store.manager_count = store
-            .manager_count
-            .checked_add(1)
-            .ok_or(TwineError::ArithmeticOverflow)?;
+        store.add_manager(manager)?;
         emit!(ManagerChanged {
             store: store.key(),
             manager,
@@ -51,20 +39,7 @@ pub mod twine_program {
 
     pub fn remove_manager(ctx: Context<ManageStore>, manager: Pubkey) -> Result<()> {
         let store = &mut ctx.accounts.store;
-        let count = usize::from(store.manager_count);
-        require!(count <= MAX_MANAGERS, TwineError::CorruptStore);
-        let index = store.managers[..count]
-            .iter()
-            .position(|candidate| candidate == &manager)
-            .ok_or(TwineError::ManagerNotFound)?;
-        for cursor in index..(count - 1) {
-            store.managers[cursor] = store.managers[cursor + 1];
-        }
-        store.managers[count - 1] = Pubkey::default();
-        store.manager_count = store
-            .manager_count
-            .checked_sub(1)
-            .ok_or(TwineError::ArithmeticOverflow)?;
+        store.remove_manager(manager)?;
         emit!(ManagerChanged {
             store: store.key(),
             manager,
@@ -80,7 +55,8 @@ pub mod twine_program {
         price: u64,
     ) -> Result<()> {
         validate_sku(&sku)?;
-        require!(!name.trim().is_empty(), TwineError::EmptyProductName);
+        let name = name.trim().to_owned();
+        require!(!name.is_empty(), TwineError::EmptyProductName);
         require!(
             name.as_bytes().len() <= MAX_PRODUCT_NAME_BYTES,
             TwineError::ProductNameTooLong
@@ -158,7 +134,7 @@ fn validate_sku(sku: &str) -> Result<()> {
         TwineError::InvalidSku
     );
     require!(
-        sku.chars().all(|ch| !ch.is_lowercase()),
+        sku.chars().all(|ch| ch.to_uppercase().to_string() == ch.to_string()),
         TwineError::SkuNotUppercase
     );
     Ok(())
@@ -221,6 +197,41 @@ pub struct Store {
 }
 
 impl Store {
+    pub fn add_manager(&mut self, wallet: Pubkey) -> Result<()> {
+        require_keys_neq!(wallet, self.owner, TwineError::OwnerCannotBeManager);
+        let count = usize::from(self.manager_count);
+        require!(count <= MAX_MANAGERS, TwineError::CorruptStore);
+        require!(count < MAX_MANAGERS, TwineError::ManagerLimitReached);
+        require!(
+            !self.managers[..count].contains(&wallet),
+            TwineError::ManagerAlreadyExists
+        );
+        self.managers[count] = wallet;
+        self.manager_count = self
+            .manager_count
+            .checked_add(1)
+            .ok_or(TwineError::ArithmeticOverflow)?;
+        Ok(())
+    }
+
+    pub fn remove_manager(&mut self, wallet: Pubkey) -> Result<()> {
+        let count = usize::from(self.manager_count);
+        require!(count <= MAX_MANAGERS, TwineError::CorruptStore);
+        let index = self.managers[..count]
+            .iter()
+            .position(|manager| manager == &wallet)
+            .ok_or(TwineError::ManagerNotFound)?;
+        for cursor in index..(count - 1) {
+            self.managers[cursor] = self.managers[cursor + 1];
+        }
+        self.managers[count - 1] = Pubkey::default();
+        self.manager_count = self
+            .manager_count
+            .checked_sub(1)
+            .ok_or(TwineError::ArithmeticOverflow)?;
+        Ok(())
+    }
+
     pub fn is_authorized(&self, wallet: Pubkey) -> bool {
         wallet == self.owner
             || self
@@ -228,7 +239,6 @@ impl Store {
                 .get(..usize::from(self.manager_count))
                 .is_some_and(|managers| managers.contains(&wallet))
     }
-}
 
 #[account]
 pub struct Product {
@@ -352,4 +362,26 @@ mod tests {
         assert!(store.is_authorized(manager));
         assert!(!store.is_authorized(stranger));
     }
+    #[test]
+    fn manager_rules_enforce_owner_exclusion_uniqueness_and_capacity() {
+        let owner = Pubkey::new_unique();
+        let mut store = Store {
+            owner,
+            bump: 1,
+            manager_count: 0,
+            managers: [Pubkey::default(); MAX_MANAGERS],
+            reserved: [0; 26],
+        };
+        assert!(store.add_manager(owner).is_err());
+        let managers: Vec<Pubkey> = (0..MAX_MANAGERS).map(|_| Pubkey::new_unique()).collect();
+        for manager in &managers {
+            store.add_manager(*manager).unwrap();
+        }
+        assert_eq!(usize::from(store.manager_count), MAX_MANAGERS);
+        assert!(store.add_manager(Pubkey::new_unique()).is_err());
+        assert!(store.add_manager(managers[0]).is_err());
+        store.remove_manager(managers[0]).unwrap();
+        assert_eq!(usize::from(store.manager_count), MAX_MANAGERS - 1);
+    }
+
 }
