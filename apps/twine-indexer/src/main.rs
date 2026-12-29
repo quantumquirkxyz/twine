@@ -1,4 +1,4 @@
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use chrono::{DateTime, Utc};
 use reqwest::Client;
@@ -428,7 +428,7 @@ async fn discover_unprocessed(
 ) -> Result<Vec<SignatureInfo>> {
     let mut before: Option<String> = None;
     let mut discovered = Vec::new();
-    let mut reached_cursor = cursor.last_signature.is_none() && cursor.last_processed_slot == config.start_slot;
+    let mut reached_cursor = false;
 
     loop {
         let page = fetch_signatures(client, config, before.as_deref()).await?;
