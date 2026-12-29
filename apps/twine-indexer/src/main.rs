@@ -130,6 +130,13 @@ impl<'a> Decoder<'a> {
         }
         Ok(())
     }
+
+    fn finish_zero_padding(self) -> Result<()> {
+        if self.bytes[self.offset..].iter().any(|byte| *byte != 0) {
+            bail!("account data contains non-zero trailing bytes");
+        }
+        Ok(())
+    }
 }
 
 fn event_discriminator(name: &str) -> [u8; 8] {
@@ -688,8 +695,8 @@ fn decode_product_account(
     let name = decoder.string()?;
     let price_minor = decoder.u64()?;
     let stock = decoder.u64()?;
-    let _bump = decoder.u8()?;
-    decoder.finish()?;
+    let bump = decoder.u8()?;
+    decoder.finish_zero_padding()?;
     if sku.is_empty()
         || sku.as_bytes().len() > 32
         || name.trim().is_empty()
@@ -1045,6 +1052,7 @@ mod tests {
         body.extend_from_slice(&250_u64.to_le_bytes());
         body.extend_from_slice(&7_u64.to_le_bytes());
         body.push(bump);
+        body.resize(153, 0);
         let mut account = Sha256::digest(b"account:Product")[..8].to_vec();
         account.extend_from_slice(&body);
         let encoded = BASE64.encode(account);
