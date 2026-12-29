@@ -11,6 +11,6 @@ ENV VITE_TWINE_PROGRAM_ID=${VITE_TWINE_PROGRAM_ID}
 ENV VITE_TWINE_API_URL=${VITE_TWINE_API_URL}
 RUN npm run build
 
-FROM nginx:1.27-alpine
+FROM nginx:1.31-alpine
 COPY --from=builder /app/dist /usr/share/nginx/html
 EXPOSE 80
