@@ -1215,7 +1215,7 @@ mod tests {
             total_valuation_minor: "500".to_owned(),
             limit: 100,
             offset: 0,
-            products: vec![twine_core::ProductReport {
+            products: vec![ProductReportView {
                 sku: "SKU,1".to_owned(),
                 name: "Widget \"Pro\"".to_owned(),
                 unit_price_minor: "250".to_owned(),
