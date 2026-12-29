@@ -448,7 +448,7 @@ async fn list_movements(
     let (limit, offset) = page_window(total, query.limit, query.offset)?;
 
     let rows = sqlx::query(
-        "SELECT signature, event_ordinal, slot, event_type, schema_version, sku, actor_wallet, quantity_delta::text AS quantity_delta, resulting_stock::text AS resulting_stock, reason_code, external_reference, payload FROM inventory_events WHERE cluster = $1 AND store_address = $2 AND ($3::text IS NULL OR sku = $3) ORDER BY slot DESC, event_ordinal DESC LIMIT $4 OFFSET $5",
+        "SELECT signature, event_ordinal, slot, event_type, schema_version, sku, actor_wallet, quantity_delta::text AS quantity_delta, resulting_stock::text AS resulting_stock, reason_code, external_reference, payload FROM inventory_events WHERE cluster = $1 AND store_address = $2 AND ($3::text IS NULL OR sku = $3) ORDER BY slot DESC, event_ordinal DESC, id DESC LIMIT $4 OFFSET $5",
     )
     .bind(&state.cluster)
     .bind(store.to_string())
