@@ -69,13 +69,13 @@ export default function App() {
   const store = useMemo(() => storeAddress ? new PublicKey(storeAddress) : null, [storeAddress]);
 
   const refresh = useCallback(async (activeToken: string, activeStore: string) => {
-    const [productPage, movementPage, inventoryReport] = await Promise.all([
+    const [productPage, movementPage, inventoryReport, indexerHealth] = await Promise.all([
       api<Page<Product>>("/v1/stores/" + activeStore + "/products?limit=100", activeToken),
       api<Page<Movement>>("/v1/stores/" + activeStore + "/movements?limit=100", activeToken),
       api<{ product_count: number; total_units: number; total_valuation_minor: number }>("/v1/stores/" + activeStore + "/report", activeToken),
-      api<IndexerStatus>("/v1/stores/" + activeStore + "/indexing-status", activeToken),
+      api<IndexerStatus>("/v1/stores/" + activeStore + "/indexing-status", activeToken).catch(() => null),
     ]);
-    setProducts(productPage.items); setMovements(movementPage.items); setReport(inventoryReport); setIndexerStatus(indexerStatus);
+    setProducts(productPage.items); setMovements(movementPage.items); setReport(inventoryReport); setIndexerStatus(indexerHealth);
   }, []);
 
   useEffect(() => {
