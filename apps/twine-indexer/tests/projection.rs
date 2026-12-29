@@ -144,17 +144,15 @@ async fn terminating_lease_backend_rolls_back_projection_and_allows_takeover(
     let mut contender = PgConnection::connect(&database_url).await?;
     let mut terminator = PgConnection::connect(&database_url).await?;
 
-    let leader_acquired: bool = sqlx::query_scalar(
-        "SELECT pg_try_advisory_lock(hashtextextended($1, 0))",
-    )
+    let leader_acquired: bool =
+        sqlx::query_scalar("SELECT pg_try_advisory_lock(hashtextextended($1, 0))")
     .bind(&lock_key)
     .fetch_one(&mut leader)
     .await?;
     assert!(leader_acquired);
 
-    let contender_before_failure: bool = sqlx::query_scalar(
-        "SELECT pg_try_advisory_lock(hashtextextended($1, 0))",
-    )
+    let contender_before_failure: bool =
+        sqlx::query_scalar("SELECT pg_try_advisory_lock(hashtextextended($1, 0))")
     .bind(&lock_key)
     .fetch_one(&mut contender)
     .await?;
@@ -203,9 +201,8 @@ async fn terminating_lease_backend_rolls_back_projection_and_allows_takeover(
         "a transaction on the terminated lease backend must not commit"
     );
 
-    let contender_after_failure: bool = sqlx::query_scalar(
-        "SELECT pg_try_advisory_lock(hashtextextended($1, 0))",
-    )
+    let contender_after_failure: bool =
+        sqlx::query_scalar("SELECT pg_try_advisory_lock(hashtextextended($1, 0))")
     .bind(&lock_key)
     .fetch_one(&mut contender)
     .await?;
