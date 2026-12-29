@@ -399,12 +399,17 @@ fn csv_escape(value: &str) -> String {
     format!("\"{}\"", value.replace("\"", "\"\""))
 }
 
-
-fn verify_wallet_signature(wallet: Pubkey, message: &str, encoded_signature: &str) -> Result<(), ApiError> {
+fn verify_wallet_signature(
+    wallet: Pubkey,
+    message: &str,
+    encoded_signature: &str,
+) -> Result<(), ApiError> {
     let signature = Signature::from_str(encoded_signature)
         .map_err(|_| ApiError::BadRequest("invalid wallet signature encoding".to_owned()))?;
     if !signature.verify(wallet.as_ref(), message.as_bytes()) {
-        return Err(ApiError::Unauthorized("wallet signature verification failed".to_owned()));
+        return Err(ApiError::Unauthorized(
+            "wallet signature verification failed".to_owned(),
+        ));
     }
     Ok(())
 }
@@ -628,14 +633,19 @@ mod tests {
         let message = "Sign in to Twine\\nNonce: test";
         let signature = signer.sign_message(message.as_bytes());
         assert!(verify_wallet_signature(signer.pubkey(), message, &signature.to_string()).is_ok());
-        assert!(verify_wallet_signature(Pubkey::new_unique(), message, &signature.to_string()).is_err());
+        assert!(
+            verify_wallet_signature(Pubkey::new_unique(), message, &signature.to_string()).is_err()
+        );
     }
 
     #[test]
     fn missing_and_expired_bearer_tokens_are_rejected() {
         let state = test_state("unit-test-secret-with-sufficient-entropy");
         let headers = axum::http::HeaderMap::new();
-        assert!(matches!(authenticated_wallet(&headers, &state), Err(ApiError::Unauthorized(_))));
+        assert!(matches!(
+            authenticated_wallet(&headers, &state),
+            Err(ApiError::Unauthorized(_))
+        ));
 
         let claims = Claims {
             sub: Pubkey::new_unique().to_string(),
@@ -646,10 +656,17 @@ mod tests {
             &Header::default(),
             &claims,
             &EncodingKey::from_secret(state.jwt_secret.as_bytes()),
-        ).unwrap();
+        )
+        .unwrap();
         let mut expired_headers = axum::http::HeaderMap::new();
-        expired_headers.insert(header::AUTHORIZATION, format!("Bearer {token}").parse().unwrap());
-        assert!(matches!(authenticated_wallet(&expired_headers, &state), Err(ApiError::Unauthorized(_))));
+        expired_headers.insert(
+            header::AUTHORIZATION,
+            format!("Bearer {token}").parse().unwrap(),
+        );
+        assert!(matches!(
+            authenticated_wallet(&expired_headers, &state),
+            Err(ApiError::Unauthorized(_))
+        ));
     }
 
     #[test]
@@ -664,5 +681,4 @@ mod tests {
         }
         assert!(!allow_rate_limit(&state, "127.0.0.1", true));
     }
-
 }
