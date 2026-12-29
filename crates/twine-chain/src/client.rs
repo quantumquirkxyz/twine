@@ -1,7 +1,11 @@
 //! Blocking Solana RPC client bridged into async callers.
 
 use crate::ChainError;
-use solana_client::{\n    rpc_client::RpcClient,\n    rpc_config::RpcProgramAccountsConfig,\n    rpc_filter::{Memcmp, RpcFilterType},\n};
+use solana_client::{
+    rpc_client::RpcClient,
+    rpc_config::RpcProgramAccountsConfig,
+    rpc_filter::{Memcmp, RpcFilterType},
+};
 use solana_sdk::{
     account::Account,
     hash::Hash,
@@ -21,10 +25,15 @@ pub struct ChainClient {
 
 impl ChainClient {
     pub fn new(rpc_url: impl Into<String>, program_id: Pubkey) -> Self {
-        Self { rpc: Arc::new(RpcClient::new(rpc_url.into())), program_id }
+        Self {
+            rpc: Arc::new(RpcClient::new(rpc_url.into())),
+            program_id,
+        }
     }
 
-    pub fn program_id(&self) -> Pubkey { self.program_id }
+    pub fn program_id(&self) -> Pubkey {
+        self.program_id
+    }
 
     pub async fn get_account(&self, address: Pubkey) -> Result<Account, ChainError> {
         let rpc = Arc::clone(&self.rpc);
@@ -83,7 +92,8 @@ impl ChainClient {
     ) -> Result<Signature, ChainError> {
         let rpc = Arc::clone(&self.rpc);
         tokio::task::spawn_blocking(move || {
-            let blockhash = rpc.get_latest_blockhash()
+            let blockhash = rpc
+                .get_latest_blockhash()
                 .map_err(|error| ChainError(format!("get latest blockhash: {error}")))?;
             let transaction = Transaction::new_signed_with_payer(
                 &[instruction],
