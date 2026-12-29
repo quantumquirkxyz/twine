@@ -21,10 +21,13 @@ twine store init
 twine manager add <STORE_PUBKEY> <MANAGER_PUBKEY>
 twine manager remove <STORE_PUBKEY> <MANAGER_PUBKEY>
 twine product register <STORE_PUBKEY> <SKU> <NAME> <PRICE_MINOR>
+twine product update <STORE_PUBKEY> <SKU> <NAME> <PRICE_MINOR>
 twine product delete <STORE_PUBKEY> <SKU>
 twine stock add <STORE_PUBKEY> <SKU> <QUANTITY>
 twine stock remove <STORE_PUBKEY> <SKU> <QUANTITY>
 ```
+
+Product updates change the display name and integer-minor-unit price. SKU is immutable because it is part of the Product PDA seed. The update instruction is authorized by the same live on-chain owner/manager check as stock operations.
 
 The wallet keypair is the transaction signer and fee payer. The program enforces owner/manager permissions, SKU, price, and stock invariants. Product prices are integer minor units; the currency and decimal convention must be agreed by the integrating application.
 
