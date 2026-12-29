@@ -144,20 +144,18 @@ async fn terminating_lease_backend_rolls_back_projection_and_allows_takeover(
     let mut contender = PgConnection::connect(&database_url).await?;
     let mut terminator = PgConnection::connect(&database_url).await?;
 
-    let leader_acquired: bool = sqlx::query_scalar(
-        "SELECT pg_try_advisory_lock(hashtextextended($1, 0))",
-    )
-    .bind(&lock_key)
-    .fetch_one(&mut leader)
-    .await?;
+    let leader_acquired: bool =
+        sqlx::query_scalar("SELECT pg_try_advisory_lock(hashtextextended($1, 0))")
+            .bind(&lock_key)
+            .fetch_one(&mut leader)
+            .await?;
     assert!(leader_acquired);
 
-    let contender_before_failure: bool = sqlx::query_scalar(
-        "SELECT pg_try_advisory_lock(hashtextextended($1, 0))",
-    )
-    .bind(&lock_key)
-    .fetch_one(&mut contender)
-    .await?;
+    let contender_before_failure: bool =
+        sqlx::query_scalar("SELECT pg_try_advisory_lock(hashtextextended($1, 0))")
+            .bind(&lock_key)
+            .fetch_one(&mut contender)
+            .await?;
     assert!(!contender_before_failure);
 
     let backend_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
@@ -203,12 +201,11 @@ async fn terminating_lease_backend_rolls_back_projection_and_allows_takeover(
         "a transaction on the terminated lease backend must not commit"
     );
 
-    let contender_after_failure: bool = sqlx::query_scalar(
-        "SELECT pg_try_advisory_lock(hashtextextended($1, 0))",
-    )
-    .bind(&lock_key)
-    .fetch_one(&mut contender)
-    .await?;
+    let contender_after_failure: bool =
+        sqlx::query_scalar("SELECT pg_try_advisory_lock(hashtextextended($1, 0))")
+            .bind(&lock_key)
+            .fetch_one(&mut contender)
+            .await?;
     assert!(
         contender_after_failure,
         "the lease must be available after the owner backend terminates"
@@ -239,12 +236,10 @@ async fn terminating_lease_backend_rolls_back_projection_and_allows_takeover(
     assert_eq!(event_count, 0);
     assert_eq!(cursor_count, 0);
 
-    let _ = sqlx::query_scalar::<_, bool>(
-        "SELECT pg_advisory_unlock(hashtextextended($1, 0))",
-    )
-    .bind(&lock_key)
-    .fetch_one(&mut contender)
-    .await?;
+    let _ = sqlx::query_scalar::<_, bool>("SELECT pg_advisory_unlock(hashtextextended($1, 0))")
+        .bind(&lock_key)
+        .fetch_one(&mut contender)
+        .await?;
     terminator.close().await?;
     pool.close().await;
     Ok(())
