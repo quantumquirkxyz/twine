@@ -712,7 +712,9 @@ fn decode_product_account(
         || sku.trim() != sku
         || sku.as_bytes().len() > 32
         || sku.chars().any(char::is_control)
-        || sku.chars().any(|ch| ch.to_uppercase().to_string() != ch.to_string())
+        || sku
+            .chars()
+            .any(|ch| ch.to_uppercase().to_string() != ch.to_string())
         || name.trim().is_empty()
         || name.as_bytes().len() > 64
         || price_minor == 0
@@ -1156,8 +1158,7 @@ mod tests {
 
         let mut invalid_bump_body = body.clone();
         invalid_bump_body[72] = bump.wrapping_add(1);
-        let mut invalid_bump_account =
-            Sha256::digest(b"account:Product")[..8].to_vec();
+        let mut invalid_bump_account = Sha256::digest(b"account:Product")[..8].to_vec();
         invalid_bump_account.extend_from_slice(&invalid_bump_body);
         assert!(decode_product_account(
             &product.to_string(),
