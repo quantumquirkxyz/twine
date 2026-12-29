@@ -52,7 +52,11 @@ export default function App() {
   const [storeExists, setStoreExists] = useState<boolean | null>(null);
   const [role, setRole] = useState<Role | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
+  const [productTotal, setProductTotal] = useState(0);
+  const [productOffset, setProductOffset] = useState(0);
   const [movements, setMovements] = useState<Movement[]>([]);
+  const [movementTotal, setMovementTotal] = useState(0);
+  const [movementOffset, setMovementOffset] = useState(0);
   const [indexerStatus, setIndexerStatus] = useState<IndexerStatus | null>(null);
   const [report, setReport] = useState<{ product_count: number; total_units: string; total_valuation_minor: string } | null>(null);
   const [sku, setSku] = useState("");
@@ -71,14 +75,14 @@ export default function App() {
   const [error, setError] = useState("");
   const store = useMemo(() => storeAddress ? new PublicKey(storeAddress) : null, [storeAddress]);
 
-  const refresh = useCallback(async (activeToken: string, activeStore: string) => {
+  const refresh = useCallback(async (activeToken: string, activeStore: string, nextProductOffset = 0, nextMovementOffset = 0) => {
     const [productPage, movementPage, inventoryReport, indexerHealth] = await Promise.all([
-      api<Page<Product>>("/v1/stores/" + activeStore + "/products?limit=100", activeToken),
-      api<Page<Movement>>("/v1/stores/" + activeStore + "/movements?limit=100", activeToken),
+      api<Page<Product>>("/v1/stores/" + activeStore + "/products?limit=100&offset=" + nextProductOffset, activeToken),
+      api<Page<Movement>>("/v1/stores/" + activeStore + "/movements?limit=100&offset=" + nextMovementOffset, activeToken),
       api<{ product_count: number; total_units: string; total_valuation_minor: string }>("/v1/stores/" + activeStore + "/report", activeToken),
       api<IndexerStatus>("/v1/stores/" + activeStore + "/indexing-status", activeToken).catch(() => null),
     ]);
-    setProducts(productPage.items); setMovements(movementPage.items); setReport(inventoryReport); setIndexerStatus(indexerHealth);
+    setProducts(productPage.items); setProductTotal(productPage.total); setProductOffset(productPage.offset);\n    setMovements(movementPage.items); setMovementTotal(movementPage.total); setMovementOffset(movementPage.offset);\n    setReport(inventoryReport); setIndexerStatus(indexerHealth);
   }, []);
 
   useEffect(() => {
@@ -86,7 +90,7 @@ export default function App() {
     async function authenticate() {
       if (!publicKey || !connected) {
         setToken(""); setStoreAddress(""); setStoreInput(""); setStoreReady(null); setStoreExists(null); setRole(null);
-        setProducts([]); setMovements([]); setReport(null); setIndexerStatus(null); setStatus("Connect a wallet to begin.");
+        setProducts([]); setProductTotal(0); setProductOffset(0); setMovements([]); setMovementTotal(0); setMovementOffset(0); setReport(null); setIndexerStatus(null); setStatus("Connect a wallet to begin.");
         return;
       }
       if (!signMessage) { setError("The connected wallet does not support message signing."); return; }
@@ -287,11 +291,15 @@ export default function App() {
         <div className="metric"><span>Inventory valuation</span><strong>{report ? formatInteger(report.total_valuation_minor) : "—"}</strong><small>minor currency units</small></div>
         <div className="metric"><span>Store role</span><strong>{role ?? "—"}</strong></div>
       </section>
-      <section className="panel"><div className="section-head"><div><h2>Product catalog</h2><p>Authoritative product data from the Store's Product PDAs.</p></div><span className="pill">{products.length} loaded</span></div>
+      <section className="panel"><div className="section-head"><div><h2>Product catalog</h2><p>Authoritative product data from the Store's Product PDAs.</p></div><span className="pill">{productTotal} total · {productOffset + 1}–{Math.min(productOffset + products.length, productTotal)} shown</span></div>
         <div className="table-wrap"><table><thead><tr><th>SKU</th><th>Product</th><th>Unit price</th><th>Stock</th><th>Actions</th></tr></thead><tbody>
           {products.map(product => <tr key={product.address}><td className="mono">{product.sku}</td><td>{product.name}</td><td>{formatInteger(product.price_minor)}</td><td>{formatInteger(product.stock)}</td><td><button className="quiet" disabled={busy || BigInt(product.stock) !== 0n} onClick={() => void deleteProduct(product.sku)}>Delete</button></td></tr>)}
           {products.length === 0 && <tr><td colSpan={5} className="empty">No products registered.</td></tr>}
         </tbody></table></div>
+        <div className="button-row pagination">
+          <button className="secondary" disabled={busy || productOffset === 0} onClick={() => void refresh(token, storeAddress, Math.max(0, productOffset - 100), movementOffset)}>Previous products</button>
+          <button className="secondary" disabled={busy || productOffset + products.length >= productTotal} onClick={() => void refresh(token, storeAddress, productOffset + 100, movementOffset)}>Next products</button>
+        </div>
       </section>
       <div className="forms-grid">
         <section className="panel"><h2>Register product</h2><form onSubmit={registerProduct}>
@@ -315,11 +323,15 @@ export default function App() {
           <div className="button-row"><button disabled={busy}>Add manager</button><button className="secondary" type="button" disabled={busy || !managerAddress} onClick={() => void changeManager(false)}>Remove manager</button></div>
         </form><small>Owner-only action. Membership is checked by the Anchor program.</small></section>}
       </div>
-      <section className="panel"><div className="section-head"><div><h2>Movement history</h2><p>Confirmed events from PostgreSQL. {indexerStatus ? "Indexed slot " + indexerStatus.last_indexed_slot + " · lag " + indexerStatus.indexing_lag_slots + " slots · stock mismatches " + indexerStatus.event_projection_mismatches : "Indexer status is not available yet."}</p></div><button className="secondary" disabled={busy} onClick={() => void refresh(token, storeAddress)}>Refresh</button></div>
+      <section className="panel"><div className="section-head"><div><h2>Movement history</h2><p>{movementTotal} total · {movementOffset + 1}–{Math.min(movementOffset + movements.length, movementTotal)} shown. Confirmed events from PostgreSQL. {indexerStatus ? "Indexed slot " + indexerStatus.last_indexed_slot + " · lag " + indexerStatus.indexing_lag_slots + " slots · stock mismatches " + indexerStatus.event_projection_mismatches : "Indexer status is not available yet."}</p></div><button className="secondary" disabled={busy} onClick={() => void refresh(token, storeAddress, productOffset, movementOffset)}>Refresh</button></div>
         <div className="table-wrap"><table><thead><tr><th>Slot</th><th>SKU</th><th>Event</th><th>Delta</th><th>Stock after</th><th>Reason</th><th>Actor</th><th>Reference</th></tr></thead><tbody>
           {movements.map((movement, index) => <tr key={movement.signature + ":" + movement.event_ordinal + ":" + index}><td>{movement.slot}</td><td className="mono">{movement.sku ?? "—"}</td><td>{movement.event_type}</td><td>{movement.quantity_delta ?? "—"}</td><td>{movement.resulting_stock ?? "—"}</td><td>{movement.reason_code ?? "—"}</td><td className="mono">{movement.actor_wallet ? movement.actor_wallet.slice(0, 8) + "…" : "—"}</td><td>{movement.external_reference ?? "—"}</td></tr>)}
           {movements.length === 0 && <tr><td colSpan={8} className="empty">No indexed movements yet.</td></tr>}
         </tbody></table></div>
+        <div className="button-row pagination">
+          <button className="secondary" disabled={busy || movementOffset === 0} onClick={() => void refresh(token, storeAddress, productOffset, Math.max(0, movementOffset - 100))}>Previous movements</button>
+          <button className="secondary" disabled={busy || movementOffset + movements.length >= movementTotal} onClick={() => void refresh(token, storeAddress, productOffset, movementOffset + 100)}>Next movements</button>
+        </div>
       </section>
     </>}
     <footer>Twine · Solana accounts are authoritative · PostgreSQL is a rebuildable read model</footer>
