@@ -184,6 +184,7 @@ fn complete_policy_pipeline_replays_deterministically() {
 
     let mut filled = audit.clone();
     filled.sequence = 2;
+    filled.event_id = "event-execution".to_owned();
     filled.preceding_acceptance = Some(AcceptanceEvidence {
         schema_version: audit.schema_version,
         event_id: audit.event_id.clone(),
@@ -207,16 +208,14 @@ fn complete_policy_pipeline_replays_deterministically() {
     };
     let replayed_filled: AuditEvent =
         serde_json::from_str(&serde_json::to_string(&filled).unwrap()).unwrap();
-    assert_eq!(
-        replayed_filled.validate_against(
-            SupportedVersions::CURRENT,
-            &proposal,
-            &decision,
-            1_800_000_000,
-            Some(&audit)
-        ),
-        Ok(())
+    let filled_result = replayed_filled.validate_against(
+        SupportedVersions::CURRENT,
+        &proposal,
+        &decision,
+        1_800_000_000,
+        Some(&audit),
     );
+    assert_eq!(filled_result, Ok(()), "{filled_result:?}");
 }
 
 #[test]

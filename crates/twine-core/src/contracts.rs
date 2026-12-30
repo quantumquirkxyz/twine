@@ -300,6 +300,7 @@ impl CommandEnvelope {
                 .authorization
                 .map_or_else(|| fallback_authorization(self), Clone::clone),
             rejection_evidence,
+            nonce_reserved: matches!(outcome, DecisionOutcome::Approved),
             outcome,
         }
     }
@@ -751,6 +752,7 @@ pub struct Decision {
     pub capability: CapabilityGrant,
     pub authorization: AuthorizationGrant,
     pub rejection_evidence: RejectionEvidence,
+    pub nonce_reserved: bool,
     pub outcome: DecisionOutcome,
 }
 
@@ -799,7 +801,22 @@ impl Decision {
         now_epoch_seconds: u64,
     ) -> Result<(), RejectionReason> {
         self.validate_version(supported)?;
-        proposal.validate(supported)?;
+        let malformed_rejection = matches!(
+            self.outcome,
+            DecisionOutcome::Rejected {
+                reason: RejectionReason::MalformedCommand
+            }
+        );
+        if !malformed_rejection {
+            proposal.validate(supported)?;
+        } else {
+            proposal.validate_version(supported)?;
+            if !bounded(&proposal.proposal_id, MAX_IDENTIFIER_BYTES)
+                || !bounded(&proposal.correlation_id, MAX_IDENTIFIER_BYTES)
+            {
+                return Err(RejectionReason::MalformedCommand);
+            }
+        }
         if self.schema_version != proposal.schema_version {
             return Err(RejectionReason::UnsupportedVersion {
                 requested: self.schema_version,
@@ -932,6 +949,9 @@ impl Decision {
             {
                 return Err(RejectionReason::InvalidScope);
             }
+        }
+        if matches!(self.outcome, DecisionOutcome::Approved) && !self.nonce_reserved {
+            return Err(RejectionReason::DuplicateNonce);
         }
         if matches!(self.outcome, DecisionOutcome::Approved)
             && (!self
@@ -1122,6 +1142,7 @@ impl AuditEvent {
             (DecisionOutcome::Approved, Event::CommandAccepted { .. })
                 if self.sequence == 1
                     && self.preceding_acceptance.is_none()
+                    && decision.nonce_reserved
                     && decision.policy.allowed
                     && decision.risk.allowed
                     && decision.capability.allows(
@@ -1140,6 +1161,7 @@ impl AuditEvent {
             (DecisionOutcome::Approved, Event::ExecutionCompleted { outcome, .. })
                 if decision.policy.allowed
                     && decision.risk.allowed
+                    && decision.nonce_reserved
                     && decision.capability.allows(
                         &proposal.command.scope,
                         "submit_order",
@@ -1160,6 +1182,7 @@ impl AuditEvent {
                                 None,
                             )
                             .is_ok()
+                            && prior.event_id != self.event_id
                             && prior
                                 .sequence
                                 .checked_add(1)
@@ -1454,6 +1477,7 @@ mod tests {
             capability: capability_for(&proposal.command),
             authorization: authorization_for(&proposal.command),
             rejection_evidence: RejectionEvidence::default(),
+            nonce_reserved: true,
             outcome: DecisionOutcome::Approved,
         };
         assert_eq!(proposal.validate(SupportedVersions::CURRENT), Ok(()));
@@ -1496,6 +1520,7 @@ mod tests {
             capability: capability_for(&proposal.command),
             authorization: authorization_for(&proposal.command),
             rejection_evidence: RejectionEvidence::default(),
+            nonce_reserved: false,
             outcome: DecisionOutcome::Rejected {
                 reason: RejectionReason::PolicyDenied,
             },
@@ -1621,6 +1646,7 @@ mod tests {
             capability: capability_for(&proposal.command),
             authorization: authorization_for(&proposal.command),
             rejection_evidence: RejectionEvidence::default(),
+            nonce_reserved: true,
             outcome: DecisionOutcome::Approved,
         };
         assert_eq!(
