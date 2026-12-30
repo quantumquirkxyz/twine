@@ -140,6 +140,14 @@ fn complete_policy_pipeline_replays_deterministically() {
     );
     let mut denied = decision.clone();
     denied.policy.allowed = false;
+    assert_eq!(
+        denied.validate(
+            SupportedVersions::CURRENT,
+            &replayed_proposal,
+            1_800_000_000
+        ),
+        Err(twine_core::RejectionReason::PolicyDenied)
+    );
     assert!(replayed_audit
         .validate_against(
             SupportedVersions::CURRENT,

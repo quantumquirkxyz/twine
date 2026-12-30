@@ -714,6 +714,14 @@ impl Decision {
         {
             return Err(RejectionReason::DigestMismatch);
         }
+        if matches!(self.outcome, DecisionOutcome::Approved) {
+            if !self.policy.allowed {
+                return Err(RejectionReason::PolicyDenied);
+            }
+            if !self.risk.allowed {
+                return Err(RejectionReason::RiskDenied);
+            }
+        }
         Ok(())
     }
 
@@ -859,7 +867,15 @@ impl AuditEvent {
                     reason: event_reason,
                     ..
                 },
-            ) if decision_reason == event_reason => Ok(()),
+            ) if decision_reason == event_reason
+                && match decision_reason {
+                    RejectionReason::PolicyDenied => !decision.policy.allowed,
+                    RejectionReason::RiskDenied => !decision.risk.allowed,
+                    _ => true,
+                } =>
+            {
+                Ok(())
+            }
             _ => Err(RejectionReason::MalformedCommand),
         }
     }
@@ -1133,7 +1149,7 @@ mod tests {
             command_digest: proposal.command.command_digest.clone(),
             input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
             expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
-            policy: policy_for(&proposal.command, true),
+            policy: policy_for(&proposal.command, false),
             risk: risk_for(&proposal.command),
             outcome: DecisionOutcome::Rejected {
                 reason: RejectionReason::PolicyDenied,
