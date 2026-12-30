@@ -12,7 +12,8 @@
   "sourceDigests": {
     "README": "sha256:38ecc7c3a063b0ef3f81790e66ba5789c88114763afd45a09e04e1d4c777fb6a",
     "CONTEXT": "sha256:b28cf8bca0b56037639066efaebb0f21e01607f94c4970a68524ab8db6276915",
-    "ROADMAP": "sha256:c71a2d7e13b88c41379753969b0214977e95c69dda7bf539ab5f12f6d944e320"
+    "ROADMAP": "sha256:c71a2d7e13b88c41379753969b0214977e95c69dda7bf539ab5f12f6d944e320",
+    "ARCHITECTURE": "sha256:2520ca4882e59af6eb3ee0e35c6fea2818f4f1492d0d832b5d39ccd3ca663dd7"
   },
   "fixedPoint": {
     "repository": "quantumquirkxyz/twine",
@@ -105,6 +106,24 @@
         "parent": 45,
         "url": "https://github.com/quantumquirkxyz/twine/issues/51"
       }
-    ]
+    ],
+    "refinement": {
+      "artifact": ".agents/skills/platform/artifacts/automatic-refinement/twine-platform-repair.json",
+      "status": "refined-awaiting-review",
+      "connectivity": {
+        "externalClient": "Python HTTP/JSON client",
+        "adapter": "Ethereum Sepolia read-only market-data adapter",
+        "negotiation": "explicit major/minor compatibility with fail-closed unsupported versions"
+      },
+      "execution": {
+        "deployment": "isolated self-hosted Linux container on Kubernetes",
+        "authority": "one strategy, one account, one venue; deny-by-default",
+        "approvers": [
+          "project owner",
+          "independent security reviewer"
+        ],
+        "quorum": 2
+      }
+    }
   }
 }

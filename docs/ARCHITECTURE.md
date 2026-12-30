@@ -140,6 +140,69 @@ sequenceDiagram
 
 The indexer lease is keyed by cluster and program ID. Polling and reconciliation health are tracked independently so success in one subsystem cannot clear an error in the other. The worker fails closed if its lease connection is lost.
 
+## Platform target: auditable agent-assisted trading
+
+The inventory vertical above is the current reference implementation. The
+target platform adds an explicit control-plane boundary rather than granting
+agents direct access to wallets, funds, or venue execution:
+
+```mermaid
+flowchart LR
+  A[Untrusted agent] -->|typed proposal| C[Command boundary]
+  C --> P[Policy]
+  P --> R[Risk]
+  R --> Z[Capability and authorization]
+  Z --> E[Paper or venue adapter]
+  E --> O[Execution outcome]
+  C --> T[(Audit trail)]
+  P --> T
+  R --> T
+  Z --> T
+  E --> T
+  O --> T
+```
+
+### Authority and time binding
+
+Every executable command must be bound to an immutable command digest,
+correlation identifier, account and venue scope, an input snapshot identity, a
+nonce or monotonic execution identity, and an expiry. Policy and risk decisions
+must verify the same binding immediately before execution. A stale decision,
+changed snapshot, duplicate nonce, or mismatched digest is rejected.
+
+Capabilities are deny-by-default and scoped to an agent, strategy, account,
+venue, action set, and expiry. Delegation is explicit. Revocation is checked at
+the execution boundary and propagates before a subsequent command can execute.
+
+### Paper/live separation
+
+Paper mode cannot select or reach a live adapter. Live capability is absent by
+default, requires an independently approved deployment configuration, and is
+isolated by adapter allowlists and network boundaries. Paper-mode tests must
+prove both command-level rejection and deployment-level isolation. No planning
+or implementation issue enables live-funds authority by itself.
+
+### Risk and audit contract
+
+Risk checks must define exposure aggregation, stale-data handling, slippage,
+leverage, loss, concurrency reservations, and rejection behavior before a live
+scope is considered. Audit records must provide trusted ordering, tamper
+evidence, access control, retention, redaction, export integrity, and replay
+completeness.
+
+Adapters must validate returned fills, enforce idempotency, isolate credentials,
+and define timeout and retry semantics. External clients and venues integrate
+through versioned contracts; core policy and risk invariants remain in Rust.
+
+### Readiness gate
+
+Live-trading readiness is a separate, independently reviewed decision. Its
+evidence package must include deployment and rollback rehearsals, approval
+roles and quorum, residual-risk owners and expiry, key-compromise handling,
+partial-fill and duplicate-submission behavior, chain reorganization handling,
+emergency shutdown, observability, and incident procedures. Passing a test or
+closing an issue is not itself approval to enable live authority.
+
 ## Deployment topology
 
 A production deployment should separate the API, indexer, and database operationally. Use a managed PostgreSQL service with migrations and backups, shared challenge/rate-limit storage for multiple API replicas, a dedicated RPC provider, TLS termination, secret management, structured logs, metrics, and alerting. Localnet remains the default developer environment until a real program ID and deployment process are approved.
