@@ -812,7 +812,10 @@ fn nonce_receipt(account: &str, venue: &str, nonce: u64) -> String {
 }
 
 fn execution_event_id(acceptance_event_id: &str) -> String {
-    format!("{acceptance_event_id}:execution")
+    canonical_identifier(
+        &format!("{acceptance_event_id}:execution"),
+        MAX_IDENTIFIER_BYTES,
+    )
 }
 
 #[cfg(test)]
@@ -1083,6 +1086,22 @@ impl Decision {
         now_epoch_seconds: u64,
         registry: &NonceRegistry,
     ) -> Result<(), RejectionReason> {
+        if matches!(self.outcome, DecisionOutcome::Rejected { .. })
+            && !matches!(
+                self.outcome,
+                DecisionOutcome::Rejected {
+                    reason: RejectionReason::DuplicateNonce
+                }
+            )
+            && self.reservation_receipt
+                != nonce_receipt(
+                    &proposal.command.scope.account,
+                    &proposal.command.scope.venue,
+                    proposal.command.nonce,
+                )
+        {
+            return Err(RejectionReason::DuplicateNonce);
+        }
         self.validate_unbound(supported, proposal, now_epoch_seconds, true)?;
         if matches!(self.outcome, DecisionOutcome::Approved)
             && !registry.contains_receipt(
