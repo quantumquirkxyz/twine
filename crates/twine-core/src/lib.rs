@@ -11,9 +11,9 @@ pub mod store;
 
 pub use buyer::WALK_IN_BUYER;
 pub use contracts::{
-    negotiate_version, AuditEvent, Command, CommandEnvelope, CommandScope, Event, ExecutionMode,
-    ExecutionOutcome, OrderSide, RejectionReason, SubmitOrder, SupportedVersions,
-    CURRENT_SCHEMA_VERSION,
+    negotiate_version, AuditEvent, Command, CommandEnvelope, CommandScope, Decision,
+    DecisionOutcome, Event, ExecutionMode, ExecutionOutcome, OrderSide, Proposal, RejectionReason,
+    SubmitOrder, SupportedVersions, ValidationContext, CURRENT_SCHEMA_VERSION,
 };
 pub use inventory::{Inventory, InventoryError, InventoryItem};
 pub use product::{Product, ProductError, MAX_PRODUCT_NAME_BYTES};

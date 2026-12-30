@@ -6478,7 +6478,6 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "comfy-table",
- "serde_json",
  "sha2 0.11.3",
  "solana-sdk",
  "tokio",
