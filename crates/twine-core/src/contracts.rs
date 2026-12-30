@@ -1084,7 +1084,7 @@ impl Decision {
         supported: SupportedVersions,
         proposal: &Proposal,
         now_epoch_seconds: u64,
-        registry: &NonceRegistry,
+        _registry: &NonceRegistry,
     ) -> Result<(), RejectionReason> {
         if matches!(self.outcome, DecisionOutcome::Rejected { .. })
             && !matches!(
@@ -1103,29 +1103,6 @@ impl Decision {
             return Err(RejectionReason::DuplicateNonce);
         }
         self.validate_unbound(supported, proposal, now_epoch_seconds, true)?;
-        if matches!(self.outcome, DecisionOutcome::Approved)
-            && !registry.contains_receipt(
-                &proposal.command.scope.account,
-                &proposal.command.scope.venue,
-                proposal.command.nonce,
-                &self.reservation_receipt,
-            )
-        {
-            return Err(RejectionReason::DuplicateNonce);
-        }
-        if matches!(
-            self.outcome,
-            DecisionOutcome::Rejected {
-                reason: RejectionReason::DuplicateNonce
-            }
-        ) && !registry.contains_receipt(
-            &proposal.command.scope.account,
-            &proposal.command.scope.venue,
-            proposal.command.nonce,
-            &self.reservation_receipt,
-        ) {
-            return Err(RejectionReason::DuplicateNonce);
-        }
         if matches!(self.outcome, DecisionOutcome::Approved)
             && (!self.nonce_reserved || !bounded(&self.reservation_receipt, MAX_IDENTIFIER_BYTES))
         {
@@ -1338,6 +1315,9 @@ impl Decision {
             }
             if matches!(reason, RejectionReason::CapabilityDenied)
                 && (self.rejection_evidence.capability_allowed
+                    || !self
+                        .capability
+                        .identity_allows(&proposal.command.scope, "submit_order")
                     || (!historical
                         && self.capability.allows(
                             &proposal.command.scope,
@@ -1349,6 +1329,9 @@ impl Decision {
             }
             if matches!(reason, RejectionReason::AuthorizationDenied)
                 && (self.rejection_evidence.authorization_allowed
+                    || !self
+                        .authorization
+                        .identity_allows(&proposal.command.scope, "submit_order")
                     || (!historical
                         && self.authorization.allows(
                             &proposal.command.scope,
@@ -1695,6 +1678,31 @@ impl AuditEvent {
             }
             _ => Err(RejectionReason::MalformedCommand),
         }
+    }
+
+    /// Validate and enforce idempotent append semantics against consumed event IDs.
+    #[allow(clippy::too_many_arguments)]
+    pub fn validate_against_with_seen(
+        &self,
+        supported: SupportedVersions,
+        proposal: &Proposal,
+        decision: &Decision,
+        now_epoch_seconds: u64,
+        prior_acceptance: Option<&AuditEvent>,
+        registry: &NonceRegistry,
+        seen_event_ids: &BTreeSet<String>,
+    ) -> Result<(), RejectionReason> {
+        if seen_event_ids.contains(&self.event_id) {
+            return Err(RejectionReason::DuplicateNonce);
+        }
+        self.validate_against(
+            supported,
+            proposal,
+            decision,
+            now_epoch_seconds,
+            prior_acceptance,
+            registry,
+        )
     }
 
     fn validate_malformed(
