@@ -237,21 +237,30 @@ impl CommandEnvelope {
     ) -> Decision {
         let initial_nonce_seen = context.nonce_seen
             || registry.contains(&self.scope.account, &self.scope.venue, self.nonce);
-        let outcome = if !bounded(proposal_id, MAX_IDENTIFIER_BYTES)
+        let (outcome, reservation_receipt) = if !bounded(proposal_id, MAX_IDENTIFIER_BYTES)
             || !bounded(decision_id, MAX_IDENTIFIER_BYTES)
         {
-            DecisionOutcome::Rejected {
-                reason: RejectionReason::MalformedCommand,
-            }
+            (
+                DecisionOutcome::Rejected {
+                    reason: RejectionReason::MalformedCommand,
+                },
+                nonce_receipt(&self.scope.account, &self.scope.venue, self.nonce),
+            )
         } else {
             match self.validate(supported, context, registry) {
                 Ok(()) => {
                     match registry.register(&self.scope.account, &self.scope.venue, self.nonce) {
-                        Ok(()) => DecisionOutcome::Approved,
-                        Err(reason) => DecisionOutcome::Rejected { reason },
+                        Ok(receipt) => (DecisionOutcome::Approved, receipt),
+                        Err(reason) => (
+                            DecisionOutcome::Rejected { reason },
+                            nonce_receipt(&self.scope.account, &self.scope.venue, self.nonce),
+                        ),
                     }
                 }
-                Err(reason) => DecisionOutcome::Rejected { reason },
+                Err(reason) => (
+                    DecisionOutcome::Rejected { reason },
+                    nonce_receipt(&self.scope.account, &self.scope.venue, self.nonce),
+                ),
             }
         };
         let nonce_seen = initial_nonce_seen
@@ -301,7 +310,7 @@ impl CommandEnvelope {
                 .map_or_else(|| fallback_authorization(self), Clone::clone),
             rejection_evidence,
             nonce_reserved: matches!(outcome, DecisionOutcome::Approved),
-            reservation_receipt: reservation_receipt(self),
+            reservation_receipt,
             outcome,
         }
     }
@@ -524,7 +533,7 @@ impl AuthorizationGrant {
 
 pub trait NonceStore: Send + Sync {
     fn contains(&self, account: &str, venue: &str, nonce: u64) -> bool;
-    fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<(), RejectionReason>;
+    fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<String, RejectionReason>;
 }
 
 #[derive(Debug, Default)]
@@ -540,7 +549,7 @@ impl NonceStore for InMemoryNonceStore {
             .unwrap_or(true)
     }
 
-    fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<(), RejectionReason> {
+    fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<String, RejectionReason> {
         let mut seen = self
             .seen
             .lock()
@@ -548,7 +557,7 @@ impl NonceStore for InMemoryNonceStore {
         if !seen.insert((account.to_owned(), venue.to_owned(), nonce)) {
             return Err(RejectionReason::DuplicateNonce);
         }
-        Ok(())
+        Ok(nonce_receipt(account, venue, nonce))
     }
 }
 
@@ -568,7 +577,12 @@ impl NonceRegistry {
         self.store.contains(account, venue, nonce)
     }
 
-    pub fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<(), RejectionReason> {
+    pub fn register(
+        &self,
+        account: &str,
+        venue: &str,
+        nonce: u64,
+    ) -> Result<String, RejectionReason> {
         if !bounded(account, MAX_SCOPE_BYTES) || !bounded(venue, MAX_SCOPE_BYTES) {
             return Err(RejectionReason::InvalidScope);
         }
@@ -587,10 +601,11 @@ fn bounded(value: &str, max_bytes: usize) -> bool {
 }
 
 fn reservation_receipt(command: &CommandEnvelope) -> String {
-    let input = format!(
-        "{}:{}:{}",
-        command.scope.account, command.scope.venue, command.nonce
-    );
+    nonce_receipt(&command.scope.account, &command.scope.venue, command.nonce)
+}
+
+fn nonce_receipt(account: &str, venue: &str, nonce: u64) -> String {
+    let input = format!("{}:{account}{}:{venue}:{nonce}", account.len(), venue.len());
     Sha256::digest(input.as_bytes())
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -825,6 +840,11 @@ impl Decision {
             if self.proposal_id != proposal.proposal_id
                 || self.command_id != proposal.command.command_id
                 || self.correlation_id != proposal.correlation_id
+                || self.scope != proposal.command.scope
+                || self.nonce != proposal.command.nonce
+                || self.command_digest != proposal.command.command_digest
+                || self.input_snapshot_digest != proposal.command.input_snapshot_digest
+                || self.expires_at_epoch_seconds != proposal.command.expires_at_epoch_seconds
             {
                 return Err(RejectionReason::DigestMismatch);
             }
@@ -879,7 +899,6 @@ impl Decision {
             || self.nonce != proposal.command.nonce
             || self.command_digest != proposal.command.command_digest
             || self.input_snapshot_digest != proposal.command.input_snapshot_digest
-            || self.expires_at_epoch_seconds != proposal.command.expires_at_epoch_seconds
         {
             return Err(RejectionReason::DigestMismatch);
         }
@@ -1283,6 +1302,10 @@ impl AuditEvent {
             || self.decision_id != decision.decision_id
             || self.command_id != proposal.command.command_id
             || self.correlation_id != proposal.correlation_id
+            || self.scope != proposal.command.scope
+            || self.nonce != proposal.command.nonce
+            || self.command_digest != proposal.command.command_digest
+            || self.input_snapshot_digest != proposal.command.input_snapshot_digest
         {
             return Err(RejectionReason::DigestMismatch);
         }
@@ -1761,18 +1784,16 @@ mod tests {
     #[test]
     fn nonce_registry_rejects_duplicate_scope_nonce() {
         let registry = NonceRegistry::default();
-        assert_eq!(
-            registry.register("paper-account", "solana-paper", 7),
-            Ok(())
-        );
+        assert!(registry
+            .register("paper-account", "solana-paper", 7)
+            .is_ok());
         assert_eq!(
             registry.register("paper-account", "solana-paper", 7),
             Err(RejectionReason::DuplicateNonce)
         );
-        assert_eq!(
-            registry.register("other-account", "solana-paper", 7),
-            Ok(())
-        );
+        assert!(registry
+            .register("other-account", "solana-paper", 7)
+            .is_ok());
     }
 
     #[test]
