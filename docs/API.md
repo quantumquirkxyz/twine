@@ -2,6 +2,20 @@
 
 All request and response bodies use JSON unless a report is explicitly requested as CSV.
 
+## Foundation command/event contracts
+
+The Rust `twine-core::contracts` module defines the versioned control-plane
+envelope used by proposals and downstream decisions. A command includes
+`schema_version`, `command_id`, `correlation_id`, account/venue/mode scope,
+snapshot identity, nonce, expiry, and a typed payload. Events retain the
+command
+and correlation identifiers for audit reconstruction. Contract consumers must
+negotiate a supported schema range and use the stable rejection code rather
+than display text.
+
+The initial contract supports only `backtest` and `paper` modes. It does not
+grant live-funds authority or represent a live execution command.
+
 ## Wallet authentication
 
 1. Send `POST /v1/auth/challenge` with `{"wallet":"<base58-pubkey>"}`.

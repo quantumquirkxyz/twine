@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod buyer;
+pub mod contracts;
 pub mod inventory;
 pub mod product;
 pub mod report;
@@ -9,6 +10,11 @@ pub mod sku;
 pub mod store;
 
 pub use buyer::WALK_IN_BUYER;
+pub use contracts::{
+    negotiate_version, AuditEvent, Command, CommandEnvelope, CommandScope, Event, ExecutionMode,
+    ExecutionOutcome, OrderSide, RejectionReason, SubmitOrder, SupportedVersions,
+    CURRENT_SCHEMA_VERSION,
+};
 pub use inventory::{Inventory, InventoryError, InventoryItem};
 pub use product::{Product, ProductError, MAX_PRODUCT_NAME_BYTES};
 pub use report::{InventoryReport, ProductReport, ReportError};
