@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::fmt;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// The first wire-compatible command/event schema.
 pub const CURRENT_SCHEMA_VERSION: u16 = 1;
@@ -280,6 +280,12 @@ impl CommandEnvelope {
             risk: context
                 .risk
                 .map_or_else(|| fallback_risk(self), Clone::clone),
+            capability: context
+                .capability
+                .map_or_else(|| fallback_capability(self), Clone::clone),
+            authorization: context
+                .authorization
+                .map_or_else(|| fallback_authorization(self), Clone::clone),
             rejection_evidence,
             outcome,
         }
@@ -368,6 +374,28 @@ fn fallback_risk(command: &CommandEnvelope) -> RiskDecision {
         correlation_id: command.correlation_id.clone(),
         expires_at_epoch_seconds: command.expires_at_epoch_seconds,
         revoked: false,
+    }
+}
+
+fn fallback_capability(command: &CommandEnvelope) -> CapabilityGrant {
+    CapabilityGrant {
+        agent_id: command.scope.agent_id.clone(),
+        strategy_id: command.scope.strategy_id.clone(),
+        account: command.scope.account.clone(),
+        venue: command.scope.venue.clone(),
+        action: "submit_order".to_owned(),
+        expires_at_epoch_seconds: command.expires_at_epoch_seconds,
+        revoked: true,
+    }
+}
+
+fn fallback_authorization(command: &CommandEnvelope) -> AuthorizationGrant {
+    AuthorizationGrant {
+        account: command.scope.account.clone(),
+        venue: command.scope.venue.clone(),
+        action: "submit_order".to_owned(),
+        expires_at_epoch_seconds: command.expires_at_epoch_seconds,
+        revoked: true,
     }
 }
 
@@ -475,12 +503,17 @@ impl AuthorizationGrant {
     }
 }
 
+pub trait NonceStore: Send + Sync {
+    fn contains(&self, account: &str, venue: &str, nonce: u64) -> bool;
+    fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<(), RejectionReason>;
+}
+
 #[derive(Debug, Default)]
-pub struct NonceRegistry {
+pub struct InMemoryNonceStore {
     seen: Mutex<BTreeSet<(String, String, u64)>>,
 }
 
-impl NonceRegistry {
+impl NonceStore for InMemoryNonceStore {
     fn contains(&self, account: &str, venue: &str, nonce: u64) -> bool {
         self.seen
             .lock()
@@ -488,10 +521,7 @@ impl NonceRegistry {
             .unwrap_or(true)
     }
 
-    pub fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<(), RejectionReason> {
-        if !bounded(account, MAX_SCOPE_BYTES) || !bounded(venue, MAX_SCOPE_BYTES) {
-            return Err(RejectionReason::InvalidScope);
-        }
+    fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<(), RejectionReason> {
         let mut seen = self
             .seen
             .lock()
@@ -500,6 +530,33 @@ impl NonceRegistry {
             return Err(RejectionReason::DuplicateNonce);
         }
         Ok(())
+    }
+}
+
+pub struct NonceRegistry {
+    store: Arc<dyn NonceStore>,
+}
+
+impl NonceRegistry {
+    pub fn with_store(store: Arc<dyn NonceStore>) -> Self {
+        Self { store }
+    }
+
+    fn contains(&self, account: &str, venue: &str, nonce: u64) -> bool {
+        self.store.contains(account, venue, nonce)
+    }
+
+    pub fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<(), RejectionReason> {
+        if !bounded(account, MAX_SCOPE_BYTES) || !bounded(venue, MAX_SCOPE_BYTES) {
+            return Err(RejectionReason::InvalidScope);
+        }
+        self.store.register(account, venue, nonce)
+    }
+}
+
+impl Default for NonceRegistry {
+    fn default() -> Self {
+        Self::with_store(Arc::new(InMemoryNonceStore::default()))
     }
 }
 
@@ -671,6 +728,8 @@ pub struct Decision {
     pub expires_at_epoch_seconds: u64,
     pub policy: PolicyDecision,
     pub risk: RiskDecision,
+    pub capability: CapabilityGrant,
+    pub authorization: AuthorizationGrant,
     pub rejection_evidence: RejectionEvidence,
     pub outcome: DecisionOutcome,
 }
@@ -714,6 +773,8 @@ impl Decision {
             || !bounded(&self.input_snapshot_digest, MAX_IDENTIFIER_BYTES)
             || !self.policy.is_bounded()
             || !self.risk.is_bounded()
+            || !self.capability.is_bounded()
+            || !self.authorization.is_bounded()
         {
             return Err(RejectionReason::MalformedCommand);
         }
@@ -768,6 +829,18 @@ impl Decision {
             {
                 return Err(RejectionReason::DuplicateNonce);
             }
+        }
+        if matches!(self.outcome, DecisionOutcome::Approved)
+            && (!self
+                .capability
+                .allows(&proposal.command.scope, "submit_order", now_epoch_seconds)
+                || !self.authorization.allows(
+                    &proposal.command.scope,
+                    "submit_order",
+                    now_epoch_seconds,
+                ))
+        {
+            return Err(RejectionReason::AuthorizationDenied);
         }
         Ok(())
     }
@@ -837,22 +910,6 @@ impl AuditEvent {
         }
     }
 
-    fn has_acceptance(&self, proposal: &Proposal, decision: &Decision) -> bool {
-        self.preceding_acceptance
-            .as_ref()
-            .is_some_and(|acceptance| {
-                acceptance.schema_version == self.schema_version
-                    && acceptance.proposal_id == proposal.proposal_id
-                    && acceptance.decision_id == decision.decision_id
-                    && acceptance.command_id == proposal.command.command_id
-                    && acceptance.correlation_id == proposal.correlation_id
-                    && acceptance.scope == proposal.command.scope
-                    && acceptance.nonce == proposal.command.nonce
-                    && acceptance.command_digest == proposal.command.command_digest
-                    && acceptance.input_snapshot_digest == proposal.command.input_snapshot_digest
-            })
-    }
-
     pub fn validate(&self, supported: SupportedVersions) -> Result<(), RejectionReason> {
         negotiate_version(self.schema_version, supported)?;
         if !bounded(&self.event_id, MAX_IDENTIFIER_BYTES)
@@ -914,6 +971,7 @@ impl AuditEvent {
         proposal: &Proposal,
         decision: &Decision,
         now_epoch_seconds: u64,
+        prior_acceptance: Option<&AuditEvent>,
     ) -> Result<(), RejectionReason> {
         self.validate(supported)?;
         decision.validate(supported, proposal, now_epoch_seconds)?;
@@ -941,14 +999,44 @@ impl AuditEvent {
             (DecisionOutcome::Approved, Event::CommandAccepted { .. })
                 if self.preceding_acceptance.is_none()
                     && decision.policy.allowed
-                    && decision.risk.allowed =>
+                    && decision.risk.allowed
+                    && decision.capability.allows(
+                        &proposal.command.scope,
+                        "submit_order",
+                        now_epoch_seconds,
+                    )
+                    && decision.authorization.allows(
+                        &proposal.command.scope,
+                        "submit_order",
+                        now_epoch_seconds,
+                    ) =>
             {
                 Ok(())
             }
             (DecisionOutcome::Approved, Event::ExecutionCompleted { outcome, .. })
                 if decision.policy.allowed
                     && decision.risk.allowed
-                    && self.has_acceptance(proposal, decision)
+                    && decision.capability.allows(
+                        &proposal.command.scope,
+                        "submit_order",
+                        now_epoch_seconds,
+                    )
+                    && decision.authorization.allows(
+                        &proposal.command.scope,
+                        "submit_order",
+                        now_epoch_seconds,
+                    )
+                    && prior_acceptance.is_some_and(|prior| {
+                        prior
+                            .validate_against(
+                                supported,
+                                proposal,
+                                decision,
+                                now_epoch_seconds,
+                                None,
+                            )
+                            .is_ok()
+                    })
                     && Self::execution_outcome_matches(&proposal.command, outcome) =>
             {
                 Ok(())
@@ -1050,6 +1138,28 @@ mod tests {
             input_snapshot_digest: command.input_snapshot_digest.clone(),
             scope: command.scope.clone(),
             correlation_id: command.correlation_id.clone(),
+            expires_at_epoch_seconds: 2_000_000_000,
+            revoked: false,
+        }
+    }
+
+    fn capability_for(command: &CommandEnvelope) -> CapabilityGrant {
+        CapabilityGrant {
+            agent_id: command.scope.agent_id.clone(),
+            strategy_id: command.scope.strategy_id.clone(),
+            account: command.scope.account.clone(),
+            venue: command.scope.venue.clone(),
+            action: "submit_order".to_owned(),
+            expires_at_epoch_seconds: 2_000_000_000,
+            revoked: false,
+        }
+    }
+
+    fn authorization_for(command: &CommandEnvelope) -> AuthorizationGrant {
+        AuthorizationGrant {
+            account: command.scope.account.clone(),
+            venue: command.scope.venue.clone(),
+            action: "submit_order".to_owned(),
             expires_at_epoch_seconds: 2_000_000_000,
             revoked: false,
         }
@@ -1207,6 +1317,8 @@ mod tests {
             expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
             policy: policy_for(&proposal.command, true),
             risk: risk_for(&proposal.command),
+            capability: capability_for(&proposal.command),
+            authorization: authorization_for(&proposal.command),
             rejection_evidence: RejectionEvidence::default(),
             outcome: DecisionOutcome::Approved,
         };
@@ -1247,6 +1359,8 @@ mod tests {
             expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
             policy: policy_for(&proposal.command, false),
             risk: risk_for(&proposal.command),
+            capability: capability_for(&proposal.command),
+            authorization: authorization_for(&proposal.command),
             rejection_evidence: RejectionEvidence::default(),
             outcome: DecisionOutcome::Rejected {
                 reason: RejectionReason::PolicyDenied,
@@ -1276,7 +1390,8 @@ mod tests {
                 SupportedVersions::CURRENT,
                 &proposal,
                 &decision,
-                1_800_000_000
+                1_800_000_000,
+                None
             ),
             Ok(())
         );
@@ -1290,7 +1405,8 @@ mod tests {
                 SupportedVersions::CURRENT,
                 &proposal,
                 &replayed_decision,
-                1_800_000_000
+                1_800_000_000,
+                None
             ),
             Ok(())
         );
@@ -1338,7 +1454,8 @@ mod tests {
                 SupportedVersions::CURRENT,
                 &proposal,
                 &decision,
-                1_800_000_000
+                1_800_000_000,
+                None
             ),
             Ok(())
         );
@@ -1365,6 +1482,8 @@ mod tests {
             expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
             policy: policy_for(&proposal.command, true),
             risk: risk_for(&proposal.command),
+            capability: capability_for(&proposal.command),
+            authorization: authorization_for(&proposal.command),
             rejection_evidence: RejectionEvidence::default(),
             outcome: DecisionOutcome::Approved,
         };

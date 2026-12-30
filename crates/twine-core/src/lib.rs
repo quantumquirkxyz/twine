@@ -13,9 +13,9 @@ pub use buyer::WALK_IN_BUYER;
 pub use contracts::{
     negotiate_version, AcceptanceEvidence, AuditEvent, AuthorizationGrant, CapabilityGrant,
     Command, CommandEnvelope, CommandScope, Decision, DecisionOutcome, Event, ExecutionMode,
-    ExecutionOutcome, NonceRegistry, OrderSide, PolicyDecision, Proposal, RejectionEvidence,
-    RejectionReason, RiskDecision, SubmitOrder, SupportedVersions, ValidationContext,
-    CURRENT_SCHEMA_VERSION,
+    ExecutionOutcome, InMemoryNonceStore, NonceRegistry, NonceStore, OrderSide, PolicyDecision,
+    Proposal, RejectionEvidence, RejectionReason, RiskDecision, SubmitOrder, SupportedVersions,
+    ValidationContext, CURRENT_SCHEMA_VERSION,
 };
 pub use inventory::{Inventory, InventoryError, InventoryItem};
 pub use product::{Product, ProductError, MAX_PRODUCT_NAME_BYTES};

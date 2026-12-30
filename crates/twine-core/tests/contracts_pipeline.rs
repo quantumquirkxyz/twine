@@ -136,7 +136,8 @@ fn complete_policy_pipeline_replays_deterministically() {
             SupportedVersions::CURRENT,
             &replayed_proposal,
             &replayed_decision,
-            1_800_000_000
+            1_800_000_000,
+            None
         ),
         Ok(())
     );
@@ -155,7 +156,8 @@ fn complete_policy_pipeline_replays_deterministically() {
             SupportedVersions::CURRENT,
             &replayed_proposal,
             &denied,
-            1_800_000_000
+            1_800_000_000,
+            Some(&audit)
         )
         .is_err());
 
@@ -174,7 +176,8 @@ fn complete_policy_pipeline_replays_deterministically() {
             SupportedVersions::CURRENT,
             &proposal,
             &decision,
-            1_800_000_000
+            1_800_000_000,
+            Some(&audit)
         )
         .is_err());
 
@@ -206,7 +209,8 @@ fn complete_policy_pipeline_replays_deterministically() {
             SupportedVersions::CURRENT,
             &proposal,
             &decision,
-            1_800_000_000
+            1_800_000_000,
+            Some(&audit)
         ),
         Ok(())
     );
@@ -308,7 +312,8 @@ fn rejected_policy_pipeline_produces_auditable_decision() {
             SupportedVersions::CURRENT,
             &proposal,
             &decision,
-            1_800_000_000
+            1_800_000_000,
+            None
         ),
         Ok(())
     );
