@@ -1084,7 +1084,7 @@ impl Decision {
         supported: SupportedVersions,
         proposal: &Proposal,
         now_epoch_seconds: u64,
-        _registry: &NonceRegistry,
+        registry: &NonceRegistry,
     ) -> Result<(), RejectionReason> {
         if matches!(self.outcome, DecisionOutcome::Rejected { .. })
             && !matches!(
@@ -1103,6 +1103,29 @@ impl Decision {
             return Err(RejectionReason::DuplicateNonce);
         }
         self.validate_unbound(supported, proposal, now_epoch_seconds, true)?;
+        if matches!(self.outcome, DecisionOutcome::Approved)
+            && !registry.contains_receipt(
+                &proposal.command.scope.account,
+                &proposal.command.scope.venue,
+                proposal.command.nonce,
+                &self.reservation_receipt,
+            )
+        {
+            return Err(RejectionReason::DuplicateNonce);
+        }
+        if matches!(
+            self.outcome,
+            DecisionOutcome::Rejected {
+                reason: RejectionReason::DuplicateNonce
+            }
+        ) && !registry.contains_receipt(
+            &proposal.command.scope.account,
+            &proposal.command.scope.venue,
+            proposal.command.nonce,
+            &self.reservation_receipt,
+        ) {
+            return Err(RejectionReason::DuplicateNonce);
+        }
         if matches!(self.outcome, DecisionOutcome::Approved)
             && (!self.nonce_reserved || !bounded(&self.reservation_receipt, MAX_IDENTIFIER_BYTES))
         {
@@ -1318,6 +1341,13 @@ impl Decision {
                     || !self
                         .capability
                         .identity_allows(&proposal.command.scope, "submit_order")
+                    || (historical
+                        && self
+                            .capability
+                            .identity_allows(&proposal.command.scope, "submit_order")
+                        && !self.capability.revoked
+                        && self.capability.expires_at_epoch_seconds
+                            > proposal.command.expires_at_epoch_seconds)
                     || (!historical
                         && self.capability.allows(
                             &proposal.command.scope,
@@ -1332,6 +1362,13 @@ impl Decision {
                     || !self
                         .authorization
                         .identity_allows(&proposal.command.scope, "submit_order")
+                    || (historical
+                        && self
+                            .authorization
+                            .identity_allows(&proposal.command.scope, "submit_order")
+                        && !self.authorization.revoked
+                        && self.authorization.expires_at_epoch_seconds
+                            > proposal.command.expires_at_epoch_seconds)
                     || (!historical
                         && self.authorization.allows(
                             &proposal.command.scope,
@@ -1690,7 +1727,7 @@ impl AuditEvent {
         now_epoch_seconds: u64,
         prior_acceptance: Option<&AuditEvent>,
         registry: &NonceRegistry,
-        seen_event_ids: &BTreeSet<String>,
+        seen_event_ids: &mut BTreeSet<String>,
     ) -> Result<(), RejectionReason> {
         if seen_event_ids.contains(&self.event_id) {
             return Err(RejectionReason::DuplicateNonce);
@@ -1702,7 +1739,9 @@ impl AuditEvent {
             now_epoch_seconds,
             prior_acceptance,
             registry,
-        )
+        )?;
+        seen_event_ids.insert(self.event_id.clone());
+        Ok(())
     }
 
     fn validate_malformed(
