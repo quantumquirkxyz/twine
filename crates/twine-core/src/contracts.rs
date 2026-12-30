@@ -4,7 +4,10 @@
 //! A live-funds command cannot be represented by this module.
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use std::fmt;
+use std::sync::Mutex;
 
 /// The first wire-compatible command/event schema.
 pub const CURRENT_SCHEMA_VERSION: u16 = 1;
@@ -110,6 +113,36 @@ pub struct CommandEnvelope {
 }
 
 impl CommandEnvelope {
+    pub fn computed_command_digest(&self) -> String {
+        #[derive(Serialize)]
+        struct DigestInput<'a> {
+            schema_version: u16,
+            command_id: &'a str,
+            correlation_id: &'a str,
+            scope: &'a CommandScope,
+            input_snapshot_digest: &'a str,
+            nonce: u64,
+            expires_at_epoch_seconds: u64,
+            command: &'a Command,
+        }
+
+        let input = DigestInput {
+            schema_version: self.schema_version,
+            command_id: &self.command_id,
+            correlation_id: &self.correlation_id,
+            scope: &self.scope,
+            input_snapshot_digest: &self.input_snapshot_digest,
+            nonce: self.nonce,
+            expires_at_epoch_seconds: self.expires_at_epoch_seconds,
+            command: &self.command,
+        };
+        let encoded = serde_json::to_vec(&input).expect("contract digest input is serializable");
+        Sha256::digest(encoded)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
     pub fn validate_version(&self, supported: SupportedVersions) -> Result<u16, RejectionReason> {
         negotiate_version(self.schema_version, supported)
     }
@@ -130,10 +163,15 @@ impl CommandEnvelope {
         if context.nonce_seen {
             return Err(RejectionReason::DuplicateNonce);
         }
+        if !self.scope.is_bounded() || !self.is_bounded() {
+            return Err(RejectionReason::MalformedCommand);
+        }
         if self.input_snapshot_digest != context.expected_snapshot_digest {
             return Err(RejectionReason::StaleSnapshot);
         }
-        if self.command_digest != context.expected_command_digest {
+        if self.command_digest != self.computed_command_digest()
+            || self.command_digest != context.expected_command_digest
+        {
             return Err(RejectionReason::DigestMismatch);
         }
         if !context.capability_allowed {
@@ -148,8 +186,11 @@ impl CommandEnvelope {
         if !context.authorization_allowed {
             return Err(RejectionReason::AuthorizationDenied);
         }
-        if !self.scope.is_bounded() || !self.is_bounded() {
-            return Err(RejectionReason::MalformedCommand);
+        if self.scope.account != context.expected_account
+            || self.scope.venue != context.expected_venue
+            || self.scope.mode != context.expected_mode
+        {
+            return Err(RejectionReason::InvalidScope);
         }
         Ok(())
     }
@@ -170,6 +211,9 @@ impl CommandEnvelope {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ValidationContext<'a> {
     pub now_epoch_seconds: u64,
+    pub expected_account: &'a str,
+    pub expected_venue: &'a str,
+    pub expected_mode: ExecutionMode,
     pub expected_snapshot_digest: &'a str,
     pub expected_command_digest: &'a str,
     pub nonce_seen: bool,
@@ -178,6 +222,24 @@ pub struct ValidationContext<'a> {
     pub policy_allowed: bool,
     pub risk_allowed: bool,
     pub authorization_allowed: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct NonceRegistry {
+    seen: Mutex<BTreeSet<(String, String, u64)>>,
+}
+
+impl NonceRegistry {
+    pub fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<(), RejectionReason> {
+        let mut seen = self
+            .seen
+            .lock()
+            .map_err(|_| RejectionReason::InvalidScope)?;
+        if !seen.insert((account.to_owned(), venue.to_owned(), nonce)) {
+            return Err(RejectionReason::DuplicateNonce);
+        }
+        Ok(())
+    }
 }
 
 fn bounded(value: &str, max_bytes: usize) -> bool {
@@ -304,6 +366,8 @@ pub struct Decision {
     pub proposal_id: String,
     pub command_id: String,
     pub correlation_id: String,
+    pub scope: CommandScope,
+    pub nonce: u64,
     pub command_digest: String,
     pub input_snapshot_digest: String,
     pub expires_at_epoch_seconds: u64,
@@ -338,13 +402,18 @@ impl Decision {
         if self.proposal_id != proposal.proposal_id
             || self.command_id != proposal.command.command_id
             || self.correlation_id != proposal.correlation_id
+            || self.scope != proposal.command.scope
+            || self.nonce != proposal.command.nonce
             || self.command_digest != proposal.command.command_digest
             || self.input_snapshot_digest != proposal.command.input_snapshot_digest
             || self.expires_at_epoch_seconds != proposal.command.expires_at_epoch_seconds
         {
             return Err(RejectionReason::DigestMismatch);
         }
-        Ok(())
+        match &self.outcome {
+            DecisionOutcome::Approved => Ok(()),
+            DecisionOutcome::Rejected { reason } => Err(reason.clone()),
+        }
     }
 }
 
@@ -360,9 +429,13 @@ pub struct ExecutionOutcome {
 pub struct AuditEvent {
     pub schema_version: u16,
     pub event_id: String,
+    pub proposal_id: String,
+    pub decision_id: String,
     pub command_id: String,
     pub correlation_id: String,
     pub scope: CommandScope,
+    pub nonce: u64,
+    pub command_digest: String,
     pub event: Event,
 }
 
@@ -372,6 +445,9 @@ impl AuditEvent {
         if !bounded(&self.event_id, MAX_IDENTIFIER_BYTES)
             || !bounded(&self.command_id, MAX_IDENTIFIER_BYTES)
             || !bounded(&self.correlation_id, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.proposal_id, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.decision_id, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.command_digest, MAX_IDENTIFIER_BYTES)
             || !self.scope.is_bounded()
         {
             return Err(RejectionReason::MalformedCommand);
@@ -396,6 +472,28 @@ impl AuditEvent {
             _ => Err(RejectionReason::MalformedCommand),
         }
     }
+
+    pub fn validate_against(
+        &self,
+        supported: SupportedVersions,
+        proposal: &Proposal,
+        decision: &Decision,
+        now_epoch_seconds: u64,
+    ) -> Result<(), RejectionReason> {
+        self.validate(supported)?;
+        decision.validate(supported, proposal, now_epoch_seconds)?;
+        if self.proposal_id != proposal.proposal_id
+            || self.decision_id != decision.decision_id
+            || self.command_id != proposal.command.command_id
+            || self.correlation_id != proposal.correlation_id
+            || self.scope != proposal.command.scope
+            || self.nonce != proposal.command.nonce
+            || self.command_digest != proposal.command.command_digest
+        {
+            return Err(RejectionReason::DigestMismatch);
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -403,7 +501,7 @@ mod tests {
     use super::*;
 
     fn command() -> CommandEnvelope {
-        CommandEnvelope {
+        let mut command = CommandEnvelope {
             schema_version: CURRENT_SCHEMA_VERSION,
             command_id: "cmd-1".to_owned(),
             correlation_id: "corr-1".to_owned(),
@@ -413,7 +511,7 @@ mod tests {
                 mode: ExecutionMode::Paper,
                 snapshot_id: "snapshot-1".to_owned(),
             },
-            command_digest: "command-digest-1".to_owned(),
+            command_digest: String::new(),
             input_snapshot_digest: "snapshot-digest-1".to_owned(),
             nonce: 7,
             expires_at_epoch_seconds: 1_900_000_000,
@@ -423,7 +521,9 @@ mod tests {
                 quantity: 2,
                 limit_price_minor: Some(15_000),
             }),
-        }
+        };
+        command.command_digest = command.computed_command_digest();
+        command
     }
 
     #[test]
@@ -473,10 +573,14 @@ mod tests {
     #[test]
     fn command_validation_rejects_integrity_and_policy_failures() {
         let command = command();
+        let expected_digest = command.command_digest.clone();
         let context = ValidationContext {
             now_epoch_seconds: 1_800_000_000,
+            expected_account: "paper-account",
+            expected_venue: "solana-paper",
+            expected_mode: ExecutionMode::Paper,
             expected_snapshot_digest: "snapshot-digest-1",
-            expected_command_digest: "command-digest-1",
+            expected_command_digest: &expected_digest,
             nonce_seen: false,
             revoked: false,
             capability_allowed: true,
@@ -502,8 +606,11 @@ mod tests {
         let command = command();
         let mut context = ValidationContext {
             now_epoch_seconds: 1_900_000_000,
+            expected_account: "paper-account",
+            expected_venue: "solana-paper",
+            expected_mode: ExecutionMode::Paper,
             expected_snapshot_digest: "snapshot-digest-1",
-            expected_command_digest: "command-digest-1",
+            expected_command_digest: &command.command_digest,
             nonce_seen: false,
             revoked: false,
             capability_allowed: true,
@@ -545,6 +652,8 @@ mod tests {
             proposal_id: proposal.proposal_id.clone(),
             command_id: proposal.command.command_id.clone(),
             correlation_id: proposal.correlation_id.clone(),
+            scope: proposal.command.scope.clone(),
+            nonce: proposal.command.nonce,
             command_digest: proposal.command.command_digest.clone(),
             input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
             expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
@@ -574,6 +683,8 @@ mod tests {
             proposal_id: proposal.proposal_id.clone(),
             command_id: proposal.command.command_id.clone(),
             correlation_id: proposal.correlation_id.clone(),
+            scope: proposal.command.scope.clone(),
+            nonce: proposal.command.nonce,
             command_digest: proposal.command.command_digest.clone(),
             input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
             expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
@@ -589,6 +700,31 @@ mod tests {
             decision.validate(SupportedVersions::CURRENT, &proposal, 1_800_000_000),
             Err(RejectionReason::DigestMismatch)
         );
+        decision.command_digest = proposal.command.command_digest.clone();
+        decision.outcome = DecisionOutcome::Rejected {
+            reason: RejectionReason::PolicyDenied,
+        };
+        assert_eq!(
+            decision.validate(SupportedVersions::CURRENT, &proposal, 1_800_000_000),
+            Err(RejectionReason::PolicyDenied)
+        );
+    }
+
+    #[test]
+    fn nonce_registry_rejects_duplicate_scope_nonce() {
+        let registry = NonceRegistry::default();
+        assert_eq!(
+            registry.register("paper-account", "solana-paper", 7),
+            Ok(())
+        );
+        assert_eq!(
+            registry.register("paper-account", "solana-paper", 7),
+            Err(RejectionReason::DuplicateNonce)
+        );
+        assert_eq!(
+            registry.register("other-account", "solana-paper", 7),
+            Ok(())
+        );
     }
 
     #[test]
@@ -596,8 +732,11 @@ mod tests {
         let command = command();
         let mut context = ValidationContext {
             now_epoch_seconds: 1_800_000_000,
+            expected_account: "paper-account",
+            expected_venue: "solana-paper",
+            expected_mode: ExecutionMode::Paper,
             expected_snapshot_digest: "other-snapshot",
-            expected_command_digest: "command-digest-1",
+            expected_command_digest: &command.command_digest,
             nonce_seen: false,
             revoked: false,
             capability_allowed: true,
@@ -629,8 +768,11 @@ mod tests {
         command.scope.account = "x".repeat(MAX_SCOPE_BYTES + 1);
         let context = ValidationContext {
             now_epoch_seconds: 1_800_000_000,
+            expected_account: "paper-account",
+            expected_venue: "solana-paper",
+            expected_mode: ExecutionMode::Paper,
             expected_snapshot_digest: "snapshot-digest-1",
-            expected_command_digest: "command-digest-1",
+            expected_command_digest: &command.command_digest,
             nonce_seen: false,
             revoked: false,
             capability_allowed: true,
