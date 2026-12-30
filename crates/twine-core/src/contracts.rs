@@ -235,7 +235,7 @@ impl CommandEnvelope {
         proposal_id: &str,
         decision_id: &str,
     ) -> Decision {
-        let nonce_seen = context.nonce_seen
+        let initial_nonce_seen = context.nonce_seen
             || registry.contains(&self.scope.account, &self.scope.venue, self.nonce);
         let outcome = if !bounded(proposal_id, MAX_IDENTIFIER_BYTES)
             || !bounded(decision_id, MAX_IDENTIFIER_BYTES)
@@ -254,6 +254,13 @@ impl CommandEnvelope {
                 Err(reason) => DecisionOutcome::Rejected { reason },
             }
         };
+        let nonce_seen = initial_nonce_seen
+            || matches!(
+                outcome,
+                DecisionOutcome::Rejected {
+                    reason: RejectionReason::DuplicateNonce
+                }
+            );
         let rejection_evidence = RejectionEvidence {
             capability_allowed: context.capability.is_some_and(|grant| {
                 grant.allows(&self.scope, "submit_order", context.now_epoch_seconds)
@@ -889,6 +896,11 @@ impl Decision {
             {
                 return Err(RejectionReason::DuplicateNonce);
             }
+            if matches!(reason, RejectionReason::Expired)
+                && self.expires_at_epoch_seconds > now_epoch_seconds
+            {
+                return Err(RejectionReason::Expired);
+            }
             if matches!(reason, RejectionReason::StaleSnapshot)
                 && self
                     .rejection_evidence
@@ -1037,6 +1049,7 @@ impl AuditEvent {
         self.event.validate_structure()?;
         if let Some(acceptance) = &self.preceding_acceptance {
             if negotiate_version(acceptance.schema_version, supported).is_err()
+                || !bounded(&acceptance.event_id, MAX_IDENTIFIER_BYTES)
                 || !bounded(&acceptance.proposal_id, MAX_IDENTIFIER_BYTES)
                 || !bounded(&acceptance.decision_id, MAX_IDENTIFIER_BYTES)
                 || !bounded(&acceptance.command_id, MAX_IDENTIFIER_BYTES)
@@ -1107,7 +1120,8 @@ impl AuditEvent {
         }
         match (&decision.outcome, &self.event) {
             (DecisionOutcome::Approved, Event::CommandAccepted { .. })
-                if self.preceding_acceptance.is_none()
+                if self.sequence == 1
+                    && self.preceding_acceptance.is_none()
                     && decision.policy.allowed
                     && decision.risk.allowed
                     && decision.capability.allows(
@@ -1168,7 +1182,8 @@ impl AuditEvent {
                     reason: event_reason,
                     ..
                 },
-            ) if self.preceding_acceptance.is_none()
+            ) if self.sequence == 1
+                && self.preceding_acceptance.is_none()
                 && decision_reason == event_reason
                 && match decision_reason {
                     RejectionReason::PolicyDenied => !decision.policy.allowed,
