@@ -301,6 +301,7 @@ impl CommandEnvelope {
                 .map_or_else(|| fallback_authorization(self), Clone::clone),
             rejection_evidence,
             nonce_reserved: matches!(outcome, DecisionOutcome::Approved),
+            reservation_receipt: reservation_receipt(self),
             outcome,
         }
     }
@@ -585,6 +586,17 @@ fn bounded(value: &str, max_bytes: usize) -> bool {
     !value.is_empty() && value.len() <= max_bytes
 }
 
+fn reservation_receipt(command: &CommandEnvelope) -> String {
+    let input = format!(
+        "{}:{}:{}",
+        command.scope.account, command.scope.venue, command.nonce
+    );
+    Sha256::digest(input.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 /// Stable, machine-readable failure reasons. Consumers must branch on the
 /// variant, not on its display text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -753,6 +765,7 @@ pub struct Decision {
     pub authorization: AuthorizationGrant,
     pub rejection_evidence: RejectionEvidence,
     pub nonce_reserved: bool,
+    pub reservation_receipt: String,
     pub outcome: DecisionOutcome,
 }
 
@@ -879,6 +892,14 @@ impl Decision {
             }
         }
         if let DecisionOutcome::Rejected { reason } = &self.outcome {
+            if matches!(reason, RejectionReason::MalformedCommand)
+                && self.command_id == proposal.command.command_id
+                && self.correlation_id == proposal.correlation_id
+                && self.command_digest == proposal.command.computed_command_digest()
+                && proposal.command.validate_structure().is_ok()
+            {
+                return Err(RejectionReason::MalformedCommand);
+            }
             if matches!(reason, RejectionReason::PolicyDenied) && self.policy.allowed {
                 return Err(RejectionReason::PolicyDenied);
             }
@@ -950,7 +971,9 @@ impl Decision {
                 return Err(RejectionReason::InvalidScope);
             }
         }
-        if matches!(self.outcome, DecisionOutcome::Approved) && !self.nonce_reserved {
+        if matches!(self.outcome, DecisionOutcome::Approved)
+            && (!self.nonce_reserved || !bounded(&self.reservation_receipt, MAX_IDENTIFIER_BYTES))
+        {
             return Err(RejectionReason::DuplicateNonce);
         }
         if matches!(self.outcome, DecisionOutcome::Approved)
@@ -1478,6 +1501,7 @@ mod tests {
             authorization: authorization_for(&proposal.command),
             rejection_evidence: RejectionEvidence::default(),
             nonce_reserved: true,
+            reservation_receipt: reservation_receipt(&proposal.command),
             outcome: DecisionOutcome::Approved,
         };
         assert_eq!(proposal.validate(SupportedVersions::CURRENT), Ok(()));
@@ -1521,6 +1545,7 @@ mod tests {
             authorization: authorization_for(&proposal.command),
             rejection_evidence: RejectionEvidence::default(),
             nonce_reserved: false,
+            reservation_receipt: reservation_receipt(&proposal.command),
             outcome: DecisionOutcome::Rejected {
                 reason: RejectionReason::PolicyDenied,
             },
@@ -1647,6 +1672,7 @@ mod tests {
             authorization: authorization_for(&proposal.command),
             rejection_evidence: RejectionEvidence::default(),
             nonce_reserved: true,
+            reservation_receipt: reservation_receipt(&proposal.command),
             outcome: DecisionOutcome::Approved,
         };
         assert_eq!(
