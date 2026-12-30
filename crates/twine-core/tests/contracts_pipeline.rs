@@ -138,7 +138,8 @@ fn complete_policy_pipeline_replays_deterministically() {
             &replayed_proposal,
             &replayed_decision,
             1_800_000_000,
-            None
+            None,
+            &registry
         ),
         Ok(())
     );
@@ -158,7 +159,8 @@ fn complete_policy_pipeline_replays_deterministically() {
             &replayed_proposal,
             &denied,
             1_800_000_000,
-            Some(&audit)
+            Some(&audit),
+            &registry
         )
         .is_err());
 
@@ -178,7 +180,8 @@ fn complete_policy_pipeline_replays_deterministically() {
             &proposal,
             &decision,
             1_800_000_000,
-            Some(&audit)
+            Some(&audit),
+            &registry
         )
         .is_err());
 
@@ -214,6 +217,7 @@ fn complete_policy_pipeline_replays_deterministically() {
         &decision,
         1_800_000_000,
         Some(&audit),
+        &registry,
     );
     assert_eq!(filled_result, Ok(()), "{filled_result:?}");
 }
@@ -271,10 +275,11 @@ fn rejected_policy_pipeline_produces_auditable_decision() {
         capability: Some(&capability),
         authorization: Some(&authorization),
     };
+    let registry = NonceRegistry::default();
     let decision = command.evaluate(
         SupportedVersions::CURRENT,
         &context,
-        &NonceRegistry::default(),
+        &registry,
         "proposal-rejected",
         "decision-rejected",
     );
@@ -316,7 +321,8 @@ fn rejected_policy_pipeline_produces_auditable_decision() {
             &proposal,
             &decision,
             1_800_000_000,
-            None
+            None,
+            &registry
         ),
         Ok(())
     );

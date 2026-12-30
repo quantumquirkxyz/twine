@@ -250,7 +250,22 @@ impl CommandEnvelope {
             match self.validate(supported, context, registry) {
                 Ok(()) => {
                     match registry.register(&self.scope.account, &self.scope.venue, self.nonce) {
-                        Ok(receipt) => (DecisionOutcome::Approved, receipt),
+                        Ok(receipt)
+                            if receipt
+                                == nonce_receipt(
+                                    &self.scope.account,
+                                    &self.scope.venue,
+                                    self.nonce,
+                                ) =>
+                        {
+                            (DecisionOutcome::Approved, receipt)
+                        }
+                        Ok(_) => (
+                            DecisionOutcome::Rejected {
+                                reason: RejectionReason::InvalidScope,
+                            },
+                            nonce_receipt(&self.scope.account, &self.scope.venue, self.nonce),
+                        ),
                         Err(reason) => (
                             DecisionOutcome::Rejected { reason },
                             nonce_receipt(&self.scope.account, &self.scope.venue, self.nonce),
@@ -534,6 +549,10 @@ impl AuthorizationGrant {
 pub trait NonceStore: Send + Sync {
     fn contains(&self, account: &str, venue: &str, nonce: u64) -> bool;
     fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<String, RejectionReason>;
+
+    fn contains_receipt(&self, account: &str, venue: &str, nonce: u64, receipt: &str) -> bool {
+        self.contains(account, venue, nonce) && receipt == nonce_receipt(account, venue, nonce)
+    }
 }
 
 #[derive(Debug, Default)]
@@ -547,6 +566,10 @@ impl NonceStore for InMemoryNonceStore {
             .lock()
             .map(|seen| seen.contains(&(account.to_owned(), venue.to_owned(), nonce)))
             .unwrap_or(true)
+    }
+
+    fn contains_receipt(&self, account: &str, venue: &str, nonce: u64, receipt: &str) -> bool {
+        self.contains(account, venue, nonce) && receipt == nonce_receipt(account, venue, nonce)
     }
 
     fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<String, RejectionReason> {
@@ -587,6 +610,13 @@ impl NonceRegistry {
             return Err(RejectionReason::InvalidScope);
         }
         self.store.register(account, venue, nonce)
+    }
+
+    fn contains_receipt(&self, account: &str, venue: &str, nonce: u64, receipt: &str) -> bool {
+        if !bounded(account, MAX_SCOPE_BYTES) || !bounded(venue, MAX_SCOPE_BYTES) {
+            return false;
+        }
+        self.store.contains_receipt(account, venue, nonce, receipt)
     }
 }
 
@@ -818,6 +848,27 @@ impl RejectionEvidence {
 }
 
 impl Decision {
+    fn validate_with_registry(
+        &self,
+        supported: SupportedVersions,
+        proposal: &Proposal,
+        now_epoch_seconds: u64,
+        registry: &NonceRegistry,
+    ) -> Result<(), RejectionReason> {
+        self.validate(supported, proposal, now_epoch_seconds)?;
+        if matches!(self.outcome, DecisionOutcome::Approved)
+            && !registry.contains_receipt(
+                &proposal.command.scope.account,
+                &proposal.command.scope.venue,
+                proposal.command.nonce,
+                &self.reservation_receipt,
+            )
+        {
+            return Err(RejectionReason::DuplicateNonce);
+        }
+        Ok(())
+    }
+
     pub fn validate_version(&self, supported: SupportedVersions) -> Result<u16, RejectionReason> {
         negotiate_version(self.schema_version, supported)
     }
@@ -837,6 +888,16 @@ impl Decision {
         );
         if malformed_rejection {
             negotiate_version(proposal.schema_version, supported)?;
+            if !bounded(&self.decision_id, MAX_IDENTIFIER_BYTES)
+                || !bounded(&self.proposal_id, MAX_IDENTIFIER_BYTES)
+                || !bounded(&self.command_id, MAX_IDENTIFIER_BYTES)
+                || !bounded(&self.correlation_id, MAX_IDENTIFIER_BYTES)
+                || !self.scope.is_bounded()
+                || !bounded(&self.command_digest, MAX_IDENTIFIER_BYTES)
+                || !bounded(&self.input_snapshot_digest, MAX_IDENTIFIER_BYTES)
+            {
+                return Err(RejectionReason::MalformedCommand);
+            }
             if self.proposal_id != proposal.proposal_id
                 || self.command_id != proposal.command.command_id
                 || self.correlation_id != proposal.correlation_id
@@ -866,6 +927,11 @@ impl Decision {
                 supported_minimum: supported.minimum,
                 supported_maximum: supported.maximum,
             });
+        }
+        if !malformed_rejection
+            && self.expires_at_epoch_seconds != proposal.command.expires_at_epoch_seconds
+        {
+            return Err(RejectionReason::DigestMismatch);
         }
         if self.expires_at_epoch_seconds <= now_epoch_seconds
             && !matches!(
@@ -1173,6 +1239,7 @@ impl AuditEvent {
         decision: &Decision,
         now_epoch_seconds: u64,
         prior_acceptance: Option<&AuditEvent>,
+        registry: &NonceRegistry,
     ) -> Result<(), RejectionReason> {
         let malformed_rejection = matches!(
             decision.outcome,
@@ -1185,7 +1252,7 @@ impl AuditEvent {
         } else {
             self.validate(supported)?;
         }
-        decision.validate(supported, proposal, now_epoch_seconds)?;
+        decision.validate_with_registry(supported, proposal, now_epoch_seconds, registry)?;
         if self.proposal_id != proposal.proposal_id
             || self.decision_id != decision.decision_id
             || self.command_id != proposal.command.command_id
@@ -1248,6 +1315,7 @@ impl AuditEvent {
                                 decision,
                                 now_epoch_seconds,
                                 None,
+                                registry,
                             )
                             .is_ok()
                             && prior.event_id != self.event_id
@@ -1296,6 +1364,7 @@ impl AuditEvent {
     ) -> Result<(), RejectionReason> {
         negotiate_version(self.schema_version, supported)?;
         if self.sequence != 1
+            || !bounded(&self.event_id, MAX_IDENTIFIER_BYTES)
             || self.schema_version != proposal.schema_version
             || self.schema_version != decision.schema_version
             || self.proposal_id != proposal.proposal_id
@@ -1652,13 +1721,15 @@ mod tests {
                 reason: RejectionReason::PolicyDenied,
             },
         };
+        let registry = NonceRegistry::default();
         assert_eq!(
             audit.validate_against(
                 SupportedVersions::CURRENT,
                 &proposal,
                 &decision,
                 1_800_000_000,
-                None
+                None,
+                &registry
             ),
             Ok(())
         );
@@ -1673,7 +1744,8 @@ mod tests {
                 &proposal,
                 &replayed_decision,
                 1_800_000_000,
-                None
+                None,
+                &registry
             ),
             Ok(())
         );
@@ -1723,7 +1795,8 @@ mod tests {
                 &proposal,
                 &decision,
                 1_800_000_000,
-                None
+                None,
+                &registry
             ),
             Ok(())
         );
