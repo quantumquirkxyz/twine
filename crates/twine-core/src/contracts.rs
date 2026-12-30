@@ -543,6 +543,9 @@ impl NonceRegistry {
     }
 
     fn contains(&self, account: &str, venue: &str, nonce: u64) -> bool {
+        if !bounded(account, MAX_SCOPE_BYTES) || !bounded(venue, MAX_SCOPE_BYTES) {
+            return true;
+        }
         self.store.contains(account, venue, nonce)
     }
 
@@ -812,12 +815,20 @@ impl Decision {
                 return Err(RejectionReason::RiskDenied);
             }
             if matches!(reason, RejectionReason::CapabilityDenied)
-                && self.rejection_evidence.capability_allowed
+                && self.capability.allows(
+                    &proposal.command.scope,
+                    "submit_order",
+                    now_epoch_seconds,
+                )
             {
                 return Err(RejectionReason::CapabilityDenied);
             }
             if matches!(reason, RejectionReason::AuthorizationDenied)
-                && self.rejection_evidence.authorization_allowed
+                && self.authorization.allows(
+                    &proposal.command.scope,
+                    "submit_order",
+                    now_epoch_seconds,
+                )
             {
                 return Err(RejectionReason::AuthorizationDenied);
             }
@@ -908,6 +919,22 @@ impl AuditEvent {
                     && price_matches
             }
         }
+    }
+
+    fn acceptance_matches(&self, proposal: &Proposal, decision: &Decision) -> bool {
+        self.preceding_acceptance
+            .as_ref()
+            .is_some_and(|acceptance| {
+                acceptance.schema_version == self.schema_version
+                    && acceptance.proposal_id == proposal.proposal_id
+                    && acceptance.decision_id == decision.decision_id
+                    && acceptance.command_id == proposal.command.command_id
+                    && acceptance.correlation_id == proposal.correlation_id
+                    && acceptance.scope == proposal.command.scope
+                    && acceptance.nonce == proposal.command.nonce
+                    && acceptance.command_digest == proposal.command.command_digest
+                    && acceptance.input_snapshot_digest == proposal.command.input_snapshot_digest
+            })
     }
 
     pub fn validate(&self, supported: SupportedVersions) -> Result<(), RejectionReason> {
@@ -1037,6 +1064,7 @@ impl AuditEvent {
                             )
                             .is_ok()
                     })
+                    && self.acceptance_matches(proposal, decision)
                     && Self::execution_outcome_matches(&proposal.command, outcome) =>
             {
                 Ok(())
