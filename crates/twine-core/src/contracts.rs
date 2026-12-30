@@ -1088,6 +1088,20 @@ impl Decision {
         now_epoch_seconds: u64,
         registry: &NonceRegistry,
     ) -> Result<(), RejectionReason> {
+        if matches!(
+            self.outcome,
+            DecisionOutcome::Rejected {
+                reason: RejectionReason::Expired
+            }
+        ) {
+            let evaluated_at = self
+                .rejection_evidence
+                .evaluation_epoch_seconds
+                .ok_or(RejectionReason::Expired)?;
+            if self.expires_at_epoch_seconds > evaluated_at || evaluated_at > now_epoch_seconds {
+                return Err(RejectionReason::Expired);
+            }
+        }
         if matches!(self.outcome, DecisionOutcome::Rejected { .. })
             && !matches!(
                 self.outcome,
@@ -2288,6 +2302,119 @@ mod tests {
         assert_eq!(
             decision.validate_outcome(),
             Err(RejectionReason::PolicyDenied)
+        );
+    }
+
+    #[test]
+    fn historical_expiry_requires_past_evaluation_evidence() {
+        let proposal = Proposal {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            proposal_id: "proposal-1".to_owned(),
+            correlation_id: "corr-1".to_owned(),
+            command: command(),
+        };
+        let mut decision = Decision {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            decision_id: "decision-1".to_owned(),
+            proposal_id: proposal.proposal_id.clone(),
+            command_id: proposal.command.command_id.clone(),
+            correlation_id: proposal.correlation_id.clone(),
+            scope: proposal.command.scope.clone(),
+            nonce: proposal.command.nonce,
+            command_digest: proposal.command.command_digest.clone(),
+            input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
+            expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
+            policy: policy_for(&proposal.command, true),
+            risk: risk_for(&proposal.command),
+            capability: capability_for(&proposal.command),
+            authorization: authorization_for(&proposal.command),
+            rejection_evidence: RejectionEvidence {
+                evaluation_epoch_seconds: Some(1_900_000_000),
+                ..RejectionEvidence::default()
+            },
+            nonce_reserved: false,
+            reservation_receipt: reservation_receipt(&proposal.command),
+            outcome: DecisionOutcome::Rejected {
+                reason: RejectionReason::Expired,
+            },
+        };
+        let registry = NonceRegistry::default();
+        assert_eq!(
+            decision.validate_historical(
+                SupportedVersions::CURRENT,
+                &proposal,
+                1_800_000_000,
+                &registry
+            ),
+            Err(RejectionReason::Expired)
+        );
+        decision.rejection_evidence.evaluation_epoch_seconds = Some(1_800_000_000);
+        assert_eq!(
+            decision.validate_historical(
+                SupportedVersions::CURRENT,
+                &proposal,
+                1_800_000_000,
+                &registry
+            ),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn historical_capability_and_authorization_denials_require_evidence() {
+        let proposal = Proposal {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            proposal_id: "proposal-1".to_owned(),
+            correlation_id: "corr-1".to_owned(),
+            command: command(),
+        };
+        let make_decision = |reason, capability_allowed, authorization_allowed| Decision {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            decision_id: "decision-1".to_owned(),
+            proposal_id: proposal.proposal_id.clone(),
+            command_id: proposal.command.command_id.clone(),
+            correlation_id: proposal.correlation_id.clone(),
+            scope: proposal.command.scope.clone(),
+            nonce: proposal.command.nonce,
+            command_digest: proposal.command.command_digest.clone(),
+            input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
+            expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
+            policy: policy_for(&proposal.command, true),
+            risk: risk_for(&proposal.command),
+            capability: capability_for(&proposal.command),
+            authorization: authorization_for(&proposal.command),
+            rejection_evidence: RejectionEvidence {
+                capability_allowed,
+                authorization_allowed,
+                ..RejectionEvidence::default()
+            },
+            nonce_reserved: false,
+            reservation_receipt: reservation_receipt(&proposal.command),
+            outcome: DecisionOutcome::Rejected { reason },
+        };
+        let registry = NonceRegistry::default();
+        let mut capability_denied = make_decision(RejectionReason::CapabilityDenied, false, false);
+        capability_denied.capability.revoked = true;
+        assert_eq!(
+            capability_denied.validate_historical(
+                SupportedVersions::CURRENT,
+                &proposal,
+                1_800_000_000,
+                &registry
+            ),
+            Ok(())
+        );
+        let mut authorization_denied =
+            make_decision(RejectionReason::AuthorizationDenied, false, false);
+        authorization_denied.authorization.revoked = true;
+        assert_eq!(
+            authorization_denied.validate_historical(
+                SupportedVersions::CURRENT,
+                &proposal,
+                1_800_000_000,
+                &registry
+            ),
+            Ok(())
         );
     }
 
