@@ -324,6 +324,7 @@ impl CommandEnvelope {
             } else {
                 context.expected_mode
             }),
+            evaluation_epoch_seconds: Some(context.now_epoch_seconds),
         };
         Decision {
             schema_version: self.schema_version,
@@ -1006,6 +1007,7 @@ pub struct RejectionEvidence {
     pub expected_account: Option<String>,
     pub expected_venue: Option<String>,
     pub expected_mode: Option<ExecutionMode>,
+    pub evaluation_epoch_seconds: Option<u64>,
 }
 
 impl RejectionEvidence {
@@ -1392,6 +1394,14 @@ impl Decision {
             {
                 return Err(RejectionReason::Expired);
             }
+            if matches!(reason, RejectionReason::Expired)
+                && self
+                    .rejection_evidence
+                    .evaluation_epoch_seconds
+                    .is_none_or(|evaluated_at| self.expires_at_epoch_seconds > evaluated_at)
+            {
+                return Err(RejectionReason::Expired);
+            }
             if matches!(reason, RejectionReason::StaleSnapshot)
                 && self
                     .rejection_evidence
@@ -1732,6 +1742,18 @@ impl AuditEvent {
         if seen_event_ids.contains(&self.event_id) {
             return Err(RejectionReason::DuplicateNonce);
         }
+        let root_key = match self.event {
+            Event::CommandAccepted { .. } | Event::CommandRejected { .. } => {
+                Some(format!("root:{}:{}", self.proposal_id, self.decision_id))
+            }
+            Event::ExecutionCompleted { .. } => None,
+        };
+        if root_key
+            .as_ref()
+            .is_some_and(|key| seen_event_ids.contains(key))
+        {
+            return Err(RejectionReason::DuplicateNonce);
+        }
         self.validate_against(
             supported,
             proposal,
@@ -1741,6 +1763,9 @@ impl AuditEvent {
             registry,
         )?;
         seen_event_ids.insert(self.event_id.clone());
+        if let Some(key) = root_key {
+            seen_event_ids.insert(key);
+        }
         Ok(())
     }
 
