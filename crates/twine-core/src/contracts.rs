@@ -760,6 +760,26 @@ pub struct RejectionEvidence {
     pub expected_mode: Option<ExecutionMode>,
 }
 
+impl RejectionEvidence {
+    fn is_bounded(&self) -> bool {
+        self.expected_snapshot_digest
+            .as_deref()
+            .is_none_or(|value| bounded(value, MAX_IDENTIFIER_BYTES))
+            && self
+                .expected_command_digest
+                .as_deref()
+                .is_none_or(|value| bounded(value, MAX_IDENTIFIER_BYTES))
+            && self
+                .expected_account
+                .as_deref()
+                .is_none_or(|value| bounded(value, MAX_SCOPE_BYTES))
+            && self
+                .expected_venue
+                .as_deref()
+                .is_none_or(|value| bounded(value, MAX_SCOPE_BYTES))
+    }
+}
+
 impl Decision {
     pub fn validate_version(&self, supported: SupportedVersions) -> Result<u16, RejectionReason> {
         negotiate_version(self.schema_version, supported)
@@ -800,6 +820,7 @@ impl Decision {
             || !self.risk.is_bounded()
             || !self.capability.is_bounded()
             || !self.authorization.is_bounded()
+            || !self.rejection_evidence.is_bounded()
         {
             return Err(RejectionReason::MalformedCommand);
         }
@@ -814,13 +835,8 @@ impl Decision {
         {
             return Err(RejectionReason::DigestMismatch);
         }
-        let rejection_policy_or_risk = matches!(
-            self.outcome,
-            DecisionOutcome::Rejected {
-                reason: RejectionReason::PolicyDenied | RejectionReason::RiskDenied
-            }
-        );
-        if !(if rejection_policy_or_risk {
+        let rejected = matches!(self.outcome, DecisionOutcome::Rejected { .. });
+        if !(if rejected {
             self.policy.is_identity_bound_to(&proposal.command)
                 && self.risk.is_identity_bound_to(&proposal.command)
         } else {
@@ -874,17 +890,33 @@ impl Decision {
                 return Err(RejectionReason::DuplicateNonce);
             }
             if matches!(reason, RejectionReason::StaleSnapshot)
-                && self.rejection_evidence.expected_snapshot_digest.as_deref()
-                    == Some(proposal.command.input_snapshot_digest.as_str())
+                && self
+                    .rejection_evidence
+                    .expected_snapshot_digest
+                    .as_deref()
+                    .is_none_or(|value| value == proposal.command.input_snapshot_digest)
             {
                 return Err(RejectionReason::StaleSnapshot);
             }
+            if matches!(reason, RejectionReason::DigestMismatch)
+                && self
+                    .rejection_evidence
+                    .expected_command_digest
+                    .as_deref()
+                    .is_none_or(|value| value == proposal.command.command_digest)
+            {
+                return Err(RejectionReason::DigestMismatch);
+            }
             if matches!(reason, RejectionReason::InvalidScope)
-                && self.rejection_evidence.expected_account.as_deref()
-                    == Some(proposal.command.scope.account.as_str())
-                && self.rejection_evidence.expected_venue.as_deref()
-                    == Some(proposal.command.scope.venue.as_str())
-                && self.rejection_evidence.expected_mode == Some(proposal.command.scope.mode)
+                && (self.rejection_evidence.expected_account.is_none()
+                    || self.rejection_evidence.expected_venue.is_none()
+                    || self.rejection_evidence.expected_mode.is_none()
+                    || (self.rejection_evidence.expected_account.as_deref()
+                        == Some(proposal.command.scope.account.as_str())
+                        && self.rejection_evidence.expected_venue.as_deref()
+                            == Some(proposal.command.scope.venue.as_str())
+                        && self.rejection_evidence.expected_mode
+                            == Some(proposal.command.scope.mode)))
             {
                 return Err(RejectionReason::InvalidScope);
             }
@@ -1114,7 +1146,10 @@ impl AuditEvent {
                                 None,
                             )
                             .is_ok()
-                            && prior.sequence + 1 == self.sequence
+                            && prior
+                                .sequence
+                                .checked_add(1)
+                                .is_some_and(|next| next == self.sequence)
                             && self
                                 .preceding_acceptance
                                 .as_ref()
