@@ -752,8 +752,17 @@ impl AuditEvent {
     fn execution_outcome_matches(command: &CommandEnvelope, outcome: &ExecutionOutcome) -> bool {
         match &command.command {
             Command::SubmitOrder(order) => {
+                let price_matches = match (order.limit_price_minor, outcome.average_price_minor) {
+                    (None, _) => true,
+                    (Some(_), None) => outcome.filled_quantity == 0,
+                    (Some(limit), Some(average)) => match order.side {
+                        OrderSide::Buy => average <= limit,
+                        OrderSide::Sell => average >= limit,
+                    },
+                };
                 outcome.filled_quantity <= order.quantity
                     && (outcome.filled_quantity == 0 || outcome.average_price_minor.is_some())
+                    && price_matches
             }
         }
     }
@@ -830,9 +839,15 @@ impl AuditEvent {
             });
         }
         match (&decision.outcome, &self.event) {
-            (DecisionOutcome::Approved, Event::CommandAccepted { .. }) => Ok(()),
+            (DecisionOutcome::Approved, Event::CommandAccepted { .. })
+                if decision.policy.allowed && decision.risk.allowed =>
+            {
+                Ok(())
+            }
             (DecisionOutcome::Approved, Event::ExecutionCompleted { outcome, .. })
-                if Self::execution_outcome_matches(&proposal.command, outcome) =>
+                if decision.policy.allowed
+                    && decision.risk.allowed
+                    && Self::execution_outcome_matches(&proposal.command, outcome) =>
             {
                 Ok(())
             }

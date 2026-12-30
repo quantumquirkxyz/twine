@@ -138,6 +138,35 @@ fn complete_policy_pipeline_replays_deterministically() {
         ),
         Ok(())
     );
+    let mut denied = decision.clone();
+    denied.policy.allowed = false;
+    assert!(replayed_audit
+        .validate_against(
+            SupportedVersions::CURRENT,
+            &replayed_proposal,
+            &denied,
+            1_800_000_000
+        )
+        .is_err());
+
+    let mut over_limit = audit.clone();
+    over_limit.event = Event::ExecutionCompleted {
+        schema_version: CURRENT_SCHEMA_VERSION,
+        command_id: proposal.command.command_id.clone(),
+        correlation_id: proposal.correlation_id.clone(),
+        outcome: twine_core::ExecutionOutcome {
+            filled_quantity: 1,
+            average_price_minor: Some(99_000),
+        },
+    };
+    assert!(over_limit
+        .validate_against(
+            SupportedVersions::CURRENT,
+            &proposal,
+            &decision,
+            1_800_000_000
+        )
+        .is_err());
 }
 
 #[test]

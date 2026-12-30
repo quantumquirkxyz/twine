@@ -15,7 +15,12 @@ than display text.
 
 Before execution, a consumer validates the envelope against the current time,
 snapshot and command digests, nonce history, revocation state, capability,
-policy, and risk decisions. Any mismatch or denial fails closed.
+authorization, policy, and risk decisions. Policy and risk evidence is bound to
+the command, input snapshot, scope, and correlation; an approved decision must
+carry allowed evidence. Any mismatch or denial fails closed. Accepted execution
+events are also checked against the submitted quantity and limit price: fills
+cannot exceed the requested quantity, buys cannot exceed their limit, and sells
+cannot fall below theirs.
 
 The initial contract supports only `backtest` and `paper` modes. It does not
 grant live-funds authority or represent a live execution command.
