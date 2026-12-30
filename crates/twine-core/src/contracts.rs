@@ -642,6 +642,14 @@ impl CapabilityGrant {
             && self.venue == scope.venue
             && self.action == action
     }
+
+    fn identity_allows(&self, scope: &CommandScope, action: &str) -> bool {
+        self.agent_id == scope.agent_id
+            && self.strategy_id == scope.strategy_id
+            && self.account == scope.account
+            && self.venue == scope.venue
+            && self.action == action
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -666,6 +674,10 @@ impl AuthorizationGrant {
             && self.account == scope.account
             && self.venue == scope.venue
             && self.action == action
+    }
+
+    fn identity_allows(&self, scope: &CommandScope, action: &str) -> bool {
+        self.account == scope.account && self.venue == scope.venue && self.action == action
     }
 }
 
@@ -1078,6 +1090,19 @@ impl Decision {
         {
             return Err(RejectionReason::DuplicateNonce);
         }
+        if matches!(
+            self.outcome,
+            DecisionOutcome::Rejected {
+                reason: RejectionReason::DuplicateNonce
+            }
+        ) && !registry.contains_receipt(
+            &proposal.command.scope.account,
+            &proposal.command.scope.venue,
+            proposal.command.nonce,
+            &self.reservation_receipt,
+        ) {
+            return Err(RejectionReason::DuplicateNonce);
+        }
         if matches!(self.outcome, DecisionOutcome::Approved)
             && (!self.nonce_reserved || !bounded(&self.reservation_receipt, MAX_IDENTIFIER_BYTES))
         {
@@ -1119,7 +1144,10 @@ impl Decision {
         );
         if malformed_rejection {
             negotiate_version(proposal.schema_version, supported)?;
-            if !self.envelope_is_bounded()
+            if proposal.schema_version != self.schema_version
+                || proposal.command.schema_version != proposal.schema_version
+                || proposal.correlation_id != proposal.command.correlation_id
+                || !self.envelope_is_bounded()
                 || self.nonce_reserved
                 || self.reservation_receipt
                     != nonce_receipt(
@@ -1207,7 +1235,8 @@ impl Decision {
         {
             return Err(RejectionReason::DigestMismatch);
         }
-        if self.expires_at_epoch_seconds <= now_epoch_seconds
+        if !historical
+            && self.expires_at_epoch_seconds <= now_epoch_seconds
             && !matches!(
                 self.outcome,
                 DecisionOutcome::Rejected {
@@ -1220,15 +1249,7 @@ impl Decision {
         if !self.envelope_is_bounded() {
             return Err(RejectionReason::MalformedCommand);
         }
-        if matches!(self.outcome, DecisionOutcome::Rejected { .. })
-            && (self.nonce_reserved
-                || self.reservation_receipt
-                    != nonce_receipt(
-                        &proposal.command.scope.account,
-                        &proposal.command.scope.venue,
-                        proposal.command.nonce,
-                    ))
-        {
+        if matches!(self.outcome, DecisionOutcome::Rejected { .. }) && self.nonce_reserved {
             return Err(RejectionReason::DuplicateNonce);
         }
         if self.proposal_id != proposal.proposal_id
@@ -1259,6 +1280,23 @@ impl Decision {
             if !self.risk.allowed {
                 return Err(RejectionReason::RiskDenied);
             }
+            if !(if historical {
+                self.capability
+                    .identity_allows(&proposal.command.scope, "submit_order")
+                    && self
+                        .authorization
+                        .identity_allows(&proposal.command.scope, "submit_order")
+            } else {
+                self.capability
+                    .allows(&proposal.command.scope, "submit_order", now_epoch_seconds)
+                    && self.authorization.allows(
+                        &proposal.command.scope,
+                        "submit_order",
+                        now_epoch_seconds,
+                    )
+            }) {
+                return Err(RejectionReason::AuthorizationDenied);
+            }
         }
         if let DecisionOutcome::Rejected { reason } = &self.outcome {
             if matches!(reason, RejectionReason::MalformedCommand)
@@ -1277,21 +1315,23 @@ impl Decision {
             }
             if matches!(reason, RejectionReason::CapabilityDenied)
                 && (self.rejection_evidence.capability_allowed
-                    || self.capability.allows(
-                        &proposal.command.scope,
-                        "submit_order",
-                        now_epoch_seconds,
-                    ))
+                    || (!historical
+                        && self.capability.allows(
+                            &proposal.command.scope,
+                            "submit_order",
+                            now_epoch_seconds,
+                        )))
             {
                 return Err(RejectionReason::CapabilityDenied);
             }
             if matches!(reason, RejectionReason::AuthorizationDenied)
                 && (self.rejection_evidence.authorization_allowed
-                    || self.authorization.allows(
-                        &proposal.command.scope,
-                        "submit_order",
-                        now_epoch_seconds,
-                    ))
+                    || (!historical
+                        && self.authorization.allows(
+                            &proposal.command.scope,
+                            "submit_order",
+                            now_epoch_seconds,
+                        )))
             {
                 return Err(RejectionReason::AuthorizationDenied);
             }
@@ -1566,16 +1606,12 @@ impl AuditEvent {
                     && decision.nonce_reserved
                     && decision.policy.allowed
                     && decision.risk.allowed
-                    && decision.capability.allows(
-                        &proposal.command.scope,
-                        "submit_order",
-                        now_epoch_seconds,
-                    )
-                    && decision.authorization.allows(
-                        &proposal.command.scope,
-                        "submit_order",
-                        now_epoch_seconds,
-                    ) =>
+                    && decision
+                        .capability
+                        .identity_allows(&proposal.command.scope, "submit_order")
+                    && decision
+                        .authorization
+                        .identity_allows(&proposal.command.scope, "submit_order") =>
             {
                 Ok(())
             }
@@ -1583,16 +1619,12 @@ impl AuditEvent {
                 if decision.policy.allowed
                     && decision.risk.allowed
                     && decision.nonce_reserved
-                    && decision.capability.allows(
-                        &proposal.command.scope,
-                        "submit_order",
-                        now_epoch_seconds,
-                    )
-                    && decision.authorization.allows(
-                        &proposal.command.scope,
-                        "submit_order",
-                        now_epoch_seconds,
-                    )
+                    && decision
+                        .capability
+                        .identity_allows(&proposal.command.scope, "submit_order")
+                    && decision
+                        .authorization
+                        .identity_allows(&proposal.command.scope, "submit_order")
                     && prior_acceptance.is_some_and(|prior| {
                         prior
                             .validate_against(
