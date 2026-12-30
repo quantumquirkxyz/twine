@@ -319,7 +319,11 @@ impl CommandEnvelope {
             } else {
                 context.expected_venue.to_owned()
             }),
-            expected_mode: Some(context.expected_mode),
+            expected_mode: Some(if malformed {
+                self.scope.mode
+            } else {
+                context.expected_mode
+            }),
         };
         Decision {
             schema_version: self.schema_version,
@@ -1029,7 +1033,7 @@ impl Decision {
         now_epoch_seconds: u64,
         registry: &NonceRegistry,
     ) -> Result<(), RejectionReason> {
-        self.validate_unbound(supported, proposal, now_epoch_seconds)?;
+        self.validate_unbound(supported, proposal, now_epoch_seconds, false)?;
         if matches!(self.outcome, DecisionOutcome::Approved)
             && !registry.contains_receipt(
                 &proposal.command.scope.account,
@@ -1061,8 +1065,19 @@ impl Decision {
         supported: SupportedVersions,
         proposal: &Proposal,
         now_epoch_seconds: u64,
+        registry: &NonceRegistry,
     ) -> Result<(), RejectionReason> {
-        self.validate_unbound(supported, proposal, now_epoch_seconds)?;
+        self.validate_unbound(supported, proposal, now_epoch_seconds, true)?;
+        if matches!(self.outcome, DecisionOutcome::Approved)
+            && !registry.contains_receipt(
+                &proposal.command.scope.account,
+                &proposal.command.scope.venue,
+                proposal.command.nonce,
+                &self.reservation_receipt,
+            )
+        {
+            return Err(RejectionReason::DuplicateNonce);
+        }
         if matches!(self.outcome, DecisionOutcome::Approved)
             && (!self.nonce_reserved || !bounded(&self.reservation_receipt, MAX_IDENTIFIER_BYTES))
         {
@@ -1081,7 +1096,7 @@ impl Decision {
         proposal: &Proposal,
         now_epoch_seconds: u64,
     ) -> Result<(), RejectionReason> {
-        self.validate_unbound(supported, proposal, now_epoch_seconds)?;
+        self.validate_unbound(supported, proposal, now_epoch_seconds, false)?;
         if matches!(self.outcome, DecisionOutcome::Approved) || self.nonce_reserved {
             return Err(RejectionReason::DuplicateNonce);
         }
@@ -1093,6 +1108,7 @@ impl Decision {
         supported: SupportedVersions,
         proposal: &Proposal,
         now_epoch_seconds: u64,
+        historical: bool,
     ) -> Result<(), RejectionReason> {
         self.validate_version(supported)?;
         let malformed_rejection = matches!(
@@ -1226,7 +1242,7 @@ impl Decision {
             return Err(RejectionReason::DigestMismatch);
         }
         let rejected = matches!(self.outcome, DecisionOutcome::Rejected { .. });
-        if !(if rejected {
+        if !(if rejected || historical {
             self.policy.is_identity_bound_to(&proposal.command)
                 && self.risk.is_identity_bound_to(&proposal.command)
         } else {
@@ -1510,7 +1526,7 @@ impl AuditEvent {
         } else {
             self.validate(supported)?;
         }
-        decision.validate_historical(supported, proposal, now_epoch_seconds)?;
+        decision.validate_historical(supported, proposal, now_epoch_seconds, registry)?;
         if malformed_rejection {
             if self.proposal_id != decision.proposal_id
                 || self.decision_id != decision.decision_id
