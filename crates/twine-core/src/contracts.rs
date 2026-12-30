@@ -252,6 +252,17 @@ impl CommandEnvelope {
                 Err(reason) => DecisionOutcome::Rejected { reason },
             }
         };
+        let rejection_evidence = RejectionEvidence {
+            capability_allowed: context.capability.is_some_and(|grant| {
+                grant.allows(&self.scope, "submit_order", context.now_epoch_seconds)
+            }),
+            authorization_allowed: context.authorization.is_some_and(|grant| {
+                grant.allows(&self.scope, "submit_order", context.now_epoch_seconds)
+            }),
+            revoked: context.revoked,
+            nonce_seen: context.nonce_seen
+                || registry.contains(&self.scope.account, &self.scope.venue, self.nonce),
+        };
         Decision {
             schema_version: self.schema_version,
             decision_id: decision_id.to_owned(),
@@ -269,6 +280,7 @@ impl CommandEnvelope {
             risk: context
                 .risk
                 .map_or_else(|| fallback_risk(self), Clone::clone),
+            rejection_evidence,
             outcome,
         }
     }
@@ -659,7 +671,16 @@ pub struct Decision {
     pub expires_at_epoch_seconds: u64,
     pub policy: PolicyDecision,
     pub risk: RiskDecision,
+    pub rejection_evidence: RejectionEvidence,
     pub outcome: DecisionOutcome,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RejectionEvidence {
+    pub capability_allowed: bool,
+    pub authorization_allowed: bool,
+    pub revoked: bool,
+    pub nonce_seen: bool,
 }
 
 impl Decision {
@@ -729,6 +750,24 @@ impl Decision {
             if matches!(reason, RejectionReason::RiskDenied) && self.risk.allowed {
                 return Err(RejectionReason::RiskDenied);
             }
+            if matches!(reason, RejectionReason::CapabilityDenied)
+                && self.rejection_evidence.capability_allowed
+            {
+                return Err(RejectionReason::CapabilityDenied);
+            }
+            if matches!(reason, RejectionReason::AuthorizationDenied)
+                && self.rejection_evidence.authorization_allowed
+            {
+                return Err(RejectionReason::AuthorizationDenied);
+            }
+            if matches!(reason, RejectionReason::Revoked) && !self.rejection_evidence.revoked {
+                return Err(RejectionReason::Revoked);
+            }
+            if matches!(reason, RejectionReason::DuplicateNonce)
+                && !self.rejection_evidence.nonce_seen
+            {
+                return Err(RejectionReason::DuplicateNonce);
+            }
         }
         Ok(())
     }
@@ -750,6 +789,20 @@ pub struct ExecutionOutcome {
 
 /// An append-only audit entry tying an event to its command and scope.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AcceptanceEvidence {
+    pub schema_version: u16,
+    pub proposal_id: String,
+    pub decision_id: String,
+    pub command_id: String,
+    pub correlation_id: String,
+    pub scope: CommandScope,
+    pub nonce: u64,
+    pub command_digest: String,
+    pub input_snapshot_digest: String,
+}
+
+/// An append-only audit entry tying an event to its command and scope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditEvent {
     pub schema_version: u16,
     pub event_id: String,
@@ -761,7 +814,7 @@ pub struct AuditEvent {
     pub nonce: u64,
     pub command_digest: String,
     pub input_snapshot_digest: String,
-    pub preceding_event: Option<Event>,
+    pub preceding_acceptance: Option<AcceptanceEvidence>,
     pub event: Event,
 }
 
@@ -784,17 +837,20 @@ impl AuditEvent {
         }
     }
 
-    fn has_acceptance(&self) -> bool {
-        matches!(
-            &self.preceding_event,
-            Some(Event::CommandAccepted {
-                schema_version,
-                command_id,
-                correlation_id,
-            }) if *schema_version == self.schema_version
-                && command_id == &self.command_id
-                && correlation_id == &self.correlation_id
-        )
+    fn has_acceptance(&self, proposal: &Proposal, decision: &Decision) -> bool {
+        self.preceding_acceptance
+            .as_ref()
+            .is_some_and(|acceptance| {
+                acceptance.schema_version == self.schema_version
+                    && acceptance.proposal_id == proposal.proposal_id
+                    && acceptance.decision_id == decision.decision_id
+                    && acceptance.command_id == proposal.command.command_id
+                    && acceptance.correlation_id == proposal.correlation_id
+                    && acceptance.scope == proposal.command.scope
+                    && acceptance.nonce == proposal.command.nonce
+                    && acceptance.command_digest == proposal.command.command_digest
+                    && acceptance.input_snapshot_digest == proposal.command.input_snapshot_digest
+            })
     }
 
     pub fn validate(&self, supported: SupportedVersions) -> Result<(), RejectionReason> {
@@ -812,9 +868,18 @@ impl AuditEvent {
         }
         self.event.validate_version(supported)?;
         self.event.validate_structure()?;
-        if let Some(previous) = &self.preceding_event {
-            previous.validate_version(supported)?;
-            previous.validate_structure()?;
+        if let Some(acceptance) = &self.preceding_acceptance {
+            if negotiate_version(acceptance.schema_version, supported).is_err()
+                || !bounded(&acceptance.proposal_id, MAX_IDENTIFIER_BYTES)
+                || !bounded(&acceptance.decision_id, MAX_IDENTIFIER_BYTES)
+                || !bounded(&acceptance.command_id, MAX_IDENTIFIER_BYTES)
+                || !bounded(&acceptance.correlation_id, MAX_IDENTIFIER_BYTES)
+                || !acceptance.scope.is_bounded()
+                || !bounded(&acceptance.command_digest, MAX_IDENTIFIER_BYTES)
+                || !bounded(&acceptance.input_snapshot_digest, MAX_IDENTIFIER_BYTES)
+            {
+                return Err(RejectionReason::MalformedCommand);
+            }
         }
         if self.event.schema_version() != self.schema_version {
             return Err(RejectionReason::UnsupportedVersion {
@@ -874,14 +939,16 @@ impl AuditEvent {
         }
         match (&decision.outcome, &self.event) {
             (DecisionOutcome::Approved, Event::CommandAccepted { .. })
-                if decision.policy.allowed && decision.risk.allowed =>
+                if self.preceding_acceptance.is_none()
+                    && decision.policy.allowed
+                    && decision.risk.allowed =>
             {
                 Ok(())
             }
             (DecisionOutcome::Approved, Event::ExecutionCompleted { outcome, .. })
                 if decision.policy.allowed
                     && decision.risk.allowed
-                    && self.has_acceptance()
+                    && self.has_acceptance(proposal, decision)
                     && Self::execution_outcome_matches(&proposal.command, outcome) =>
             {
                 Ok(())
@@ -894,7 +961,8 @@ impl AuditEvent {
                     reason: event_reason,
                     ..
                 },
-            ) if decision_reason == event_reason
+            ) if self.preceding_acceptance.is_none()
+                && decision_reason == event_reason
                 && match decision_reason {
                     RejectionReason::PolicyDenied => !decision.policy.allowed,
                     RejectionReason::RiskDenied => !decision.risk.allowed,
@@ -1139,6 +1207,7 @@ mod tests {
             expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
             policy: policy_for(&proposal.command, true),
             risk: risk_for(&proposal.command),
+            rejection_evidence: RejectionEvidence::default(),
             outcome: DecisionOutcome::Approved,
         };
         assert_eq!(proposal.validate(SupportedVersions::CURRENT), Ok(()));
@@ -1178,6 +1247,7 @@ mod tests {
             expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
             policy: policy_for(&proposal.command, false),
             risk: risk_for(&proposal.command),
+            rejection_evidence: RejectionEvidence::default(),
             outcome: DecisionOutcome::Rejected {
                 reason: RejectionReason::PolicyDenied,
             },
@@ -1193,7 +1263,7 @@ mod tests {
             nonce: proposal.command.nonce,
             command_digest: proposal.command.command_digest.clone(),
             input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
-            preceding_event: None,
+            preceding_acceptance: None,
             event: Event::CommandRejected {
                 schema_version: CURRENT_SCHEMA_VERSION,
                 command_id: proposal.command.command_id.clone(),
@@ -1256,7 +1326,7 @@ mod tests {
             nonce: proposal.command.nonce,
             command_digest: proposal.command.command_digest.clone(),
             input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
-            preceding_event: None,
+            preceding_acceptance: None,
             event: Event::CommandAccepted {
                 schema_version: CURRENT_SCHEMA_VERSION,
                 command_id: proposal.command.command_id.clone(),
@@ -1295,6 +1365,7 @@ mod tests {
             expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
             policy: policy_for(&proposal.command, true),
             risk: risk_for(&proposal.command),
+            rejection_evidence: RejectionEvidence::default(),
             outcome: DecisionOutcome::Approved,
         };
         assert_eq!(

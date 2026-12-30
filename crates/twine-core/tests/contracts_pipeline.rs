@@ -1,7 +1,8 @@
 use twine_core::{
-    AuditEvent, AuthorizationGrant, CapabilityGrant, Command, CommandEnvelope, CommandScope,
-    DecisionOutcome, Event, ExecutionMode, NonceRegistry, OrderSide, PolicyDecision, Proposal,
-    RiskDecision, SubmitOrder, SupportedVersions, ValidationContext, CURRENT_SCHEMA_VERSION,
+    AcceptanceEvidence, AuditEvent, AuthorizationGrant, CapabilityGrant, Command, CommandEnvelope,
+    CommandScope, DecisionOutcome, Event, ExecutionMode, NonceRegistry, OrderSide, PolicyDecision,
+    Proposal, RiskDecision, SubmitOrder, SupportedVersions, ValidationContext,
+    CURRENT_SCHEMA_VERSION,
 };
 
 fn command() -> CommandEnvelope {
@@ -110,7 +111,7 @@ fn complete_policy_pipeline_replays_deterministically() {
         nonce: proposal.command.nonce,
         command_digest: proposal.command.command_digest.clone(),
         input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
-        preceding_event: None,
+        preceding_acceptance: None,
         event: Event::CommandAccepted {
             schema_version: CURRENT_SCHEMA_VERSION,
             command_id: proposal.command.command_id.clone(),
@@ -178,7 +179,17 @@ fn complete_policy_pipeline_replays_deterministically() {
         .is_err());
 
     let mut filled = audit.clone();
-    filled.preceding_event = Some(audit.event.clone());
+    filled.preceding_acceptance = Some(AcceptanceEvidence {
+        schema_version: audit.schema_version,
+        proposal_id: proposal.proposal_id.clone(),
+        decision_id: decision.decision_id.clone(),
+        command_id: proposal.command.command_id.clone(),
+        correlation_id: proposal.correlation_id.clone(),
+        scope: proposal.command.scope.clone(),
+        nonce: proposal.command.nonce,
+        command_digest: proposal.command.command_digest.clone(),
+        input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
+    });
     filled.event = Event::ExecutionCompleted {
         schema_version: CURRENT_SCHEMA_VERSION,
         command_id: proposal.command.command_id.clone(),
@@ -284,7 +295,7 @@ fn rejected_policy_pipeline_produces_auditable_decision() {
         nonce: proposal.command.nonce,
         command_digest: proposal.command.command_digest.clone(),
         input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
-        preceding_event: None,
+        preceding_acceptance: None,
         event: Event::CommandRejected {
             schema_version: CURRENT_SCHEMA_VERSION,
             command_id: proposal.command.command_id.clone(),
