@@ -930,6 +930,16 @@ impl Decision {
         {
             return Err(RejectionReason::DuplicateNonce);
         }
+        if matches!(self.outcome, DecisionOutcome::Rejected { .. })
+            && self.rejection_evidence.nonce_seen
+                != registry.contains(
+                    &proposal.command.scope.account,
+                    &proposal.command.scope.venue,
+                    proposal.command.nonce,
+                )
+        {
+            return Err(RejectionReason::DuplicateNonce);
+        }
         Ok(())
     }
 
