@@ -1038,6 +1038,34 @@ impl Decision {
         {
             return Err(RejectionReason::DuplicateNonce);
         }
+        if matches!(
+            self.outcome,
+            DecisionOutcome::Rejected {
+                reason: RejectionReason::DuplicateNonce
+            }
+        ) && !registry.contains_receipt(
+            &proposal.command.scope.account,
+            &proposal.command.scope.venue,
+            proposal.command.nonce,
+            &self.reservation_receipt,
+        ) {
+            return Err(RejectionReason::DuplicateNonce);
+        }
+        Ok(())
+    }
+
+    pub fn validate_historical(
+        &self,
+        supported: SupportedVersions,
+        proposal: &Proposal,
+        now_epoch_seconds: u64,
+    ) -> Result<(), RejectionReason> {
+        self.validate_unbound(supported, proposal, now_epoch_seconds)?;
+        if matches!(self.outcome, DecisionOutcome::Approved)
+            && (!self.nonce_reserved || !bounded(&self.reservation_receipt, MAX_IDENTIFIER_BYTES))
+        {
+            return Err(RejectionReason::DuplicateNonce);
+        }
         Ok(())
     }
 
@@ -1081,7 +1109,6 @@ impl Decision {
                         &proposal.command.scope.venue,
                         proposal.command.nonce,
                     )
-                || proposal.command.validate_structure().is_ok()
             {
                 return Err(RejectionReason::MalformedCommand);
             }
@@ -1431,6 +1458,7 @@ impl AuditEvent {
         prior_acceptance: Option<&AuditEvent>,
         registry: &NonceRegistry,
     ) -> Result<(), RejectionReason> {
+        let _ = registry;
         if self.sequence == 1 && prior_acceptance.is_some() {
             return Err(RejectionReason::MalformedCommand);
         }
@@ -1445,7 +1473,7 @@ impl AuditEvent {
         } else {
             self.validate(supported)?;
         }
-        decision.validate_with_registry(supported, proposal, now_epoch_seconds, registry)?;
+        decision.validate_historical(supported, proposal, now_epoch_seconds)?;
         if malformed_rejection {
             if self.proposal_id != decision.proposal_id
                 || self.decision_id != decision.decision_id
