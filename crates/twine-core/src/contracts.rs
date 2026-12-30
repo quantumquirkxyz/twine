@@ -145,6 +145,9 @@ impl CommandEnvelope {
         if !context.risk_allowed {
             return Err(RejectionReason::RiskDenied);
         }
+        if !context.authorization_allowed {
+            return Err(RejectionReason::AuthorizationDenied);
+        }
         if !self.scope.is_bounded() || !self.is_bounded() {
             return Err(RejectionReason::MalformedCommand);
         }
@@ -174,6 +177,7 @@ pub struct ValidationContext<'a> {
     pub capability_allowed: bool,
     pub policy_allowed: bool,
     pub risk_allowed: bool,
+    pub authorization_allowed: bool,
 }
 
 fn bounded(value: &str, max_bytes: usize) -> bool {
@@ -263,9 +267,27 @@ impl Event {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Proposal {
+    pub schema_version: u16,
     pub proposal_id: String,
     pub correlation_id: String,
     pub command: CommandEnvelope,
+}
+
+impl Proposal {
+    pub fn validate_version(&self, supported: SupportedVersions) -> Result<u16, RejectionReason> {
+        negotiate_version(self.schema_version, supported)
+    }
+
+    pub fn validate(&self, supported: SupportedVersions) -> Result<(), RejectionReason> {
+        self.validate_version(supported)?;
+        if !bounded(&self.proposal_id, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.correlation_id, MAX_IDENTIFIER_BYTES)
+            || self.correlation_id != self.command.correlation_id
+        {
+            return Err(RejectionReason::MalformedCommand);
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -277,11 +299,53 @@ pub enum DecisionOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Decision {
+    pub schema_version: u16,
     pub decision_id: String,
     pub proposal_id: String,
     pub command_id: String,
     pub correlation_id: String,
+    pub command_digest: String,
+    pub input_snapshot_digest: String,
+    pub expires_at_epoch_seconds: u64,
     pub outcome: DecisionOutcome,
+}
+
+impl Decision {
+    pub fn validate_version(&self, supported: SupportedVersions) -> Result<u16, RejectionReason> {
+        negotiate_version(self.schema_version, supported)
+    }
+
+    pub fn validate(
+        &self,
+        supported: SupportedVersions,
+        proposal: &Proposal,
+        now_epoch_seconds: u64,
+    ) -> Result<(), RejectionReason> {
+        self.validate_version(supported)?;
+        proposal.validate(supported)?;
+        if self.expires_at_epoch_seconds <= now_epoch_seconds {
+            return Err(RejectionReason::Expired);
+        }
+        if !bounded(&self.decision_id, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.proposal_id, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.command_id, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.correlation_id, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.command_digest, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.input_snapshot_digest, MAX_IDENTIFIER_BYTES)
+        {
+            return Err(RejectionReason::MalformedCommand);
+        }
+        if self.proposal_id != proposal.proposal_id
+            || self.command_id != proposal.command.command_id
+            || self.correlation_id != proposal.correlation_id
+            || self.command_digest != proposal.command.command_digest
+            || self.input_snapshot_digest != proposal.command.input_snapshot_digest
+            || self.expires_at_epoch_seconds != proposal.command.expires_at_epoch_seconds
+        {
+            return Err(RejectionReason::DigestMismatch);
+        }
+        Ok(())
+    }
 }
 
 /// A deterministic execution result with no venue-side authority.
@@ -300,6 +364,38 @@ pub struct AuditEvent {
     pub correlation_id: String,
     pub scope: CommandScope,
     pub event: Event,
+}
+
+impl AuditEvent {
+    pub fn validate(&self, supported: SupportedVersions) -> Result<(), RejectionReason> {
+        negotiate_version(self.schema_version, supported)?;
+        if !bounded(&self.event_id, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.command_id, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.correlation_id, MAX_IDENTIFIER_BYTES)
+            || !self.scope.is_bounded()
+        {
+            return Err(RejectionReason::MalformedCommand);
+        }
+        self.event.validate_version(supported)?;
+        match &self.event {
+            Event::CommandAccepted {
+                command_id,
+                correlation_id,
+                ..
+            }
+            | Event::CommandRejected {
+                command_id,
+                correlation_id,
+                ..
+            }
+            | Event::ExecutionCompleted {
+                command_id,
+                correlation_id,
+                ..
+            } if command_id == &self.command_id && correlation_id == &self.correlation_id => Ok(()),
+            _ => Err(RejectionReason::MalformedCommand),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -386,6 +482,7 @@ mod tests {
             capability_allowed: true,
             policy_allowed: true,
             risk_allowed: true,
+            authorization_allowed: true,
         };
         assert_eq!(
             command.validate(SupportedVersions::CURRENT, &context),
@@ -412,6 +509,7 @@ mod tests {
             capability_allowed: true,
             policy_allowed: true,
             risk_allowed: true,
+            authorization_allowed: true,
         };
         assert_eq!(
             command.validate(SupportedVersions::CURRENT, &context),
@@ -436,20 +534,93 @@ mod tests {
     #[test]
     fn proposal_and_decision_preserve_the_correlation_chain() {
         let proposal = Proposal {
+            schema_version: CURRENT_SCHEMA_VERSION,
             proposal_id: "proposal-1".to_owned(),
             correlation_id: "corr-1".to_owned(),
             command: command(),
         };
         let decision = Decision {
+            schema_version: CURRENT_SCHEMA_VERSION,
             decision_id: "decision-1".to_owned(),
             proposal_id: proposal.proposal_id.clone(),
             command_id: proposal.command.command_id.clone(),
             correlation_id: proposal.correlation_id.clone(),
+            command_digest: proposal.command.command_digest.clone(),
+            input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
+            expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
             outcome: DecisionOutcome::Approved,
         };
+        assert_eq!(proposal.validate(SupportedVersions::CURRENT), Ok(()));
+        assert_eq!(
+            decision.validate(SupportedVersions::CURRENT, &proposal, 1_800_000_000),
+            Ok(())
+        );
         assert_eq!(decision.proposal_id, proposal.proposal_id);
         assert_eq!(decision.command_id, proposal.command.command_id);
         assert_eq!(decision.correlation_id, proposal.correlation_id);
+    }
+
+    #[test]
+    fn decision_validation_rejects_expiry_and_tampering() {
+        let proposal = Proposal {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            proposal_id: "proposal-1".to_owned(),
+            correlation_id: "corr-1".to_owned(),
+            command: command(),
+        };
+        let mut decision = Decision {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            decision_id: "decision-1".to_owned(),
+            proposal_id: proposal.proposal_id.clone(),
+            command_id: proposal.command.command_id.clone(),
+            correlation_id: proposal.correlation_id.clone(),
+            command_digest: proposal.command.command_digest.clone(),
+            input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
+            expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
+            outcome: DecisionOutcome::Approved,
+        };
+        assert_eq!(
+            decision.validate(SupportedVersions::CURRENT, &proposal, 1_900_000_000),
+            Err(RejectionReason::Expired)
+        );
+        decision.expires_at_epoch_seconds = proposal.command.expires_at_epoch_seconds;
+        decision.command_digest = "tampered".to_owned();
+        assert_eq!(
+            decision.validate(SupportedVersions::CURRENT, &proposal, 1_800_000_000),
+            Err(RejectionReason::DigestMismatch)
+        );
+    }
+
+    #[test]
+    fn command_validation_rejects_revocation_authorization_and_stale_snapshot() {
+        let command = command();
+        let mut context = ValidationContext {
+            now_epoch_seconds: 1_800_000_000,
+            expected_snapshot_digest: "other-snapshot",
+            expected_command_digest: "command-digest-1",
+            nonce_seen: false,
+            revoked: false,
+            capability_allowed: true,
+            policy_allowed: true,
+            risk_allowed: true,
+            authorization_allowed: true,
+        };
+        assert_eq!(
+            command.validate(SupportedVersions::CURRENT, &context),
+            Err(RejectionReason::StaleSnapshot)
+        );
+        context.expected_snapshot_digest = "snapshot-digest-1";
+        context.revoked = true;
+        assert_eq!(
+            command.validate(SupportedVersions::CURRENT, &context),
+            Err(RejectionReason::Revoked)
+        );
+        context.revoked = false;
+        context.authorization_allowed = false;
+        assert_eq!(
+            command.validate(SupportedVersions::CURRENT, &context),
+            Err(RejectionReason::AuthorizationDenied)
+        );
     }
 
     #[test]
@@ -465,6 +636,7 @@ mod tests {
             capability_allowed: true,
             policy_allowed: true,
             risk_allowed: true,
+            authorization_allowed: true,
         };
         assert_eq!(
             command.validate(SupportedVersions::CURRENT, &context),

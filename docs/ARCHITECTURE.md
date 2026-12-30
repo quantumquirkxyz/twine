@@ -174,6 +174,18 @@ Capabilities are deny-by-default and scoped to an agent, strategy, account,
 venue, action set, and expiry. Delegation is explicit. Revocation is checked at
 the execution boundary and propagates before a subsequent command can execute.
 
+### Foundation command/event seam
+
+The Rust `twine-core::contracts` module is the typed boundary between untrusted
+proposals and policy, risk, authorization, and execution. Proposals and
+decisions are versioned and correlated with commands, events, and outcomes.
+Each command and decision carries immutable command and input-snapshot digests,
+account/venue scope, nonce, and expiry. The boundary validates capability,
+policy, risk, authorization, revocation, snapshot, digest, and expiry evidence
+before an accepted event can be emitted. Failure returns a stable rejection
+reason and fails closed. Paper and backtest are the only representable modes;
+live-funds authority is outside this seam.
+
 ### Paper/live separation
 
 Paper mode cannot select or reach a live adapter. Live capability is absent by

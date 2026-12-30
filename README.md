@@ -58,6 +58,14 @@ flowchart TB
 
 **Authority rule:** Solana accounts remain the source of truth for current ownership, manager authorization, product attributes, and stock. PostgreSQL is a rebuildable read model for event history and search; it must never independently authorize a mutation or silently override on-chain state.
 
+The foundation control-plane seam is defined by
+[`twine-core::contracts`](docs/API.md#foundation-commandevent-contracts).
+Versioned proposals, decisions, commands, and events carry correlation,
+account/venue scope, immutable command and input-snapshot digests, nonce, and
+expiry. Capability, policy, risk, authorization, revocation, and integrity
+checks fail closed before execution. The initial contract supports paper and
+backtest only; it grants no live-funds authority.
+
 
 The indexer uses a PostgreSQL advisory lease per cluster/program pair to prevent competing workers from advancing the same cursor. Its poll and reconciliation heartbeats are independent. API inventory quantities and monetary minor-unit values are emitted as decimal strings so JavaScript clients preserve the full on-chain `u64` range.
 
