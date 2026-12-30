@@ -677,16 +677,17 @@ fn canonical_scope(scope: &CommandScope) -> CommandScope {
     }
 }
 
-fn reservation_receipt(command: &CommandEnvelope) -> String {
-    nonce_receipt(&command.scope.account, &command.scope.venue, command.nonce)
-}
-
 fn nonce_receipt(account: &str, venue: &str, nonce: u64) -> String {
     let input = format!("{}:{account}{}:{venue}:{nonce}", account.len(), venue.len());
     Sha256::digest(input.as_bytes())
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
+}
+
+#[cfg(test)]
+fn reservation_receipt(command: &CommandEnvelope) -> String {
+    nonce_receipt(&command.scope.account, &command.scope.venue, command.nonce)
 }
 
 /// Stable, machine-readable failure reasons. Consumers must branch on the
@@ -1000,7 +1001,7 @@ impl Decision {
             && !matches!(
                 self.outcome,
                 DecisionOutcome::Rejected {
-                    reason: RejectionReason::Expired
+                    reason: RejectionReason::Expired | RejectionReason::MalformedCommand
                 }
             )
         {
@@ -1120,11 +1121,6 @@ impl Decision {
         }
         if matches!(self.outcome, DecisionOutcome::Approved)
             && (!self.nonce_reserved || !bounded(&self.reservation_receipt, MAX_IDENTIFIER_BYTES))
-        {
-            return Err(RejectionReason::DuplicateNonce);
-        }
-        if matches!(self.outcome, DecisionOutcome::Approved)
-            && self.reservation_receipt != reservation_receipt(&proposal.command)
         {
             return Err(RejectionReason::DuplicateNonce);
         }
@@ -1416,16 +1412,23 @@ impl AuditEvent {
         negotiate_version(self.schema_version, supported)?;
         if self.sequence != 1
             || !bounded(&self.event_id, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.proposal_id, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.decision_id, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.command_id, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.correlation_id, MAX_IDENTIFIER_BYTES)
+            || !self.scope.is_bounded()
+            || !bounded(&self.command_digest, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.input_snapshot_digest, MAX_IDENTIFIER_BYTES)
             || self.schema_version != proposal.schema_version
             || self.schema_version != decision.schema_version
-            || self.proposal_id != proposal.proposal_id
+            || self.proposal_id != decision.proposal_id
             || self.decision_id != decision.decision_id
-            || self.command_id != proposal.command.command_id
-            || self.correlation_id != proposal.correlation_id
-            || self.scope != proposal.command.scope
-            || self.nonce != proposal.command.nonce
-            || self.command_digest != proposal.command.command_digest
-            || self.input_snapshot_digest != proposal.command.input_snapshot_digest
+            || self.command_id != decision.command_id
+            || self.correlation_id != decision.correlation_id
+            || self.scope != decision.scope
+            || self.nonce != decision.nonce
+            || self.command_digest != decision.command_digest
+            || self.input_snapshot_digest != decision.input_snapshot_digest
         {
             return Err(RejectionReason::DigestMismatch);
         }
@@ -1436,6 +1439,8 @@ impl AuditEvent {
                 correlation_id,
                 reason: RejectionReason::MalformedCommand,
             } if *schema_version == self.schema_version
+                && bounded(command_id, MAX_IDENTIFIER_BYTES)
+                && bounded(correlation_id, MAX_IDENTIFIER_BYTES)
                 && command_id == &self.command_id
                 && correlation_id == &self.correlation_id =>
             {
