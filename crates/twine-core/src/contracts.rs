@@ -2348,12 +2348,12 @@ mod tests {
             ),
             Err(RejectionReason::Expired)
         );
-        decision.rejection_evidence.evaluation_epoch_seconds = Some(1_800_000_000);
+        decision.rejection_evidence.evaluation_epoch_seconds = Some(1_900_000_000);
         assert_eq!(
             decision.validate_historical(
                 SupportedVersions::CURRENT,
                 &proposal,
-                1_800_000_000,
+                1_900_000_000,
                 &registry
             ),
             Ok(())
