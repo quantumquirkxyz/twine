@@ -919,7 +919,7 @@ impl Decision {
         now_epoch_seconds: u64,
         registry: &NonceRegistry,
     ) -> Result<(), RejectionReason> {
-        self.validate(supported, proposal, now_epoch_seconds)?;
+        self.validate_unbound(supported, proposal, now_epoch_seconds)?;
         if matches!(self.outcome, DecisionOutcome::Approved)
             && !registry.contains_receipt(
                 &proposal.command.scope.account,
@@ -927,6 +927,16 @@ impl Decision {
                 proposal.command.nonce,
                 &self.reservation_receipt,
             )
+        {
+            return Err(RejectionReason::DuplicateNonce);
+        }
+        if matches!(self.outcome, DecisionOutcome::Rejected { .. })
+            && self.rejection_evidence.nonce_seen
+                != registry.contains(
+                    &proposal.command.scope.account,
+                    &proposal.command.scope.venue,
+                    proposal.command.nonce,
+                )
         {
             return Err(RejectionReason::DuplicateNonce);
         }
@@ -938,6 +948,22 @@ impl Decision {
     }
 
     pub fn validate(
+        &self,
+        supported: SupportedVersions,
+        proposal: &Proposal,
+        now_epoch_seconds: u64,
+    ) -> Result<(), RejectionReason> {
+        self.validate_unbound(supported, proposal, now_epoch_seconds)?;
+        if matches!(self.outcome, DecisionOutcome::Approved) {
+            return Err(RejectionReason::DuplicateNonce);
+        }
+        if self.nonce_reserved {
+            return Err(RejectionReason::DuplicateNonce);
+        }
+        Ok(())
+    }
+
+    fn validate_unbound(
         &self,
         supported: SupportedVersions,
         proposal: &Proposal,
@@ -1434,6 +1460,7 @@ impl AuditEvent {
     ) -> Result<(), RejectionReason> {
         negotiate_version(self.schema_version, supported)?;
         if self.sequence != 1
+            || self.preceding_acceptance.is_some()
             || !bounded(&self.event_id, MAX_IDENTIFIER_BYTES)
             || !bounded(&self.proposal_id, MAX_IDENTIFIER_BYTES)
             || !bounded(&self.decision_id, MAX_IDENTIFIER_BYTES)
@@ -1735,8 +1762,21 @@ mod tests {
             outcome: DecisionOutcome::Approved,
         };
         assert_eq!(proposal.validate(SupportedVersions::CURRENT), Ok(()));
+        let registry = NonceRegistry::default();
+        assert!(registry
+            .register(
+                &proposal.command.scope.account,
+                &proposal.command.scope.venue,
+                proposal.command.nonce,
+            )
+            .is_ok());
         assert_eq!(
-            decision.validate(SupportedVersions::CURRENT, &proposal, 1_800_000_000),
+            decision.validate_with_registry(
+                SupportedVersions::CURRENT,
+                &proposal,
+                1_800_000_000,
+                &registry
+            ),
             Ok(())
         );
         assert_eq!(decision.proposal_id, proposal.proposal_id);
