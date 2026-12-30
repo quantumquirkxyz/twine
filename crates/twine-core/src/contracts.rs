@@ -977,6 +977,11 @@ impl Decision {
             return Err(RejectionReason::DuplicateNonce);
         }
         if matches!(self.outcome, DecisionOutcome::Approved)
+            && self.reservation_receipt != reservation_receipt(&proposal.command)
+        {
+            return Err(RejectionReason::DuplicateNonce);
+        }
+        if matches!(self.outcome, DecisionOutcome::Approved)
             && (!self
                 .capability
                 .allows(&proposal.command.scope, "submit_order", now_epoch_seconds)
