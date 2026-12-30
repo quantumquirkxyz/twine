@@ -1,0 +1,116 @@
+{
+  "source": "/tmp/opencode/twine-dag-input.json",
+  "tool": "dag-scheduler",
+  "formulas": {
+    "level": "level = 0 when a ticket has no blockers, else 1 + max(level of blockers)",
+    "parallelismScore": "(tickets - (waves - 1)) / tickets - share of tickets that add no sequential layer; 1.0 = one parallel wave",
+    "dependencyComplexity": "declared blocking edges / tickets",
+    "redundantEdge": "an edge whose blocker still reaches the ticket through another blocker, so removal changes no level"
+  },
+  "ticketCount": 13,
+  "edgeCount": 19,
+  "waves": 6,
+  "widestWave": 4,
+  "levels": [
+    {
+      "level": 0,
+      "count": 1,
+      "tickets": [
+        {
+          "id": "F1",
+          "title": "Define versioned Rust command and event contracts"
+        }
+      ]
+    },
+    {
+      "level": 1,
+      "count": 3,
+      "tickets": [
+        {
+          "id": "F2",
+          "title": "Implement policy, capability, risk, and authorization decision pipeline"
+        },
+        {
+          "id": "R1",
+          "title": "Build deterministic experiment input and provenance contract"
+        },
+        {
+          "id": "C1",
+          "title": "Define versioned adapter and external-client compatibility contract"
+        }
+      ]
+    },
+    {
+      "level": 2,
+      "count": 4,
+      "tickets": [
+        {
+          "id": "F3",
+          "title": "Add command integrity, replay, and audit evidence"
+        },
+        {
+          "id": "S1",
+          "title": "Create isolated Solana paper execution adapter"
+        },
+        {
+          "id": "O1",
+          "title": "Implement capability lifecycle, risk limits, approvals, and kill switch"
+        },
+        {
+          "id": "C2",
+          "title": "Deliver Python client and Ethereum Sepolia read-only adapter reference"
+        }
+      ]
+    },
+    {
+      "level": 3,
+      "count": 3,
+      "tickets": [
+        {
+          "id": "R2",
+          "title": "Implement replayable backtest runner with leakage and ordering gates"
+        },
+        {
+          "id": "S2",
+          "title": "Verify replayable paper scenarios and deployment-level live isolation"
+        },
+        {
+          "id": "O2",
+          "title": "Add operational audit review and fail-closed failure tests"
+        }
+      ]
+    },
+    {
+      "level": 4,
+      "count": 1,
+      "tickets": [
+        {
+          "id": "E1",
+          "title": "Define scoped live-readiness evidence package and approval gate"
+        }
+      ]
+    },
+    {
+      "level": 5,
+      "count": 1,
+      "tickets": [
+        {
+          "id": "E2",
+          "title": "Rehearse controlled readiness evidence across platform modes"
+        }
+      ]
+    }
+  ],
+  "parallelismScore": 0.6154,
+  "dependencyComplexity": 1.4615,
+  "warnings": [
+    {
+      "type": "fan-in",
+      "ticket": "E2",
+      "fanIn": 4,
+      "message": "ticket E2 has 4 blockers (limit 3)"
+    }
+  ],
+  "errors": [],
+  "status": "pass"
+}

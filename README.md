@@ -1,8 +1,27 @@
 # Twine
 
-Twine is a Rust and Solana inventory-management system. Its on-chain Anchor program owns authoritative store, product, authorization, and stock state; the API and event indexer provide query projections without replacing that authority.
+Twine is an open-source, Rust-first runtime and control plane for building,
+testing, and deploying auditable AI-assisted trading systems.
 
-> **Project status:** the repository currently contains the on-chain inventory application with Anchor program, Rust domain/chain crates, signing CLI, wallet-connected web client, authenticated HTTP API, and PostgreSQL event indexer. Product-completion work is tracked in [the implementation roadmap](docs/ROADMAP.md). A successful CI build is not equivalent to a production deployment.
+The current Solana inventory application is Twine's first domain vertical and
+reference implementation for authoritative state, event indexing, policy
+enforcement, and auditability. Solana is the first adapter and reference
+environment, not the conceptual limit of the platform.
+
+> **Project status:** the repository currently contains the first Solana domain vertical with an Anchor program, Rust domain/chain crates, signing CLI, wallet-connected web client, authenticated HTTP API, and PostgreSQL event indexer. The first product milestone is an auditable Solana paper-trading vertical slice with no live-funds authority; the platform foundation milestone comes first. A successful CI build is not equivalent to a production deployment.
+
+## Platform promise
+
+Twine helps developers and researchers **research, test, and deploy auditable
+trading systems**. Agents are untrusted components: they propose structured
+actions, while policy, risk, capability, and authorization boundaries decide
+whether those actions can execute.
+
+The first platform milestone is [Foundation — Auditable Event and Policy
+Runtime](docs/ROADMAP.md). The first product milestone is the later
+[Simulation — Solana Paper-Trading Vertical Slice](docs/ROADMAP.md), followed by
+operations, venue and agent connectivity, and controlled live-trading
+readiness.
 
 ## Workspace
 
@@ -77,6 +96,7 @@ anchor test
 
 ## Documentation
 
+- [Repository context](CONTEXT.md)
 - [Engineering audit and modernization plan](docs/AUDIT.md)
 - [Contributor guide](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
