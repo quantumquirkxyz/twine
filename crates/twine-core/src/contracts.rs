@@ -722,6 +722,14 @@ impl Decision {
                 return Err(RejectionReason::RiskDenied);
             }
         }
+        if let DecisionOutcome::Rejected { reason } = &self.outcome {
+            if matches!(reason, RejectionReason::PolicyDenied) && self.policy.allowed {
+                return Err(RejectionReason::PolicyDenied);
+            }
+            if matches!(reason, RejectionReason::RiskDenied) && self.risk.allowed {
+                return Err(RejectionReason::RiskDenied);
+            }
+        }
         Ok(())
     }
 
@@ -753,6 +761,7 @@ pub struct AuditEvent {
     pub nonce: u64,
     pub command_digest: String,
     pub input_snapshot_digest: String,
+    pub preceding_event: Option<Event>,
     pub event: Event,
 }
 
@@ -775,6 +784,19 @@ impl AuditEvent {
         }
     }
 
+    fn has_acceptance(&self) -> bool {
+        matches!(
+            &self.preceding_event,
+            Some(Event::CommandAccepted {
+                schema_version,
+                command_id,
+                correlation_id,
+            }) if *schema_version == self.schema_version
+                && command_id == &self.command_id
+                && correlation_id == &self.correlation_id
+        )
+    }
+
     pub fn validate(&self, supported: SupportedVersions) -> Result<(), RejectionReason> {
         negotiate_version(self.schema_version, supported)?;
         if !bounded(&self.event_id, MAX_IDENTIFIER_BYTES)
@@ -790,6 +812,10 @@ impl AuditEvent {
         }
         self.event.validate_version(supported)?;
         self.event.validate_structure()?;
+        if let Some(previous) = &self.preceding_event {
+            previous.validate_version(supported)?;
+            previous.validate_structure()?;
+        }
         if self.event.schema_version() != self.schema_version {
             return Err(RejectionReason::UnsupportedVersion {
                 requested: self.event.schema_version(),
@@ -855,6 +881,7 @@ impl AuditEvent {
             (DecisionOutcome::Approved, Event::ExecutionCompleted { outcome, .. })
                 if decision.policy.allowed
                     && decision.risk.allowed
+                    && self.has_acceptance()
                     && Self::execution_outcome_matches(&proposal.command, outcome) =>
             {
                 Ok(())
@@ -1166,6 +1193,7 @@ mod tests {
             nonce: proposal.command.nonce,
             command_digest: proposal.command.command_digest.clone(),
             input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
+            preceding_event: None,
             event: Event::CommandRejected {
                 schema_version: CURRENT_SCHEMA_VERSION,
                 command_id: proposal.command.command_id.clone(),
@@ -1228,6 +1256,7 @@ mod tests {
             nonce: proposal.command.nonce,
             command_digest: proposal.command.command_digest.clone(),
             input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
+            preceding_event: None,
             event: Event::CommandAccepted {
                 schema_version: CURRENT_SCHEMA_VERSION,
                 command_id: proposal.command.command_id.clone(),
@@ -1284,7 +1313,7 @@ mod tests {
         };
         assert_eq!(
             decision.validate(SupportedVersions::CURRENT, &proposal, 1_800_000_000),
-            Ok(())
+            Err(RejectionReason::PolicyDenied)
         );
         assert_eq!(
             decision.validate_outcome(),

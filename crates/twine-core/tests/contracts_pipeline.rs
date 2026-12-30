@@ -110,6 +110,7 @@ fn complete_policy_pipeline_replays_deterministically() {
         nonce: proposal.command.nonce,
         command_digest: proposal.command.command_digest.clone(),
         input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
+        preceding_event: None,
         event: Event::CommandAccepted {
             schema_version: CURRENT_SCHEMA_VERSION,
             command_id: proposal.command.command_id.clone(),
@@ -175,6 +176,29 @@ fn complete_policy_pipeline_replays_deterministically() {
             1_800_000_000
         )
         .is_err());
+
+    let mut filled = audit.clone();
+    filled.preceding_event = Some(audit.event.clone());
+    filled.event = Event::ExecutionCompleted {
+        schema_version: CURRENT_SCHEMA_VERSION,
+        command_id: proposal.command.command_id.clone(),
+        correlation_id: proposal.correlation_id.clone(),
+        outcome: twine_core::ExecutionOutcome {
+            filled_quantity: 1,
+            average_price_minor: Some(14_000),
+        },
+    };
+    let replayed_filled: AuditEvent =
+        serde_json::from_str(&serde_json::to_string(&filled).unwrap()).unwrap();
+    assert_eq!(
+        replayed_filled.validate_against(
+            SupportedVersions::CURRENT,
+            &proposal,
+            &decision,
+            1_800_000_000
+        ),
+        Ok(())
+    );
 }
 
 #[test]
@@ -260,6 +284,7 @@ fn rejected_policy_pipeline_produces_auditable_decision() {
         nonce: proposal.command.nonce,
         command_digest: proposal.command.command_digest.clone(),
         input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
+        preceding_event: None,
         event: Event::CommandRejected {
             schema_version: CURRENT_SCHEMA_VERSION,
             command_id: proposal.command.command_id.clone(),
