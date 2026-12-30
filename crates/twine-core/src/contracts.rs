@@ -157,6 +157,7 @@ impl CommandEnvelope {
         context: &ValidationContext<'_>,
     ) -> Result<(), RejectionReason> {
         self.validate_version(supported)?;
+        self.validate_structure()?;
 
         if self.expires_at_epoch_seconds <= context.now_epoch_seconds {
             return Err(RejectionReason::Expired);
@@ -166,9 +167,6 @@ impl CommandEnvelope {
         }
         if context.nonce_seen {
             return Err(RejectionReason::DuplicateNonce);
-        }
-        if !self.scope.is_bounded() || !self.is_bounded() {
-            return Err(RejectionReason::MalformedCommand);
         }
         if self.input_snapshot_digest != context.expected_snapshot_digest {
             return Err(RejectionReason::StaleSnapshot);
@@ -215,6 +213,13 @@ impl CommandEnvelope {
         validation_context.nonce_seen = false;
         self.validate(supported, &validation_context)?;
         registry.register(&self.scope.account, &self.scope.venue, self.nonce)
+    }
+
+    pub fn validate_structure(&self) -> Result<(), RejectionReason> {
+        if !self.scope.is_bounded() || !self.is_bounded() {
+            return Err(RejectionReason::MalformedCommand);
+        }
+        Ok(())
     }
 
     fn is_bounded(&self) -> bool {
@@ -421,6 +426,7 @@ impl Proposal {
         {
             return Err(RejectionReason::MalformedCommand);
         }
+        self.command.validate_structure()?;
         Ok(())
     }
 }
@@ -537,6 +543,13 @@ impl AuditEvent {
             return Err(RejectionReason::MalformedCommand);
         }
         self.event.validate_version(supported)?;
+        if self.event.schema_version() != self.schema_version {
+            return Err(RejectionReason::UnsupportedVersion {
+                requested: self.event.schema_version(),
+                supported_minimum: supported.minimum,
+                supported_maximum: supported.maximum,
+            });
+        }
         match &self.event {
             Event::CommandAccepted {
                 command_id,
@@ -832,6 +845,76 @@ mod tests {
                 command_id: proposal.command.command_id.clone(),
                 correlation_id: proposal.correlation_id.clone(),
                 reason: RejectionReason::PolicyDenied,
+            },
+        };
+        assert_eq!(
+            audit.validate_against(
+                SupportedVersions::CURRENT,
+                &proposal,
+                &decision,
+                1_800_000_000
+            ),
+            Ok(())
+        );
+        let replayed_decision: Decision =
+            serde_json::from_str(&serde_json::to_string(&decision).unwrap()).unwrap();
+        let replayed_audit: AuditEvent =
+            serde_json::from_str(&serde_json::to_string(&audit).unwrap()).unwrap();
+        assert_eq!(replayed_decision, decision);
+        assert_eq!(
+            replayed_audit.validate_against(
+                SupportedVersions::CURRENT,
+                &proposal,
+                &replayed_decision,
+                1_800_000_000
+            ),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn policy_pipeline_validates_reserves_and_audits_an_approved_command() {
+        let command = command();
+        let (capability, authorization) = grants();
+        let context = context(&command, &capability, &authorization);
+        let registry = NonceRegistry::default();
+        assert_eq!(
+            command.validate_and_reserve(SupportedVersions::CURRENT, &context, &registry),
+            Ok(())
+        );
+        let proposal = Proposal {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            proposal_id: "proposal-pipeline".to_owned(),
+            correlation_id: command.correlation_id.clone(),
+            command,
+        };
+        let decision = Decision {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            decision_id: "decision-pipeline".to_owned(),
+            proposal_id: proposal.proposal_id.clone(),
+            command_id: proposal.command.command_id.clone(),
+            correlation_id: proposal.correlation_id.clone(),
+            scope: proposal.command.scope.clone(),
+            nonce: proposal.command.nonce,
+            command_digest: proposal.command.command_digest.clone(),
+            input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
+            expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
+            outcome: DecisionOutcome::Approved,
+        };
+        let audit = AuditEvent {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            event_id: "event-pipeline".to_owned(),
+            proposal_id: proposal.proposal_id.clone(),
+            decision_id: decision.decision_id.clone(),
+            command_id: proposal.command.command_id.clone(),
+            correlation_id: proposal.correlation_id.clone(),
+            scope: proposal.command.scope.clone(),
+            nonce: proposal.command.nonce,
+            command_digest: proposal.command.command_digest.clone(),
+            event: Event::CommandAccepted {
+                schema_version: CURRENT_SCHEMA_VERSION,
+                command_id: proposal.command.command_id.clone(),
+                correlation_id: proposal.correlation_id.clone(),
             },
         };
         assert_eq!(
