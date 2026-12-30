@@ -6,9 +6,9 @@
     "inputDigest": "sha256:5d4b05153fecbc3b684d69170b1739c285e3451c4ad7c66086ee1ca053b37ed6",
     "sourceDigests": [
       "sha256:5d4b05153fecbc3b684d69170b1739c285e3451c4ad7c66086ee1ca053b37ed6",
-      "sha256:3e7237e0a4d0beddea7e72ac1484cf2bb93ddf06b99c8dd2ada3efa1911fcf07",
-      "sha256:bcfe8db0dcaa980b9aafb15fe08a154e8ec7c7b367a283f6fcfd0c967ed06294",
-      "sha256:47ab7488dfedab8dff66a0340f9dbba7e278ff6495e95096630e7d3e063a0e4a",
+      "sha256:e9eb77cf819ba2a40d6db06e6e03806cdacae2a15f9e414eee207fac50fc5d00",
+      "sha256:5ce9a8043f9998e29622d5c4aa43f481d3b2d5318c596b4ff27c9292a831d046",
+      "sha256:5542ef2fd946c43df4ccdf8999e747007804866214a7556633f37ea408d7bc79",
       "sha256:b28cf8bca0b56037639066efaebb0f21e01607f94c4970a68524ab8db6276915",
       "sha256:2520ca4882e59af6eb3ee0e35c6fea2818f4f1492d0d832b5d39ccd3ca663dd7",
       "sha256:c71a2d7e13b88c41379753969b0214977e95c69dda7bf539ab5f12f6d944e320",
@@ -20,7 +20,7 @@
       "sha256:41fa049fc2a8940c816ff4967139a439a682a5c242c570e25a6d5a09e96db833"
     ],
     "producer": "automatic-refinement",
-    "createdAt": "2026-12-29T23:55:00Z",
+    "createdAt": "2026-12-30T00:05:00Z",
     "parentArtifactRef": ".agents/skills/platform/artifacts/grill-with-docs/twine-platform-vision.json"
   },
   "invocationTrace": [
@@ -173,7 +173,8 @@
     "Issues #46-#51 were updated with executable acceptance criteria and explicit safety boundaries.",
     "Connectivity selects a bounded Ethereum Sepolia read-only market-data adapter and Python HTTP/JSON client contract.",
     "Execution defines an isolated Kubernetes deployment target, two-person approval quorum, scoped expiry, rollback, and residual-risk ownership.",
-    "Independent product, safety, and ticket-readiness reviews completed; loop ledger completed without degeneration."
+    "Independent product, safety, and ticket-readiness reviews completed; loop ledger completed without degeneration.",
+    "Final fixed point: 4d22732; requirements, architecture, and preflight handoffs were refreshed and schema-validated."
   ],
   "decisions": [
     "Treat Foundation, Research, Simulation, Operations, and Connectivity as ticketable after the stated gates; Execution is ticketable as a readiness/evidence milestone, never as live activation.",
