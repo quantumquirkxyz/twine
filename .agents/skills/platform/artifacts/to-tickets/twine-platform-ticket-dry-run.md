@@ -1,13 +1,13 @@
-# TicketArtifact dry-run
+# TicketArtifact publication
 
 ```json
 {
   "schemaVersion": "1.0",
   "artifactType": "ticket-artifact",
-  "artifactId": "twine-platform-ticket-dry-run",
+  "artifactId": "twine-platform-ticket-publication",
   "traceId": "automatic-refinement-twine-platform-repair-20261229-v2",
-  "operationId": "to-tickets-twine-platform-dry-run-20261230",
-  "status": "draft",
+  "operationId": "to-tickets-twine-platform-publication-20261230",
+  "status": "completed",
   "sourceArtifacts": [
     ".agents/skills/platform/artifacts/to-spec/twine-milestone-specs.json",
     ".agents/skills/platform/artifacts/architecture-evaluation/twine-foundation-architecture.json",
@@ -30,19 +30,24 @@
   "nextConsumer": "implement",
   "evidence": [
     {
-      "kind": "dry-run",
-      "description": "No tracker tickets were created."
+      "kind": "publication",
+      "description": "13 tickets created in dependency order as GitHub issues #52-#64."
     },
     {
-      "kind": "dag",
-      "description": "DAG scheduler output is recorded beside this artifact."
+      "kind": "relationships",
+      "description": "Each ticket was added as a subissue of its approved spec and native blocked-by relationships were verified."
+    },
+    {
+      "kind": "project",
+      "description": "All 13 tickets were added to Project #33 with Todo, Ready, Feature, Next, owner quantumquirkxyz, and risk fields."
     }
   ],
   "approvals": [
     {
       "role": "project-owner",
-      "status": "pending",
-      "scope": "Ticket granularity and blocker approval before publication"
+      "status": "approved",
+      "scope": "Ticket granularity, blocker edges, and publication as subissues of specs #46-#51",
+      "evidence": "User approval in conversation."
     }
   ],
   "blockers": [],
@@ -55,7 +60,7 @@
   "createdAt": "2026-12-30T00:10:00Z",
   "expiresAt": "2027-01-29T00:10:00Z",
   "payload": {
-    "dryRun": true,
+    "dryRun": false,
     "scope": "Create implementation tickets as subissues of specs #46-#51",
     "parentMapping": {
       "46": 46,
@@ -77,7 +82,9 @@
           "area:platform",
           "priority:high"
         ],
-        "workType": "Feature"
+        "workType": "Feature",
+        "issueNumber": 52,
+        "issueUrl": "https://github.com/quantumquirkxyz/twine/issues/52"
       },
       {
         "id": "F2",
@@ -92,7 +99,9 @@
           "area:platform",
           "priority:high"
         ],
-        "workType": "Feature"
+        "workType": "Feature",
+        "issueNumber": 53,
+        "issueUrl": "https://github.com/quantumquirkxyz/twine/issues/53"
       },
       {
         "id": "F3",
@@ -107,7 +116,9 @@
           "area:platform",
           "priority:high"
         ],
-        "workType": "Feature"
+        "workType": "Feature",
+        "issueNumber": 54,
+        "issueUrl": "https://github.com/quantumquirkxyz/twine/issues/54"
       },
       {
         "id": "R1",
@@ -121,7 +132,9 @@
           "ready-for-agent",
           "area:research"
         ],
-        "workType": "Feature"
+        "workType": "Feature",
+        "issueNumber": 55,
+        "issueUrl": "https://github.com/quantumquirkxyz/twine/issues/55"
       },
       {
         "id": "R2",
@@ -136,7 +149,9 @@
           "ready-for-agent",
           "area:research"
         ],
-        "workType": "Feature"
+        "workType": "Feature",
+        "issueNumber": 56,
+        "issueUrl": "https://github.com/quantumquirkxyz/twine/issues/56"
       },
       {
         "id": "S1",
@@ -150,7 +165,9 @@
           "ready-for-agent",
           "area:simulation"
         ],
-        "workType": "Feature"
+        "workType": "Feature",
+        "issueNumber": 57,
+        "issueUrl": "https://github.com/quantumquirkxyz/twine/issues/57"
       },
       {
         "id": "S2",
@@ -166,7 +183,9 @@
           "area:simulation",
           "risk:high"
         ],
-        "workType": "Feature"
+        "workType": "Feature",
+        "issueNumber": 58,
+        "issueUrl": "https://github.com/quantumquirkxyz/twine/issues/58"
       },
       {
         "id": "O1",
@@ -181,7 +200,9 @@
           "area:operations",
           "risk:high"
         ],
-        "workType": "Feature"
+        "workType": "Feature",
+        "issueNumber": 59,
+        "issueUrl": "https://github.com/quantumquirkxyz/twine/issues/59"
       },
       {
         "id": "O2",
@@ -197,7 +218,9 @@
           "area:operations",
           "risk:high"
         ],
-        "workType": "Feature"
+        "workType": "Feature",
+        "issueNumber": 60,
+        "issueUrl": "https://github.com/quantumquirkxyz/twine/issues/60"
       },
       {
         "id": "C1",
@@ -211,7 +234,9 @@
           "ready-for-agent",
           "area:connectivity"
         ],
-        "workType": "Feature"
+        "workType": "Feature",
+        "issueNumber": 61,
+        "issueUrl": "https://github.com/quantumquirkxyz/twine/issues/61"
       },
       {
         "id": "C2",
@@ -226,7 +251,9 @@
           "ready-for-agent",
           "area:connectivity"
         ],
-        "workType": "Feature"
+        "workType": "Feature",
+        "issueNumber": 62,
+        "issueUrl": "https://github.com/quantumquirkxyz/twine/issues/62"
       },
       {
         "id": "E1",
@@ -241,7 +268,9 @@
           "area:execution",
           "risk:high"
         ],
-        "workType": "Feature"
+        "workType": "Feature",
+        "issueNumber": 63,
+        "issueUrl": "https://github.com/quantumquirkxyz/twine/issues/63"
       },
       {
         "id": "E2",
@@ -262,7 +291,9 @@
         "workType": "Feature",
         "risks": [
           "Four blockers are intentional: readiness evidence must cover research replay, paper isolation, operational controls, and the readiness gate before cross-mode verification can be claimed."
-        ]
+        ],
+        "issueNumber": 64,
+        "issueUrl": "https://github.com/quantumquirkxyz/twine/issues/64"
       }
     ],
     "publicationOrder": [
@@ -279,7 +310,26 @@
       "C2",
       "E1",
       "E2"
-    ]
+    ],
+    "publication": {
+      "issueMapping": {
+        "F1": 52,
+        "F2": 53,
+        "F3": 54,
+        "R1": 55,
+        "R2": 56,
+        "S1": 57,
+        "S2": 58,
+        "O1": 59,
+        "O2": 60,
+        "C1": 61,
+        "C2": 62,
+        "E1": 63,
+        "E2": 64
+      },
+      "checkpoint": "all-13-published-and-verified",
+      "project": 33
+    }
   }
 }
 ```
