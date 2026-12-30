@@ -952,7 +952,16 @@ impl Decision {
         );
         if malformed_rejection {
             negotiate_version(proposal.schema_version, supported)?;
-            if !self.envelope_is_bounded() || proposal.command.validate_structure().is_ok() {
+            if !self.envelope_is_bounded()
+                || self.nonce_reserved
+                || self.reservation_receipt
+                    != nonce_receipt(
+                        &proposal.command.scope.account,
+                        &proposal.command.scope.venue,
+                        proposal.command.nonce,
+                    )
+                || proposal.command.validate_structure().is_ok()
+            {
                 return Err(RejectionReason::MalformedCommand);
             }
             if self.proposal_id != canonical_identifier(&proposal.proposal_id, MAX_IDENTIFIER_BYTES)
@@ -1173,6 +1182,8 @@ pub struct AcceptanceEvidence {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditEvent {
     pub schema_version: u16,
+    /// Sequence within this command's audit chain: root events are 1 and
+    /// execution follows the immediately preceding acceptance.
     pub sequence: u64,
     pub event_id: String,
     pub proposal_id: String,
@@ -1300,7 +1311,19 @@ impl AuditEvent {
             self.validate(supported)?;
         }
         decision.validate_with_registry(supported, proposal, now_epoch_seconds, registry)?;
-        if self.proposal_id != proposal.proposal_id
+        if malformed_rejection {
+            if self.proposal_id != decision.proposal_id
+                || self.decision_id != decision.decision_id
+                || self.command_id != decision.command_id
+                || self.correlation_id != decision.correlation_id
+                || self.scope != decision.scope
+                || self.nonce != decision.nonce
+                || self.command_digest != decision.command_digest
+                || self.input_snapshot_digest != decision.input_snapshot_digest
+            {
+                return Err(RejectionReason::DigestMismatch);
+            }
+        } else if self.proposal_id != proposal.proposal_id
             || self.decision_id != decision.decision_id
             || self.command_id != proposal.command.command_id
             || self.correlation_id != proposal.correlation_id
