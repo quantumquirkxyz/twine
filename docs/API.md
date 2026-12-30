@@ -25,7 +25,10 @@ cannot fall below theirs.
 Production consumers must inject a `NonceStore` implementation backed by their
 durable, shared transaction store through `NonceRegistry::with_store`. The
 provided in-memory store is intended for tests and single-process fixtures only;
-it is not a restart- or multi-instance replay boundary.
+it is not a restart- or multi-instance replay boundary. A production
+`NonceStore::register` implementation must atomically check and reserve the
+`(account, venue, nonce)` tuple in the same durable transaction; a separate
+check-then-write implementation is not a valid replay boundary.
 
 The initial contract supports only `backtest` and `paper` modes. It does not
 grant live-funds authority or represent a live execution command.

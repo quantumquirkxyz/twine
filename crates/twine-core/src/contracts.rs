@@ -235,6 +235,8 @@ impl CommandEnvelope {
         proposal_id: &str,
         decision_id: &str,
     ) -> Decision {
+        let nonce_seen = context.nonce_seen
+            || registry.contains(&self.scope.account, &self.scope.venue, self.nonce);
         let outcome = if !bounded(proposal_id, MAX_IDENTIFIER_BYTES)
             || !bounded(decision_id, MAX_IDENTIFIER_BYTES)
         {
@@ -260,8 +262,7 @@ impl CommandEnvelope {
                 grant.allows(&self.scope, "submit_order", context.now_epoch_seconds)
             }),
             revoked: context.revoked,
-            nonce_seen: context.nonce_seen
-                || registry.contains(&self.scope.account, &self.scope.venue, self.nonce),
+            nonce_seen,
         };
         Decision {
             schema_version: self.schema_version,
@@ -815,20 +816,22 @@ impl Decision {
                 return Err(RejectionReason::RiskDenied);
             }
             if matches!(reason, RejectionReason::CapabilityDenied)
-                && self.capability.allows(
-                    &proposal.command.scope,
-                    "submit_order",
-                    now_epoch_seconds,
-                )
+                && (self.rejection_evidence.capability_allowed
+                    || self.capability.allows(
+                        &proposal.command.scope,
+                        "submit_order",
+                        now_epoch_seconds,
+                    ))
             {
                 return Err(RejectionReason::CapabilityDenied);
             }
             if matches!(reason, RejectionReason::AuthorizationDenied)
-                && self.authorization.allows(
-                    &proposal.command.scope,
-                    "submit_order",
-                    now_epoch_seconds,
-                )
+                && (self.rejection_evidence.authorization_allowed
+                    || self.authorization.allows(
+                        &proposal.command.scope,
+                        "submit_order",
+                        now_epoch_seconds,
+                    ))
             {
                 return Err(RejectionReason::AuthorizationDenied);
             }
@@ -889,6 +892,7 @@ pub struct AcceptanceEvidence {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditEvent {
     pub schema_version: u16,
+    pub sequence: u64,
     pub event_id: String,
     pub proposal_id: String,
     pub decision_id: String,
@@ -947,6 +951,7 @@ impl AuditEvent {
             || !bounded(&self.command_digest, MAX_IDENTIFIER_BYTES)
             || !bounded(&self.input_snapshot_digest, MAX_IDENTIFIER_BYTES)
             || !self.scope.is_bounded()
+            || self.sequence == 0
         {
             return Err(RejectionReason::MalformedCommand);
         }
@@ -1063,6 +1068,7 @@ impl AuditEvent {
                                 None,
                             )
                             .is_ok()
+                            && prior.sequence < self.sequence
                     })
                     && self.acceptance_matches(proposal, decision)
                     && Self::execution_outcome_matches(&proposal.command, outcome) =>
@@ -1396,6 +1402,7 @@ mod tests {
         };
         let audit = AuditEvent {
             schema_version: CURRENT_SCHEMA_VERSION,
+            sequence: 1,
             event_id: "event-1".to_owned(),
             proposal_id: proposal.proposal_id.clone(),
             decision_id: decision.decision_id.clone(),
@@ -1461,6 +1468,7 @@ mod tests {
         };
         let audit = AuditEvent {
             schema_version: CURRENT_SCHEMA_VERSION,
+            sequence: 1,
             event_id: "event-pipeline".to_owned(),
             proposal_id: proposal.proposal_id.clone(),
             decision_id: decision.decision_id.clone(),

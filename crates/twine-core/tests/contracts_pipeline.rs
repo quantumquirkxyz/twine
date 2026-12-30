@@ -102,6 +102,7 @@ fn complete_policy_pipeline_replays_deterministically() {
     };
     let audit = AuditEvent {
         schema_version: CURRENT_SCHEMA_VERSION,
+        sequence: 1,
         event_id: "event-integration".to_owned(),
         proposal_id: proposal.proposal_id.clone(),
         decision_id: decision.decision_id.clone(),
@@ -182,6 +183,7 @@ fn complete_policy_pipeline_replays_deterministically() {
         .is_err());
 
     let mut filled = audit.clone();
+    filled.sequence = 2;
     filled.preceding_acceptance = Some(AcceptanceEvidence {
         schema_version: audit.schema_version,
         proposal_id: proposal.proposal_id.clone(),
@@ -290,6 +292,7 @@ fn rejected_policy_pipeline_produces_auditable_decision() {
     };
     let audit = AuditEvent {
         schema_version: CURRENT_SCHEMA_VERSION,
+        sequence: 1,
         event_id: "event-rejected".to_owned(),
         proposal_id: proposal.proposal_id.clone(),
         decision_id: decision.decision_id.clone(),
