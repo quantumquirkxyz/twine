@@ -21,7 +21,7 @@
   "fixedPoint": {
     "repository": "quantumquirkxyz/twine",
     "branch": "docs/twine-platform-documentation",
-    "commit": "d798376"
+    "commit": "5a9b1fd"
   },
   "owner": "quantumquirkxyz",
   "producer": "to-spec",
