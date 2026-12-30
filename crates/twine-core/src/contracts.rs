@@ -237,7 +237,7 @@ impl CommandEnvelope {
     ) -> Decision {
         let initial_nonce_seen = context.nonce_seen
             || registry.contains(&self.scope.account, &self.scope.venue, self.nonce);
-        let (outcome, reservation_receipt) = if !bounded(proposal_id, MAX_IDENTIFIER_BYTES)
+        let (outcome, mut reservation_receipt) = if !bounded(proposal_id, MAX_IDENTIFIER_BYTES)
             || !bounded(decision_id, MAX_IDENTIFIER_BYTES)
         {
             (
@@ -270,6 +270,18 @@ impl CommandEnvelope {
                     reason: RejectionReason::DuplicateNonce
                 }
             );
+        if matches!(
+            outcome,
+            DecisionOutcome::Rejected {
+                reason: RejectionReason::DuplicateNonce
+            }
+        ) {
+            if let Some(receipt) =
+                registry.receipt(&self.scope.account, &self.scope.venue, self.nonce)
+            {
+                reservation_receipt = receipt;
+            }
+        }
         let malformed = matches!(
             outcome,
             DecisionOutcome::Rejected {
@@ -285,10 +297,26 @@ impl CommandEnvelope {
             }),
             revoked: context.revoked,
             nonce_seen,
-            expected_snapshot_digest: Some(context.expected_snapshot_digest.to_owned()),
-            expected_command_digest: Some(context.expected_command_digest.to_owned()),
-            expected_account: Some(context.expected_account.to_owned()),
-            expected_venue: Some(context.expected_venue.to_owned()),
+            expected_snapshot_digest: Some(if malformed {
+                canonical_identifier(context.expected_snapshot_digest, MAX_IDENTIFIER_BYTES)
+            } else {
+                context.expected_snapshot_digest.to_owned()
+            }),
+            expected_command_digest: Some(if malformed {
+                canonical_identifier(context.expected_command_digest, MAX_IDENTIFIER_BYTES)
+            } else {
+                context.expected_command_digest.to_owned()
+            }),
+            expected_account: Some(if malformed {
+                canonical_identifier(context.expected_account, MAX_SCOPE_BYTES)
+            } else {
+                context.expected_account.to_owned()
+            }),
+            expected_venue: Some(if malformed {
+                canonical_identifier(context.expected_venue, MAX_SCOPE_BYTES)
+            } else {
+                context.expected_venue.to_owned()
+            }),
             expected_mode: Some(context.expected_mode),
         };
         Decision {
@@ -330,18 +358,34 @@ impl CommandEnvelope {
                 self.input_snapshot_digest.clone()
             },
             expires_at_epoch_seconds: self.expires_at_epoch_seconds,
-            policy: context
-                .policy
-                .map_or_else(|| fallback_policy(self), Clone::clone),
-            risk: context
-                .risk
-                .map_or_else(|| fallback_risk(self), Clone::clone),
-            capability: context
-                .capability
-                .map_or_else(|| fallback_capability(self), Clone::clone),
-            authorization: context
-                .authorization
-                .map_or_else(|| fallback_authorization(self), Clone::clone),
+            policy: if malformed {
+                malformed_policy(self)
+            } else {
+                context
+                    .policy
+                    .map_or_else(|| fallback_policy(self), Clone::clone)
+            },
+            risk: if malformed {
+                malformed_risk(self)
+            } else {
+                context
+                    .risk
+                    .map_or_else(|| fallback_risk(self), Clone::clone)
+            },
+            capability: if malformed {
+                malformed_capability(self)
+            } else {
+                context
+                    .capability
+                    .map_or_else(|| fallback_capability(self), Clone::clone)
+            },
+            authorization: if malformed {
+                malformed_authorization(self)
+            } else {
+                context
+                    .authorization
+                    .map_or_else(|| fallback_authorization(self), Clone::clone)
+            },
             rejection_evidence,
             nonce_reserved: matches!(outcome, DecisionOutcome::Approved),
             reservation_receipt,
@@ -451,6 +495,60 @@ fn fallback_authorization(command: &CommandEnvelope) -> AuthorizationGrant {
     AuthorizationGrant {
         account: command.scope.account.clone(),
         venue: command.scope.venue.clone(),
+        action: "submit_order".to_owned(),
+        expires_at_epoch_seconds: command.expires_at_epoch_seconds,
+        revoked: true,
+    }
+}
+
+fn malformed_policy(command: &CommandEnvelope) -> PolicyDecision {
+    PolicyDecision {
+        decision_id: "malformed".to_owned(),
+        allowed: false,
+        command_digest: canonical_identifier(&command.command_digest, MAX_IDENTIFIER_BYTES),
+        input_snapshot_digest: canonical_identifier(
+            &command.input_snapshot_digest,
+            MAX_IDENTIFIER_BYTES,
+        ),
+        scope: canonical_scope(&command.scope),
+        correlation_id: canonical_identifier(&command.correlation_id, MAX_IDENTIFIER_BYTES),
+        expires_at_epoch_seconds: command.expires_at_epoch_seconds,
+        revoked: true,
+    }
+}
+
+fn malformed_risk(command: &CommandEnvelope) -> RiskDecision {
+    RiskDecision {
+        decision_id: "malformed".to_owned(),
+        allowed: false,
+        command_digest: canonical_identifier(&command.command_digest, MAX_IDENTIFIER_BYTES),
+        input_snapshot_digest: canonical_identifier(
+            &command.input_snapshot_digest,
+            MAX_IDENTIFIER_BYTES,
+        ),
+        scope: canonical_scope(&command.scope),
+        correlation_id: canonical_identifier(&command.correlation_id, MAX_IDENTIFIER_BYTES),
+        expires_at_epoch_seconds: command.expires_at_epoch_seconds,
+        revoked: true,
+    }
+}
+
+fn malformed_capability(command: &CommandEnvelope) -> CapabilityGrant {
+    CapabilityGrant {
+        agent_id: "malformed".to_owned(),
+        strategy_id: "malformed".to_owned(),
+        account: canonical_identifier(&command.scope.account, MAX_SCOPE_BYTES),
+        venue: canonical_identifier(&command.scope.venue, MAX_SCOPE_BYTES),
+        action: "submit_order".to_owned(),
+        expires_at_epoch_seconds: command.expires_at_epoch_seconds,
+        revoked: true,
+    }
+}
+
+fn malformed_authorization(command: &CommandEnvelope) -> AuthorizationGrant {
+    AuthorizationGrant {
+        account: canonical_identifier(&command.scope.account, MAX_SCOPE_BYTES),
+        venue: canonical_identifier(&command.scope.venue, MAX_SCOPE_BYTES),
         action: "submit_order".to_owned(),
         expires_at_epoch_seconds: command.expires_at_epoch_seconds,
         revoked: true,
@@ -568,6 +666,7 @@ impl AuthorizationGrant {
 pub trait NonceStore: Send + Sync {
     fn contains(&self, account: &str, venue: &str, nonce: u64) -> bool;
     fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<String, RejectionReason>;
+    fn receipt(&self, account: &str, venue: &str, nonce: u64) -> Option<String>;
     fn contains_receipt(&self, account: &str, venue: &str, nonce: u64, receipt: &str) -> bool;
 }
 
@@ -592,6 +691,11 @@ impl NonceStore for InMemoryNonceStore {
                     && receipt == nonce_receipt(account, venue, nonce)
             })
             .unwrap_or(false)
+    }
+
+    fn receipt(&self, account: &str, venue: &str, nonce: u64) -> Option<String> {
+        self.contains(account, venue, nonce)
+            .then(|| nonce_receipt(account, venue, nonce))
     }
 
     fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<String, RejectionReason> {
@@ -632,6 +736,10 @@ impl NonceRegistry {
             return Err(RejectionReason::InvalidScope);
         }
         self.store.register(account, venue, nonce)
+    }
+
+    fn receipt(&self, account: &str, venue: &str, nonce: u64) -> Option<String> {
+        self.store.receipt(account, venue, nonce)
     }
 
     fn contains_receipt(&self, account: &str, venue: &str, nonce: u64, receipt: &str) -> bool {
@@ -973,6 +1081,7 @@ impl Decision {
                         &proposal.command.scope.venue,
                         proposal.command.nonce,
                     )
+                || proposal.command.validate_structure().is_ok()
             {
                 return Err(RejectionReason::MalformedCommand);
             }
