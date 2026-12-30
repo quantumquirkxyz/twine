@@ -84,6 +84,8 @@ pub enum Command {
 /// Immutable scope shared by proposals, decisions, and outcomes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommandScope {
+    pub agent_id: String,
+    pub strategy_id: String,
     pub account: String,
     pub venue: String,
     pub mode: ExecutionMode,
@@ -92,7 +94,9 @@ pub struct CommandScope {
 
 impl CommandScope {
     fn is_bounded(&self) -> bool {
-        bounded(&self.account, MAX_SCOPE_BYTES)
+        bounded(&self.agent_id, MAX_SCOPE_BYTES)
+            && bounded(&self.strategy_id, MAX_SCOPE_BYTES)
+            && bounded(&self.account, MAX_SCOPE_BYTES)
             && bounded(&self.venue, MAX_SCOPE_BYTES)
             && bounded(&self.snapshot_id, MAX_IDENTIFIER_BYTES)
     }
@@ -174,7 +178,10 @@ impl CommandEnvelope {
         {
             return Err(RejectionReason::DigestMismatch);
         }
-        if !context.capability_allowed {
+        let capability = context
+            .capability
+            .ok_or(RejectionReason::CapabilityDenied)?;
+        if !capability.allows(&self.scope, "submit_order", context.now_epoch_seconds) {
             return Err(RejectionReason::CapabilityDenied);
         }
         if !context.policy_allowed {
@@ -183,7 +190,10 @@ impl CommandEnvelope {
         if !context.risk_allowed {
             return Err(RejectionReason::RiskDenied);
         }
-        if !context.authorization_allowed {
+        let authorization = context
+            .authorization
+            .ok_or(RejectionReason::AuthorizationDenied)?;
+        if !authorization.allows(&self.scope, "submit_order", context.now_epoch_seconds) {
             return Err(RejectionReason::AuthorizationDenied);
         }
         if self.scope.account != context.expected_account
@@ -193,6 +203,18 @@ impl CommandEnvelope {
             return Err(RejectionReason::InvalidScope);
         }
         Ok(())
+    }
+
+    pub fn validate_and_reserve(
+        &self,
+        supported: SupportedVersions,
+        context: &ValidationContext<'_>,
+        registry: &NonceRegistry,
+    ) -> Result<(), RejectionReason> {
+        let mut validation_context = *context;
+        validation_context.nonce_seen = false;
+        self.validate(supported, &validation_context)?;
+        registry.register(&self.scope.account, &self.scope.venue, self.nonce)
     }
 
     fn is_bounded(&self) -> bool {
@@ -218,10 +240,52 @@ pub struct ValidationContext<'a> {
     pub expected_command_digest: &'a str,
     pub nonce_seen: bool,
     pub revoked: bool,
-    pub capability_allowed: bool,
     pub policy_allowed: bool,
     pub risk_allowed: bool,
-    pub authorization_allowed: bool,
+    pub capability: Option<&'a CapabilityGrant>,
+    pub authorization: Option<&'a AuthorizationGrant>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CapabilityGrant {
+    pub agent_id: String,
+    pub strategy_id: String,
+    pub account: String,
+    pub venue: String,
+    pub action: String,
+    pub expires_at_epoch_seconds: u64,
+    pub revoked: bool,
+}
+
+impl CapabilityGrant {
+    fn allows(&self, scope: &CommandScope, action: &str, now: u64) -> bool {
+        !self.revoked
+            && self.expires_at_epoch_seconds > now
+            && self.agent_id == scope.agent_id
+            && self.strategy_id == scope.strategy_id
+            && self.account == scope.account
+            && self.venue == scope.venue
+            && self.action == action
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthorizationGrant {
+    pub account: String,
+    pub venue: String,
+    pub action: String,
+    pub expires_at_epoch_seconds: u64,
+    pub revoked: bool,
+}
+
+impl AuthorizationGrant {
+    fn allows(&self, scope: &CommandScope, action: &str, now: u64) -> bool {
+        !self.revoked
+            && self.expires_at_epoch_seconds > now
+            && self.account == scope.account
+            && self.venue == scope.venue
+            && self.action == action
+    }
 }
 
 #[derive(Debug, Default)]
@@ -342,9 +406,18 @@ impl Proposal {
 
     pub fn validate(&self, supported: SupportedVersions) -> Result<(), RejectionReason> {
         self.validate_version(supported)?;
+        self.command.validate_version(supported)?;
+        if self.command.schema_version != self.schema_version {
+            return Err(RejectionReason::UnsupportedVersion {
+                requested: self.command.schema_version,
+                supported_minimum: supported.minimum,
+                supported_maximum: supported.maximum,
+            });
+        }
         if !bounded(&self.proposal_id, MAX_IDENTIFIER_BYTES)
             || !bounded(&self.correlation_id, MAX_IDENTIFIER_BYTES)
             || self.correlation_id != self.command.correlation_id
+            || self.command.command_digest != self.command.computed_command_digest()
         {
             return Err(RejectionReason::MalformedCommand);
         }
@@ -387,6 +460,13 @@ impl Decision {
     ) -> Result<(), RejectionReason> {
         self.validate_version(supported)?;
         proposal.validate(supported)?;
+        if self.schema_version != proposal.schema_version {
+            return Err(RejectionReason::UnsupportedVersion {
+                requested: self.schema_version,
+                supported_minimum: supported.minimum,
+                supported_maximum: supported.maximum,
+            });
+        }
         if self.expires_at_epoch_seconds <= now_epoch_seconds {
             return Err(RejectionReason::Expired);
         }
@@ -410,6 +490,10 @@ impl Decision {
         {
             return Err(RejectionReason::DigestMismatch);
         }
+        Ok(())
+    }
+
+    pub fn validate_outcome(&self) -> Result<(), RejectionReason> {
         match &self.outcome {
             DecisionOutcome::Approved => Ok(()),
             DecisionOutcome::Rejected { reason } => Err(reason.clone()),
@@ -492,7 +576,22 @@ impl AuditEvent {
         {
             return Err(RejectionReason::DigestMismatch);
         }
-        Ok(())
+        match (&decision.outcome, &self.event) {
+            (
+                DecisionOutcome::Approved,
+                Event::CommandAccepted { .. } | Event::ExecutionCompleted { .. },
+            ) => Ok(()),
+            (
+                DecisionOutcome::Rejected {
+                    reason: decision_reason,
+                },
+                Event::CommandRejected {
+                    reason: event_reason,
+                    ..
+                },
+            ) if decision_reason == event_reason => Ok(()),
+            _ => Err(RejectionReason::MalformedCommand),
+        }
     }
 }
 
@@ -506,6 +605,8 @@ mod tests {
             command_id: "cmd-1".to_owned(),
             correlation_id: "corr-1".to_owned(),
             scope: CommandScope {
+                agent_id: "agent-1".to_owned(),
+                strategy_id: "strategy-1".to_owned(),
                 account: "paper-account".to_owned(),
                 venue: "solana-paper".to_owned(),
                 mode: ExecutionMode::Paper,
@@ -524,6 +625,48 @@ mod tests {
         };
         command.command_digest = command.computed_command_digest();
         command
+    }
+
+    fn grants() -> (CapabilityGrant, AuthorizationGrant) {
+        (
+            CapabilityGrant {
+                agent_id: "agent-1".to_owned(),
+                strategy_id: "strategy-1".to_owned(),
+                account: "paper-account".to_owned(),
+                venue: "solana-paper".to_owned(),
+                action: "submit_order".to_owned(),
+                expires_at_epoch_seconds: 2_000_000_000,
+                revoked: false,
+            },
+            AuthorizationGrant {
+                account: "paper-account".to_owned(),
+                venue: "solana-paper".to_owned(),
+                action: "submit_order".to_owned(),
+                expires_at_epoch_seconds: 2_000_000_000,
+                revoked: false,
+            },
+        )
+    }
+
+    fn context<'a>(
+        command: &'a CommandEnvelope,
+        capability: &'a CapabilityGrant,
+        authorization: &'a AuthorizationGrant,
+    ) -> ValidationContext<'a> {
+        ValidationContext {
+            now_epoch_seconds: 1_800_000_000,
+            expected_account: "paper-account",
+            expected_venue: "solana-paper",
+            expected_mode: ExecutionMode::Paper,
+            expected_snapshot_digest: "snapshot-digest-1",
+            expected_command_digest: &command.command_digest,
+            nonce_seen: false,
+            revoked: false,
+            policy_allowed: true,
+            risk_allowed: true,
+            capability: Some(capability),
+            authorization: Some(authorization),
+        }
     }
 
     #[test]
@@ -573,27 +716,14 @@ mod tests {
     #[test]
     fn command_validation_rejects_integrity_and_policy_failures() {
         let command = command();
-        let expected_digest = command.command_digest.clone();
-        let context = ValidationContext {
-            now_epoch_seconds: 1_800_000_000,
-            expected_account: "paper-account",
-            expected_venue: "solana-paper",
-            expected_mode: ExecutionMode::Paper,
-            expected_snapshot_digest: "snapshot-digest-1",
-            expected_command_digest: &expected_digest,
-            nonce_seen: false,
-            revoked: false,
-            capability_allowed: true,
-            policy_allowed: true,
-            risk_allowed: true,
-            authorization_allowed: true,
-        };
+        let (capability, authorization) = grants();
+        let context = context(&command, &capability, &authorization);
         assert_eq!(
             command.validate(SupportedVersions::CURRENT, &context),
             Ok(())
         );
 
-        let mut tampered = command;
+        let mut tampered = command.clone();
         tampered.command_digest = "tampered".to_owned();
         assert_eq!(
             tampered.validate(SupportedVersions::CURRENT, &context),
@@ -604,20 +734,9 @@ mod tests {
     #[test]
     fn command_validation_rejects_expired_replayed_and_denied_commands() {
         let command = command();
-        let mut context = ValidationContext {
-            now_epoch_seconds: 1_900_000_000,
-            expected_account: "paper-account",
-            expected_venue: "solana-paper",
-            expected_mode: ExecutionMode::Paper,
-            expected_snapshot_digest: "snapshot-digest-1",
-            expected_command_digest: &command.command_digest,
-            nonce_seen: false,
-            revoked: false,
-            capability_allowed: true,
-            policy_allowed: true,
-            risk_allowed: true,
-            authorization_allowed: true,
-        };
+        let (capability, authorization) = grants();
+        let mut context = context(&command, &capability, &authorization);
+        context.now_epoch_seconds = 1_900_000_000;
         assert_eq!(
             command.validate(SupportedVersions::CURRENT, &context),
             Err(RejectionReason::Expired)
@@ -667,6 +786,63 @@ mod tests {
         assert_eq!(decision.proposal_id, proposal.proposal_id);
         assert_eq!(decision.command_id, proposal.command.command_id);
         assert_eq!(decision.correlation_id, proposal.correlation_id);
+        let replayed: Proposal =
+            serde_json::from_str(&serde_json::to_string(&proposal).unwrap()).unwrap();
+        assert_eq!(
+            replayed.command.computed_command_digest(),
+            proposal.command.computed_command_digest()
+        );
+    }
+
+    #[test]
+    fn audit_validation_matches_rejected_decision_to_rejection_event() {
+        let proposal = Proposal {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            proposal_id: "proposal-1".to_owned(),
+            correlation_id: "corr-1".to_owned(),
+            command: command(),
+        };
+        let decision = Decision {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            decision_id: "decision-1".to_owned(),
+            proposal_id: proposal.proposal_id.clone(),
+            command_id: proposal.command.command_id.clone(),
+            correlation_id: proposal.correlation_id.clone(),
+            scope: proposal.command.scope.clone(),
+            nonce: proposal.command.nonce,
+            command_digest: proposal.command.command_digest.clone(),
+            input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
+            expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
+            outcome: DecisionOutcome::Rejected {
+                reason: RejectionReason::PolicyDenied,
+            },
+        };
+        let audit = AuditEvent {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            event_id: "event-1".to_owned(),
+            proposal_id: proposal.proposal_id.clone(),
+            decision_id: decision.decision_id.clone(),
+            command_id: proposal.command.command_id.clone(),
+            correlation_id: proposal.correlation_id.clone(),
+            scope: proposal.command.scope.clone(),
+            nonce: proposal.command.nonce,
+            command_digest: proposal.command.command_digest.clone(),
+            event: Event::CommandRejected {
+                schema_version: CURRENT_SCHEMA_VERSION,
+                command_id: proposal.command.command_id.clone(),
+                correlation_id: proposal.correlation_id.clone(),
+                reason: RejectionReason::PolicyDenied,
+            },
+        };
+        assert_eq!(
+            audit.validate_against(
+                SupportedVersions::CURRENT,
+                &proposal,
+                &decision,
+                1_800_000_000
+            ),
+            Ok(())
+        );
     }
 
     #[test]
@@ -706,6 +882,10 @@ mod tests {
         };
         assert_eq!(
             decision.validate(SupportedVersions::CURRENT, &proposal, 1_800_000_000),
+            Ok(())
+        );
+        assert_eq!(
+            decision.validate_outcome(),
             Err(RejectionReason::PolicyDenied)
         );
     }
@@ -728,22 +908,29 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_nonce_reservation_allows_only_one_registration() {
+        let registry = std::sync::Arc::new(NonceRegistry::default());
+        let first = std::sync::Arc::clone(&registry);
+        let second = std::sync::Arc::clone(&registry);
+        let left = std::thread::spawn(move || first.register("paper-account", "solana-paper", 9));
+        let right = std::thread::spawn(move || second.register("paper-account", "solana-paper", 9));
+        let results = [left.join().unwrap(), right.join().unwrap()];
+        assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
+        assert_eq!(
+            results
+                .iter()
+                .filter(|result| **result == Err(RejectionReason::DuplicateNonce))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
     fn command_validation_rejects_revocation_authorization_and_stale_snapshot() {
         let command = command();
-        let mut context = ValidationContext {
-            now_epoch_seconds: 1_800_000_000,
-            expected_account: "paper-account",
-            expected_venue: "solana-paper",
-            expected_mode: ExecutionMode::Paper,
-            expected_snapshot_digest: "other-snapshot",
-            expected_command_digest: &command.command_digest,
-            nonce_seen: false,
-            revoked: false,
-            capability_allowed: true,
-            policy_allowed: true,
-            risk_allowed: true,
-            authorization_allowed: true,
-        };
+        let (capability, authorization) = grants();
+        let mut context = context(&command, &capability, &authorization);
+        context.expected_snapshot_digest = "other-snapshot";
         assert_eq!(
             command.validate(SupportedVersions::CURRENT, &context),
             Err(RejectionReason::StaleSnapshot)
@@ -755,7 +942,7 @@ mod tests {
             Err(RejectionReason::Revoked)
         );
         context.revoked = false;
-        context.authorization_allowed = false;
+        context.authorization = None;
         assert_eq!(
             command.validate(SupportedVersions::CURRENT, &context),
             Err(RejectionReason::AuthorizationDenied)
@@ -766,20 +953,8 @@ mod tests {
     fn command_validation_rejects_unbounded_external_input() {
         let mut command = command();
         command.scope.account = "x".repeat(MAX_SCOPE_BYTES + 1);
-        let context = ValidationContext {
-            now_epoch_seconds: 1_800_000_000,
-            expected_account: "paper-account",
-            expected_venue: "solana-paper",
-            expected_mode: ExecutionMode::Paper,
-            expected_snapshot_digest: "snapshot-digest-1",
-            expected_command_digest: &command.command_digest,
-            nonce_seen: false,
-            revoked: false,
-            capability_allowed: true,
-            policy_allowed: true,
-            risk_allowed: true,
-            authorization_allowed: true,
-        };
+        let (capability, authorization) = grants();
+        let context = context(&command, &capability, &authorization);
         assert_eq!(
             command.validate(SupportedVersions::CURRENT, &context),
             Err(RejectionReason::MalformedCommand)
