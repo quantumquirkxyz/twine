@@ -250,22 +250,7 @@ impl CommandEnvelope {
             match self.validate(supported, context, registry) {
                 Ok(()) => {
                     match registry.register(&self.scope.account, &self.scope.venue, self.nonce) {
-                        Ok(receipt)
-                            if receipt
-                                == nonce_receipt(
-                                    &self.scope.account,
-                                    &self.scope.venue,
-                                    self.nonce,
-                                ) =>
-                        {
-                            (DecisionOutcome::Approved, receipt)
-                        }
-                        Ok(_) => (
-                            DecisionOutcome::Rejected {
-                                reason: RejectionReason::InvalidScope,
-                            },
-                            nonce_receipt(&self.scope.account, &self.scope.venue, self.nonce),
-                        ),
+                        Ok(receipt) => (DecisionOutcome::Approved, receipt),
                         Err(reason) => (
                             DecisionOutcome::Rejected { reason },
                             nonce_receipt(&self.scope.account, &self.scope.venue, self.nonce),
@@ -285,6 +270,12 @@ impl CommandEnvelope {
                     reason: RejectionReason::DuplicateNonce
                 }
             );
+        let malformed = matches!(
+            outcome,
+            DecisionOutcome::Rejected {
+                reason: RejectionReason::MalformedCommand
+            }
+        );
         let rejection_evidence = RejectionEvidence {
             capability_allowed: context.capability.is_some_and(|grant| {
                 grant.allows(&self.scope, "submit_order", context.now_epoch_seconds)
@@ -302,14 +293,42 @@ impl CommandEnvelope {
         };
         Decision {
             schema_version: self.schema_version,
-            decision_id: decision_id.to_owned(),
-            proposal_id: proposal_id.to_owned(),
-            command_id: self.command_id.clone(),
-            correlation_id: self.correlation_id.clone(),
-            scope: self.scope.clone(),
+            decision_id: if malformed {
+                canonical_identifier(decision_id, MAX_IDENTIFIER_BYTES)
+            } else {
+                decision_id.to_owned()
+            },
+            proposal_id: if malformed {
+                canonical_identifier(proposal_id, MAX_IDENTIFIER_BYTES)
+            } else {
+                proposal_id.to_owned()
+            },
+            command_id: if malformed {
+                canonical_identifier(&self.command_id, MAX_IDENTIFIER_BYTES)
+            } else {
+                self.command_id.clone()
+            },
+            correlation_id: if malformed {
+                canonical_identifier(&self.correlation_id, MAX_IDENTIFIER_BYTES)
+            } else {
+                self.correlation_id.clone()
+            },
+            scope: if malformed {
+                canonical_scope(&self.scope)
+            } else {
+                self.scope.clone()
+            },
             nonce: self.nonce,
-            command_digest: self.command_digest.clone(),
-            input_snapshot_digest: self.input_snapshot_digest.clone(),
+            command_digest: if malformed {
+                canonical_identifier(&self.command_digest, MAX_IDENTIFIER_BYTES)
+            } else {
+                self.command_digest.clone()
+            },
+            input_snapshot_digest: if malformed {
+                canonical_identifier(&self.input_snapshot_digest, MAX_IDENTIFIER_BYTES)
+            } else {
+                self.input_snapshot_digest.clone()
+            },
             expires_at_epoch_seconds: self.expires_at_epoch_seconds,
             policy: context
                 .policy
@@ -549,10 +568,7 @@ impl AuthorizationGrant {
 pub trait NonceStore: Send + Sync {
     fn contains(&self, account: &str, venue: &str, nonce: u64) -> bool;
     fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<String, RejectionReason>;
-
-    fn contains_receipt(&self, account: &str, venue: &str, nonce: u64, receipt: &str) -> bool {
-        self.contains(account, venue, nonce) && receipt == nonce_receipt(account, venue, nonce)
-    }
+    fn contains_receipt(&self, account: &str, venue: &str, nonce: u64, receipt: &str) -> bool;
 }
 
 #[derive(Debug, Default)]
@@ -569,7 +585,13 @@ impl NonceStore for InMemoryNonceStore {
     }
 
     fn contains_receipt(&self, account: &str, venue: &str, nonce: u64, receipt: &str) -> bool {
-        self.contains(account, venue, nonce) && receipt == nonce_receipt(account, venue, nonce)
+        self.seen
+            .lock()
+            .map(|seen| {
+                seen.contains(&(account.to_owned(), venue.to_owned(), nonce))
+                    && receipt == nonce_receipt(account, venue, nonce)
+            })
+            .unwrap_or(false)
     }
 
     fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<String, RejectionReason> {
@@ -628,6 +650,31 @@ impl Default for NonceRegistry {
 
 fn bounded(value: &str, max_bytes: usize) -> bool {
     !value.is_empty() && value.len() <= max_bytes
+}
+
+fn canonical_identifier(value: &str, max_bytes: usize) -> String {
+    if bounded(value, max_bytes) {
+        value.to_owned()
+    } else {
+        Sha256::digest(value.as_bytes())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+            .chars()
+            .take(max_bytes)
+            .collect()
+    }
+}
+
+fn canonical_scope(scope: &CommandScope) -> CommandScope {
+    CommandScope {
+        agent_id: canonical_identifier(&scope.agent_id, MAX_SCOPE_BYTES),
+        strategy_id: canonical_identifier(&scope.strategy_id, MAX_SCOPE_BYTES),
+        account: canonical_identifier(&scope.account, MAX_SCOPE_BYTES),
+        venue: canonical_identifier(&scope.venue, MAX_SCOPE_BYTES),
+        snapshot_id: canonical_identifier(&scope.snapshot_id, MAX_IDENTIFIER_BYTES),
+        mode: scope.mode,
+    }
 }
 
 fn reservation_receipt(command: &CommandEnvelope) -> String {
@@ -848,6 +895,22 @@ impl RejectionEvidence {
 }
 
 impl Decision {
+    fn envelope_is_bounded(&self) -> bool {
+        bounded(&self.decision_id, MAX_IDENTIFIER_BYTES)
+            && bounded(&self.proposal_id, MAX_IDENTIFIER_BYTES)
+            && bounded(&self.command_id, MAX_IDENTIFIER_BYTES)
+            && bounded(&self.correlation_id, MAX_IDENTIFIER_BYTES)
+            && self.scope.is_bounded()
+            && bounded(&self.command_digest, MAX_IDENTIFIER_BYTES)
+            && bounded(&self.input_snapshot_digest, MAX_IDENTIFIER_BYTES)
+            && bounded(&self.reservation_receipt, MAX_IDENTIFIER_BYTES)
+            && self.policy.is_bounded()
+            && self.risk.is_bounded()
+            && self.capability.is_bounded()
+            && self.authorization.is_bounded()
+            && self.rejection_evidence.is_bounded()
+    }
+
     fn validate_with_registry(
         &self,
         supported: SupportedVersions,
@@ -888,23 +951,23 @@ impl Decision {
         );
         if malformed_rejection {
             negotiate_version(proposal.schema_version, supported)?;
-            if !bounded(&self.decision_id, MAX_IDENTIFIER_BYTES)
-                || !bounded(&self.proposal_id, MAX_IDENTIFIER_BYTES)
-                || !bounded(&self.command_id, MAX_IDENTIFIER_BYTES)
-                || !bounded(&self.correlation_id, MAX_IDENTIFIER_BYTES)
-                || !self.scope.is_bounded()
-                || !bounded(&self.command_digest, MAX_IDENTIFIER_BYTES)
-                || !bounded(&self.input_snapshot_digest, MAX_IDENTIFIER_BYTES)
-            {
+            if !self.envelope_is_bounded() || proposal.command.validate_structure().is_ok() {
                 return Err(RejectionReason::MalformedCommand);
             }
-            if self.proposal_id != proposal.proposal_id
-                || self.command_id != proposal.command.command_id
-                || self.correlation_id != proposal.correlation_id
-                || self.scope != proposal.command.scope
+            if self.proposal_id != canonical_identifier(&proposal.proposal_id, MAX_IDENTIFIER_BYTES)
+                || self.command_id
+                    != canonical_identifier(&proposal.command.command_id, MAX_IDENTIFIER_BYTES)
+                || self.correlation_id
+                    != canonical_identifier(&proposal.correlation_id, MAX_IDENTIFIER_BYTES)
+                || self.scope != canonical_scope(&proposal.command.scope)
                 || self.nonce != proposal.command.nonce
-                || self.command_digest != proposal.command.command_digest
-                || self.input_snapshot_digest != proposal.command.input_snapshot_digest
+                || self.command_digest
+                    != canonical_identifier(&proposal.command.command_digest, MAX_IDENTIFIER_BYTES)
+                || self.input_snapshot_digest
+                    != canonical_identifier(
+                        &proposal.command.input_snapshot_digest,
+                        MAX_IDENTIFIER_BYTES,
+                    )
                 || self.expires_at_epoch_seconds != proposal.command.expires_at_epoch_seconds
             {
                 return Err(RejectionReason::DigestMismatch);
@@ -943,19 +1006,7 @@ impl Decision {
         {
             return Err(RejectionReason::Expired);
         }
-        let ids_bounded = bounded(&self.decision_id, MAX_IDENTIFIER_BYTES)
-            && bounded(&self.proposal_id, MAX_IDENTIFIER_BYTES);
-        if (!malformed_rejection && !ids_bounded)
-            || !bounded(&self.command_id, MAX_IDENTIFIER_BYTES)
-            || !bounded(&self.correlation_id, MAX_IDENTIFIER_BYTES)
-            || !bounded(&self.command_digest, MAX_IDENTIFIER_BYTES)
-            || !bounded(&self.input_snapshot_digest, MAX_IDENTIFIER_BYTES)
-            || !self.policy.is_bounded()
-            || !self.risk.is_bounded()
-            || !self.capability.is_bounded()
-            || !self.authorization.is_bounded()
-            || !self.rejection_evidence.is_bounded()
-        {
+        if !self.envelope_is_bounded() {
             return Err(RejectionReason::MalformedCommand);
         }
         if self.proposal_id != proposal.proposal_id
