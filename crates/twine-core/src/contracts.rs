@@ -289,31 +289,33 @@ impl CommandEnvelope {
             }
         );
         let rejection_evidence = RejectionEvidence {
-            capability_allowed: context.capability.is_some_and(|grant| {
-                grant.allows(&self.scope, "submit_order", context.now_epoch_seconds)
-            }),
-            authorization_allowed: context.authorization.is_some_and(|grant| {
-                grant.allows(&self.scope, "submit_order", context.now_epoch_seconds)
-            }),
-            revoked: context.revoked,
-            nonce_seen,
+            capability_allowed: !malformed
+                && context.capability.is_some_and(|grant| {
+                    grant.allows(&self.scope, "submit_order", context.now_epoch_seconds)
+                }),
+            authorization_allowed: !malformed
+                && context.authorization.is_some_and(|grant| {
+                    grant.allows(&self.scope, "submit_order", context.now_epoch_seconds)
+                }),
+            revoked: !malformed && context.revoked,
+            nonce_seen: if malformed { false } else { nonce_seen },
             expected_snapshot_digest: Some(if malformed {
-                canonical_identifier(context.expected_snapshot_digest, MAX_IDENTIFIER_BYTES)
+                canonical_identifier(&self.input_snapshot_digest, MAX_IDENTIFIER_BYTES)
             } else {
                 context.expected_snapshot_digest.to_owned()
             }),
             expected_command_digest: Some(if malformed {
-                canonical_identifier(context.expected_command_digest, MAX_IDENTIFIER_BYTES)
+                canonical_identifier(&self.command_digest, MAX_IDENTIFIER_BYTES)
             } else {
                 context.expected_command_digest.to_owned()
             }),
             expected_account: Some(if malformed {
-                canonical_identifier(context.expected_account, MAX_SCOPE_BYTES)
+                canonical_identifier(&self.scope.account, MAX_SCOPE_BYTES)
             } else {
                 context.expected_account.to_owned()
             }),
             expected_venue: Some(if malformed {
-                canonical_identifier(context.expected_venue, MAX_SCOPE_BYTES)
+                canonical_identifier(&self.scope.venue, MAX_SCOPE_BYTES)
             } else {
                 context.expected_venue.to_owned()
             }),
@@ -1127,6 +1129,41 @@ impl Decision {
                         MAX_IDENTIFIER_BYTES,
                     )
                 || self.expires_at_epoch_seconds != proposal.command.expires_at_epoch_seconds
+                || self.policy != malformed_policy(&proposal.command)
+                || self.risk != malformed_risk(&proposal.command)
+                || self.capability != malformed_capability(&proposal.command)
+                || self.authorization != malformed_authorization(&proposal.command)
+                || self.rejection_evidence.capability_allowed
+                || self.rejection_evidence.authorization_allowed
+                || self.rejection_evidence.revoked
+                || self.rejection_evidence.nonce_seen
+                || self.rejection_evidence.expected_snapshot_digest.as_deref()
+                    != Some(
+                        canonical_identifier(
+                            &proposal.command.input_snapshot_digest,
+                            MAX_IDENTIFIER_BYTES,
+                        )
+                        .as_str(),
+                    )
+                || self.rejection_evidence.expected_command_digest.as_deref()
+                    != Some(
+                        canonical_identifier(
+                            &proposal.command.command_digest,
+                            MAX_IDENTIFIER_BYTES,
+                        )
+                        .as_str(),
+                    )
+                || self.rejection_evidence.expected_account.as_deref()
+                    != Some(
+                        canonical_identifier(&proposal.command.scope.account, MAX_SCOPE_BYTES)
+                            .as_str(),
+                    )
+                || self.rejection_evidence.expected_venue.as_deref()
+                    != Some(
+                        canonical_identifier(&proposal.command.scope.venue, MAX_SCOPE_BYTES)
+                            .as_str(),
+                    )
+                || self.rejection_evidence.expected_mode != Some(proposal.command.scope.mode)
             {
                 return Err(RejectionReason::DigestMismatch);
             }
