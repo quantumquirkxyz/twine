@@ -205,7 +205,7 @@ mod tests {
                 instrument: "SOL/USDC".to_owned(),
                 side: OrderSide::Buy,
                 quantity: 2,
-                limit_price_minor: Some(150_00),
+                limit_price_minor: Some(15_000),
             }),
         }
     }
