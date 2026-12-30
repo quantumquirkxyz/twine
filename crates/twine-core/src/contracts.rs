@@ -155,6 +155,7 @@ impl CommandEnvelope {
         &self,
         supported: SupportedVersions,
         context: &ValidationContext<'_>,
+        registry: &NonceRegistry,
     ) -> Result<(), RejectionReason> {
         self.validate_version(supported)?;
         self.validate_structure()?;
@@ -165,7 +166,9 @@ impl CommandEnvelope {
         if context.revoked {
             return Err(RejectionReason::Revoked);
         }
-        if context.nonce_seen {
+        if context.nonce_seen
+            || registry.contains(&self.scope.account, &self.scope.venue, self.nonce)
+        {
             return Err(RejectionReason::DuplicateNonce);
         }
         if self.input_snapshot_digest != context.expected_snapshot_digest {
@@ -220,12 +223,8 @@ impl CommandEnvelope {
         registry: &NonceRegistry,
         proposal_id: &str,
         decision_id: &str,
-    ) -> Result<Decision, RejectionReason> {
-        let decision = self.evaluate(supported, context, registry, proposal_id, decision_id);
-        match &decision.outcome {
-            DecisionOutcome::Approved => Ok(decision),
-            DecisionOutcome::Rejected { reason } => Err(reason.clone()),
-        }
+    ) -> Decision {
+        self.evaluate(supported, context, registry, proposal_id, decision_id)
     }
 
     pub fn evaluate(
@@ -236,12 +235,22 @@ impl CommandEnvelope {
         proposal_id: &str,
         decision_id: &str,
     ) -> Decision {
-        let outcome = match self.validate(supported, context) {
-            Ok(()) => match registry.register(&self.scope.account, &self.scope.venue, self.nonce) {
-                Ok(()) => DecisionOutcome::Approved,
+        let outcome = if !bounded(proposal_id, MAX_IDENTIFIER_BYTES)
+            || !bounded(decision_id, MAX_IDENTIFIER_BYTES)
+        {
+            DecisionOutcome::Rejected {
+                reason: RejectionReason::MalformedCommand,
+            }
+        } else {
+            match self.validate(supported, context, registry) {
+                Ok(()) => {
+                    match registry.register(&self.scope.account, &self.scope.venue, self.nonce) {
+                        Ok(()) => DecisionOutcome::Approved,
+                        Err(reason) => DecisionOutcome::Rejected { reason },
+                    }
+                }
                 Err(reason) => DecisionOutcome::Rejected { reason },
-            },
-            Err(reason) => DecisionOutcome::Rejected { reason },
+            }
         };
         Decision {
             schema_version: self.schema_version,
@@ -254,14 +263,12 @@ impl CommandEnvelope {
             command_digest: self.command_digest.clone(),
             input_snapshot_digest: self.input_snapshot_digest.clone(),
             expires_at_epoch_seconds: self.expires_at_epoch_seconds,
-            policy_decision_id: context.policy.map_or_else(
-                || "policy-unavailable".to_owned(),
-                |value| value.decision_id.clone(),
-            ),
-            risk_decision_id: context.risk.map_or_else(
-                || "risk-unavailable".to_owned(),
-                |value| value.decision_id.clone(),
-            ),
+            policy: context
+                .policy
+                .map_or_else(|| fallback_policy(self), Clone::clone),
+            risk: context
+                .risk
+                .map_or_else(|| fallback_risk(self), Clone::clone),
             outcome,
         }
     }
@@ -326,29 +333,77 @@ pub struct RiskDecision {
     pub revoked: bool,
 }
 
+fn fallback_policy(command: &CommandEnvelope) -> PolicyDecision {
+    PolicyDecision {
+        decision_id: "policy-unavailable".to_owned(),
+        allowed: false,
+        command_digest: command.command_digest.clone(),
+        input_snapshot_digest: command.input_snapshot_digest.clone(),
+        scope: command.scope.clone(),
+        correlation_id: command.correlation_id.clone(),
+        expires_at_epoch_seconds: command.expires_at_epoch_seconds,
+        revoked: false,
+    }
+}
+
+fn fallback_risk(command: &CommandEnvelope) -> RiskDecision {
+    RiskDecision {
+        decision_id: "risk-unavailable".to_owned(),
+        allowed: false,
+        command_digest: command.command_digest.clone(),
+        input_snapshot_digest: command.input_snapshot_digest.clone(),
+        scope: command.scope.clone(),
+        correlation_id: command.correlation_id.clone(),
+        expires_at_epoch_seconds: command.expires_at_epoch_seconds,
+        revoked: false,
+    }
+}
+
 impl PolicyDecision {
-    fn allows(&self, command: &CommandEnvelope, now: u64) -> bool {
-        self.allowed
+    fn is_bounded(&self) -> bool {
+        bounded(&self.decision_id, MAX_IDENTIFIER_BYTES)
+            && self.scope.is_bounded()
+            && bounded(&self.command_digest, MAX_IDENTIFIER_BYTES)
+            && bounded(&self.input_snapshot_digest, MAX_IDENTIFIER_BYTES)
+            && bounded(&self.correlation_id, MAX_IDENTIFIER_BYTES)
+    }
+
+    fn is_bound_to(&self, command: &CommandEnvelope, now: u64) -> bool {
+        self.is_bounded()
             && !self.revoked
             && self.expires_at_epoch_seconds > now
-            && bounded(&self.decision_id, MAX_IDENTIFIER_BYTES)
             && self.command_digest == command.command_digest
             && self.input_snapshot_digest == command.input_snapshot_digest
             && self.scope == command.scope
             && self.correlation_id == command.correlation_id
     }
+
+    fn allows(&self, command: &CommandEnvelope, now: u64) -> bool {
+        self.allowed && self.is_bound_to(command, now)
+    }
 }
 
 impl RiskDecision {
-    fn allows(&self, command: &CommandEnvelope, now: u64) -> bool {
-        self.allowed
+    fn is_bounded(&self) -> bool {
+        bounded(&self.decision_id, MAX_IDENTIFIER_BYTES)
+            && self.scope.is_bounded()
+            && bounded(&self.command_digest, MAX_IDENTIFIER_BYTES)
+            && bounded(&self.input_snapshot_digest, MAX_IDENTIFIER_BYTES)
+            && bounded(&self.correlation_id, MAX_IDENTIFIER_BYTES)
+    }
+
+    fn is_bound_to(&self, command: &CommandEnvelope, now: u64) -> bool {
+        self.is_bounded()
             && !self.revoked
             && self.expires_at_epoch_seconds > now
-            && bounded(&self.decision_id, MAX_IDENTIFIER_BYTES)
             && self.command_digest == command.command_digest
             && self.input_snapshot_digest == command.input_snapshot_digest
             && self.scope == command.scope
             && self.correlation_id == command.correlation_id
+    }
+
+    fn allows(&self, command: &CommandEnvelope, now: u64) -> bool {
+        self.allowed && self.is_bound_to(command, now)
     }
 }
 
@@ -414,6 +469,13 @@ pub struct NonceRegistry {
 }
 
 impl NonceRegistry {
+    fn contains(&self, account: &str, venue: &str, nonce: u64) -> bool {
+        self.seen
+            .lock()
+            .map(|seen| seen.contains(&(account.to_owned(), venue.to_owned(), nonce)))
+            .unwrap_or(true)
+    }
+
     pub fn register(&self, account: &str, venue: &str, nonce: u64) -> Result<(), RejectionReason> {
         if !bounded(account, MAX_SCOPE_BYTES) || !bounded(venue, MAX_SCOPE_BYTES) {
             return Err(RejectionReason::InvalidScope);
@@ -595,8 +657,8 @@ pub struct Decision {
     pub command_digest: String,
     pub input_snapshot_digest: String,
     pub expires_at_epoch_seconds: u64,
-    pub policy_decision_id: String,
-    pub risk_decision_id: String,
+    pub policy: PolicyDecision,
+    pub risk: RiskDecision,
     pub outcome: DecisionOutcome,
 }
 
@@ -629,8 +691,8 @@ impl Decision {
             || !bounded(&self.correlation_id, MAX_IDENTIFIER_BYTES)
             || !bounded(&self.command_digest, MAX_IDENTIFIER_BYTES)
             || !bounded(&self.input_snapshot_digest, MAX_IDENTIFIER_BYTES)
-            || !bounded(&self.policy_decision_id, MAX_IDENTIFIER_BYTES)
-            || !bounded(&self.risk_decision_id, MAX_IDENTIFIER_BYTES)
+            || !self.policy.is_bounded()
+            || !self.risk.is_bounded()
         {
             return Err(RejectionReason::MalformedCommand);
         }
@@ -642,6 +704,13 @@ impl Decision {
             || self.command_digest != proposal.command.command_digest
             || self.input_snapshot_digest != proposal.command.input_snapshot_digest
             || self.expires_at_epoch_seconds != proposal.command.expires_at_epoch_seconds
+        {
+            return Err(RejectionReason::DigestMismatch);
+        }
+        if !self
+            .policy
+            .is_bound_to(&proposal.command, now_epoch_seconds)
+            || !self.risk.is_bound_to(&proposal.command, now_epoch_seconds)
         {
             return Err(RejectionReason::DigestMismatch);
         }
@@ -680,6 +749,15 @@ pub struct AuditEvent {
 }
 
 impl AuditEvent {
+    fn execution_outcome_matches(command: &CommandEnvelope, outcome: &ExecutionOutcome) -> bool {
+        match &command.command {
+            Command::SubmitOrder(order) => {
+                outcome.filled_quantity <= order.quantity
+                    && (outcome.filled_quantity == 0 || outcome.average_price_minor.is_some())
+            }
+        }
+    }
+
     pub fn validate(&self, supported: SupportedVersions) -> Result<(), RejectionReason> {
         negotiate_version(self.schema_version, supported)?;
         if !bounded(&self.event_id, MAX_IDENTIFIER_BYTES)
@@ -752,10 +830,12 @@ impl AuditEvent {
             });
         }
         match (&decision.outcome, &self.event) {
-            (
-                DecisionOutcome::Approved,
-                Event::CommandAccepted { .. } | Event::ExecutionCompleted { .. },
-            ) => Ok(()),
+            (DecisionOutcome::Approved, Event::CommandAccepted { .. }) => Ok(()),
+            (DecisionOutcome::Approved, Event::ExecutionCompleted { outcome, .. })
+                if Self::execution_outcome_matches(&proposal.command, outcome) =>
+            {
+                Ok(())
+            }
             (
                 DecisionOutcome::Rejected {
                     reason: decision_reason,
@@ -823,22 +903,21 @@ mod tests {
         )
     }
 
-    fn context<'a>(
-        command: &'a CommandEnvelope,
-        capability: &'a CapabilityGrant,
-        authorization: &'a AuthorizationGrant,
-    ) -> ValidationContext<'a> {
-        let policy = Box::leak(Box::new(PolicyDecision {
+    fn policy_for(command: &CommandEnvelope, allowed: bool) -> PolicyDecision {
+        PolicyDecision {
             decision_id: "policy-1".to_owned(),
-            allowed: true,
+            allowed,
             command_digest: command.command_digest.clone(),
             input_snapshot_digest: command.input_snapshot_digest.clone(),
             scope: command.scope.clone(),
             correlation_id: command.correlation_id.clone(),
             expires_at_epoch_seconds: 2_000_000_000,
             revoked: false,
-        }));
-        let risk = Box::leak(Box::new(RiskDecision {
+        }
+    }
+
+    fn risk_for(command: &CommandEnvelope) -> RiskDecision {
+        RiskDecision {
             decision_id: "risk-1".to_owned(),
             allowed: true,
             command_digest: command.command_digest.clone(),
@@ -847,7 +926,16 @@ mod tests {
             correlation_id: command.correlation_id.clone(),
             expires_at_epoch_seconds: 2_000_000_000,
             revoked: false,
-        }));
+        }
+    }
+
+    fn context<'a>(
+        command: &'a CommandEnvelope,
+        capability: &'a CapabilityGrant,
+        authorization: &'a AuthorizationGrant,
+    ) -> ValidationContext<'a> {
+        let policy = Box::leak(Box::new(policy_for(command, true)));
+        let risk = Box::leak(Box::new(risk_for(command)));
         ValidationContext {
             now_epoch_seconds: 1_800_000_000,
             expected_account: "paper-account",
@@ -914,14 +1002,22 @@ mod tests {
         let (capability, authorization) = grants();
         let context = context(&command, &capability, &authorization);
         assert_eq!(
-            command.validate(SupportedVersions::CURRENT, &context),
+            command.validate(
+                SupportedVersions::CURRENT,
+                &context,
+                &NonceRegistry::default(),
+            ),
             Ok(())
         );
 
         let mut tampered = command.clone();
         tampered.command_digest = "tampered".to_owned();
         assert_eq!(
-            tampered.validate(SupportedVersions::CURRENT, &context),
+            tampered.validate(
+                SupportedVersions::CURRENT,
+                &context,
+                &NonceRegistry::default(),
+            ),
             Err(RejectionReason::DigestMismatch)
         );
     }
@@ -933,21 +1029,33 @@ mod tests {
         let mut context = context(&command, &capability, &authorization);
         context.now_epoch_seconds = 1_900_000_000;
         assert_eq!(
-            command.validate(SupportedVersions::CURRENT, &context),
+            command.validate(
+                SupportedVersions::CURRENT,
+                &context,
+                &NonceRegistry::default(),
+            ),
             Err(RejectionReason::Expired)
         );
 
         context.now_epoch_seconds = 1_800_000_000;
         context.nonce_seen = true;
         assert_eq!(
-            command.validate(SupportedVersions::CURRENT, &context),
+            command.validate(
+                SupportedVersions::CURRENT,
+                &context,
+                &NonceRegistry::default(),
+            ),
             Err(RejectionReason::DuplicateNonce)
         );
 
         context.nonce_seen = false;
         context.policy = None;
         assert_eq!(
-            command.validate(SupportedVersions::CURRENT, &context),
+            command.validate(
+                SupportedVersions::CURRENT,
+                &context,
+                &NonceRegistry::default(),
+            ),
             Err(RejectionReason::PolicyDenied)
         );
     }
@@ -971,8 +1079,8 @@ mod tests {
             command_digest: proposal.command.command_digest.clone(),
             input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
             expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
-            policy_decision_id: "policy-1".to_owned(),
-            risk_decision_id: "risk-1".to_owned(),
+            policy: policy_for(&proposal.command, true),
+            risk: risk_for(&proposal.command),
             outcome: DecisionOutcome::Approved,
         };
         assert_eq!(proposal.validate(SupportedVersions::CURRENT), Ok(()));
@@ -1010,8 +1118,8 @@ mod tests {
             command_digest: proposal.command.command_digest.clone(),
             input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
             expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
-            policy_decision_id: "policy-1".to_owned(),
-            risk_decision_id: "risk-1".to_owned(),
+            policy: policy_for(&proposal.command, true),
+            risk: risk_for(&proposal.command),
             outcome: DecisionOutcome::Rejected {
                 reason: RejectionReason::PolicyDenied,
             },
@@ -1065,15 +1173,13 @@ mod tests {
         let (capability, authorization) = grants();
         let context = context(&command, &capability, &authorization);
         let registry = NonceRegistry::default();
-        let decision = command
-            .validate_and_reserve(
-                SupportedVersions::CURRENT,
-                &context,
-                &registry,
-                "proposal-pipeline",
-                "decision-pipeline",
-            )
-            .unwrap();
+        let decision = command.validate_and_reserve(
+            SupportedVersions::CURRENT,
+            &context,
+            &registry,
+            "proposal-pipeline",
+            "decision-pipeline",
+        );
         let proposal = Proposal {
             schema_version: CURRENT_SCHEMA_VERSION,
             proposal_id: "proposal-pipeline".to_owned(),
@@ -1127,8 +1233,8 @@ mod tests {
             command_digest: proposal.command.command_digest.clone(),
             input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
             expires_at_epoch_seconds: proposal.command.expires_at_epoch_seconds,
-            policy_decision_id: "policy-1".to_owned(),
-            risk_decision_id: "risk-1".to_owned(),
+            policy: policy_for(&proposal.command, true),
+            risk: risk_for(&proposal.command),
             outcome: DecisionOutcome::Approved,
         };
         assert_eq!(
@@ -1197,19 +1303,31 @@ mod tests {
         let mut context = context(&command, &capability, &authorization);
         context.expected_snapshot_digest = "other-snapshot";
         assert_eq!(
-            command.validate(SupportedVersions::CURRENT, &context),
+            command.validate(
+                SupportedVersions::CURRENT,
+                &context,
+                &NonceRegistry::default(),
+            ),
             Err(RejectionReason::StaleSnapshot)
         );
         context.expected_snapshot_digest = "snapshot-digest-1";
         context.revoked = true;
         assert_eq!(
-            command.validate(SupportedVersions::CURRENT, &context),
+            command.validate(
+                SupportedVersions::CURRENT,
+                &context,
+                &NonceRegistry::default(),
+            ),
             Err(RejectionReason::Revoked)
         );
         context.revoked = false;
         context.authorization = None;
         assert_eq!(
-            command.validate(SupportedVersions::CURRENT, &context),
+            command.validate(
+                SupportedVersions::CURRENT,
+                &context,
+                &NonceRegistry::default(),
+            ),
             Err(RejectionReason::AuthorizationDenied)
         );
     }
@@ -1221,7 +1339,11 @@ mod tests {
         let (capability, authorization) = grants();
         let context = context(&command, &capability, &authorization);
         assert_eq!(
-            command.validate(SupportedVersions::CURRENT, &context),
+            command.validate(
+                SupportedVersions::CURRENT,
+                &context,
+                &NonceRegistry::default(),
+            ),
             Err(RejectionReason::MalformedCommand)
         );
     }

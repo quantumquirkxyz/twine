@@ -86,15 +86,13 @@ fn complete_policy_pipeline_replays_deterministically() {
         authorization: Some(&authorization),
     };
     let registry = NonceRegistry::default();
-    let decision = command
-        .validate_and_reserve(
-            SupportedVersions::CURRENT,
-            &context,
-            &registry,
-            "proposal-integration",
-            "decision-integration",
-        )
-        .unwrap();
+    let decision = command.validate_and_reserve(
+        SupportedVersions::CURRENT,
+        &context,
+        &registry,
+        "proposal-integration",
+        "decision-integration",
+    );
     let proposal = Proposal {
         schema_version: CURRENT_SCHEMA_VERSION,
         proposal_id: "proposal-integration".to_owned(),
