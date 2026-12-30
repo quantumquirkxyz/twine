@@ -824,7 +824,7 @@ impl Decision {
             proposal.validate(supported)?;
         } else {
             proposal.validate_version(supported)?;
-            if !bounded(&proposal.proposal_id, MAX_IDENTIFIER_BYTES)
+            if (!malformed_rejection && !bounded(&proposal.proposal_id, MAX_IDENTIFIER_BYTES))
                 || !bounded(&proposal.correlation_id, MAX_IDENTIFIER_BYTES)
             {
                 return Err(RejectionReason::MalformedCommand);
@@ -847,8 +847,9 @@ impl Decision {
         {
             return Err(RejectionReason::Expired);
         }
-        if !bounded(&self.decision_id, MAX_IDENTIFIER_BYTES)
-            || !bounded(&self.proposal_id, MAX_IDENTIFIER_BYTES)
+        let ids_bounded = bounded(&self.decision_id, MAX_IDENTIFIER_BYTES)
+            && bounded(&self.proposal_id, MAX_IDENTIFIER_BYTES);
+        if (!malformed_rejection && !ids_bounded)
             || !bounded(&self.command_id, MAX_IDENTIFIER_BYTES)
             || !bounded(&self.correlation_id, MAX_IDENTIFIER_BYTES)
             || !bounded(&self.command_digest, MAX_IDENTIFIER_BYTES)
