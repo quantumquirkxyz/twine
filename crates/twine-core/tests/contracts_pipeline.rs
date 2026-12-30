@@ -54,10 +54,22 @@ fn complete_policy_pipeline_replays_deterministically() {
     let policy = PolicyDecision {
         decision_id: "policy-integration".to_owned(),
         allowed: true,
+        command_digest: command.command_digest.clone(),
+        input_snapshot_digest: command.input_snapshot_digest.clone(),
+        scope: command.scope.clone(),
+        correlation_id: command.correlation_id.clone(),
+        expires_at_epoch_seconds: 2_000_000_000,
+        revoked: false,
     };
     let risk = RiskDecision {
         decision_id: "risk-integration".to_owned(),
         allowed: true,
+        command_digest: command.command_digest.clone(),
+        input_snapshot_digest: command.input_snapshot_digest.clone(),
+        scope: command.scope.clone(),
+        correlation_id: command.correlation_id.clone(),
+        expires_at_epoch_seconds: 2_000_000_000,
+        revoked: false,
     };
     let context = ValidationContext {
         now_epoch_seconds: 1_800_000_000,
@@ -99,6 +111,7 @@ fn complete_policy_pipeline_replays_deterministically() {
         scope: proposal.command.scope.clone(),
         nonce: proposal.command.nonce,
         command_digest: proposal.command.command_digest.clone(),
+        input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
         event: Event::CommandAccepted {
             schema_version: CURRENT_SCHEMA_VERSION,
             command_id: proposal.command.command_id.clone(),
@@ -123,6 +136,107 @@ fn complete_policy_pipeline_replays_deterministically() {
             SupportedVersions::CURRENT,
             &replayed_proposal,
             &replayed_decision,
+            1_800_000_000
+        ),
+        Ok(())
+    );
+}
+
+#[test]
+fn rejected_policy_pipeline_produces_auditable_decision() {
+    let command = command();
+    let capability = CapabilityGrant {
+        agent_id: "agent-integration".to_owned(),
+        strategy_id: "strategy-integration".to_owned(),
+        account: "paper-account".to_owned(),
+        venue: "solana-paper".to_owned(),
+        action: "submit_order".to_owned(),
+        expires_at_epoch_seconds: 2_000_000_000,
+        revoked: false,
+    };
+    let authorization = AuthorizationGrant {
+        account: "paper-account".to_owned(),
+        venue: "solana-paper".to_owned(),
+        action: "submit_order".to_owned(),
+        expires_at_epoch_seconds: 2_000_000_000,
+        revoked: false,
+    };
+    let policy = PolicyDecision {
+        decision_id: "policy-rejected".to_owned(),
+        allowed: false,
+        command_digest: command.command_digest.clone(),
+        input_snapshot_digest: command.input_snapshot_digest.clone(),
+        scope: command.scope.clone(),
+        correlation_id: command.correlation_id.clone(),
+        expires_at_epoch_seconds: 2_000_000_000,
+        revoked: false,
+    };
+    let risk = RiskDecision {
+        decision_id: "risk-rejected".to_owned(),
+        allowed: true,
+        command_digest: command.command_digest.clone(),
+        input_snapshot_digest: command.input_snapshot_digest.clone(),
+        scope: command.scope.clone(),
+        correlation_id: command.correlation_id.clone(),
+        expires_at_epoch_seconds: 2_000_000_000,
+        revoked: false,
+    };
+    let context = ValidationContext {
+        now_epoch_seconds: 1_800_000_000,
+        expected_account: "paper-account",
+        expected_venue: "solana-paper",
+        expected_mode: ExecutionMode::Paper,
+        expected_snapshot_digest: "snapshot-digest-integration",
+        expected_command_digest: &command.command_digest,
+        nonce_seen: false,
+        revoked: false,
+        policy: Some(&policy),
+        risk: Some(&risk),
+        capability: Some(&capability),
+        authorization: Some(&authorization),
+    };
+    let decision = command.evaluate(
+        SupportedVersions::CURRENT,
+        &context,
+        &NonceRegistry::default(),
+        "proposal-rejected",
+        "decision-rejected",
+    );
+    assert_eq!(
+        decision.outcome,
+        DecisionOutcome::Rejected {
+            reason: twine_core::RejectionReason::PolicyDenied
+        }
+    );
+    let proposal = Proposal {
+        schema_version: CURRENT_SCHEMA_VERSION,
+        proposal_id: "proposal-rejected".to_owned(),
+        correlation_id: command.correlation_id.clone(),
+        command,
+    };
+    let audit = AuditEvent {
+        schema_version: CURRENT_SCHEMA_VERSION,
+        event_id: "event-rejected".to_owned(),
+        proposal_id: proposal.proposal_id.clone(),
+        decision_id: decision.decision_id.clone(),
+        command_id: proposal.command.command_id.clone(),
+        correlation_id: proposal.correlation_id.clone(),
+        scope: proposal.command.scope.clone(),
+        nonce: proposal.command.nonce,
+        command_digest: proposal.command.command_digest.clone(),
+        input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
+        event: Event::CommandRejected {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            command_id: proposal.command.command_id.clone(),
+            correlation_id: proposal.correlation_id.clone(),
+            reason: twine_core::RejectionReason::PolicyDenied,
+        },
+    };
+    assert_eq!(
+        audit.validate_against(
+            SupportedVersions::CURRENT,
+            &proposal,
+            &decision,
             1_800_000_000
         ),
         Ok(())
