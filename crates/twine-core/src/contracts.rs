@@ -912,7 +912,7 @@ impl Decision {
             && self.rejection_evidence.is_bounded()
     }
 
-    fn validate_with_registry(
+    pub fn validate_with_registry(
         &self,
         supported: SupportedVersions,
         proposal: &Proposal,
@@ -930,16 +930,6 @@ impl Decision {
         {
             return Err(RejectionReason::DuplicateNonce);
         }
-        if matches!(self.outcome, DecisionOutcome::Rejected { .. })
-            && self.rejection_evidence.nonce_seen
-                != registry.contains(
-                    &proposal.command.scope.account,
-                    &proposal.command.scope.venue,
-                    proposal.command.nonce,
-                )
-        {
-            return Err(RejectionReason::DuplicateNonce);
-        }
         Ok(())
     }
 
@@ -954,9 +944,6 @@ impl Decision {
         now_epoch_seconds: u64,
     ) -> Result<(), RejectionReason> {
         self.validate_unbound(supported, proposal, now_epoch_seconds)?;
-        if matches!(self.outcome, DecisionOutcome::Approved) {
-            return Err(RejectionReason::DuplicateNonce);
-        }
         if self.nonce_reserved {
             return Err(RejectionReason::DuplicateNonce);
         }
@@ -986,7 +973,6 @@ impl Decision {
                         &proposal.command.scope.venue,
                         proposal.command.nonce,
                     )
-                || proposal.command.validate_structure().is_ok()
             {
                 return Err(RejectionReason::MalformedCommand);
             }
@@ -1044,6 +1030,17 @@ impl Decision {
         }
         if !self.envelope_is_bounded() {
             return Err(RejectionReason::MalformedCommand);
+        }
+        if matches!(self.outcome, DecisionOutcome::Rejected { .. })
+            && (self.nonce_reserved
+                || self.reservation_receipt
+                    != nonce_receipt(
+                        &proposal.command.scope.account,
+                        &proposal.command.scope.venue,
+                        proposal.command.nonce,
+                    ))
+        {
+            return Err(RejectionReason::DuplicateNonce);
         }
         if self.proposal_id != proposal.proposal_id
             || self.command_id != proposal.command.command_id
@@ -1325,6 +1322,9 @@ impl AuditEvent {
         prior_acceptance: Option<&AuditEvent>,
         registry: &NonceRegistry,
     ) -> Result<(), RejectionReason> {
+        if self.sequence == 1 && prior_acceptance.is_some() {
+            return Err(RejectionReason::MalformedCommand);
+        }
         let malformed_rejection = matches!(
             decision.outcome,
             DecisionOutcome::Rejected {
@@ -1963,6 +1963,7 @@ mod tests {
         decision.outcome = DecisionOutcome::Rejected {
             reason: RejectionReason::PolicyDenied,
         };
+        decision.nonce_reserved = false;
         assert_eq!(
             decision.validate(SupportedVersions::CURRENT, &proposal, 1_800_000_000),
             Err(RejectionReason::PolicyDenied)
