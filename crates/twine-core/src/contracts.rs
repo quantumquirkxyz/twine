@@ -811,6 +811,10 @@ fn nonce_receipt(account: &str, venue: &str, nonce: u64) -> String {
         .collect()
 }
 
+fn execution_event_id(acceptance_event_id: &str) -> String {
+    format!("{acceptance_event_id}:execution")
+}
+
 #[cfg(test)]
 fn reservation_receipt(command: &CommandEnvelope) -> String {
     nonce_receipt(&command.scope.account, &command.scope.venue, command.nonce)
@@ -1343,7 +1347,8 @@ impl Decision {
             {
                 return Err(RejectionReason::DuplicateNonce);
             }
-            if matches!(reason, RejectionReason::Expired)
+            if !historical
+                && matches!(reason, RejectionReason::Expired)
                 && self.expires_at_epoch_seconds > now_epoch_seconds
             {
                 return Err(RejectionReason::Expired);
@@ -1388,12 +1393,10 @@ impl Decision {
         if matches!(self.outcome, DecisionOutcome::Approved)
             && (!self
                 .capability
-                .allows(&proposal.command.scope, "submit_order", now_epoch_seconds)
-                || !self.authorization.allows(
-                    &proposal.command.scope,
-                    "submit_order",
-                    now_epoch_seconds,
-                ))
+                .identity_allows(&proposal.command.scope, "submit_order")
+                || !self
+                    .authorization
+                    .identity_allows(&proposal.command.scope, "submit_order"))
         {
             return Err(RejectionReason::AuthorizationDenied);
         }
@@ -1637,6 +1640,7 @@ impl AuditEvent {
                             )
                             .is_ok()
                             && prior.event_id != self.event_id
+                            && self.event_id == execution_event_id(&prior.event_id)
                             && prior
                                 .sequence
                                 .checked_add(1)

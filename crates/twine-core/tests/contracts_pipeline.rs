@@ -187,7 +187,7 @@ fn complete_policy_pipeline_replays_deterministically() {
 
     let mut filled = audit.clone();
     filled.sequence = 2;
-    filled.event_id = "event-execution".to_owned();
+    filled.event_id = "event-integration:execution".to_owned();
     filled.preceding_acceptance = Some(AcceptanceEvidence {
         schema_version: audit.schema_version,
         event_id: audit.event_id.clone(),
