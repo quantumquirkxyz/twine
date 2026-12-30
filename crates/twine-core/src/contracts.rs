@@ -820,6 +820,16 @@ impl Decision {
                 reason: RejectionReason::MalformedCommand
             }
         );
+        if malformed_rejection {
+            negotiate_version(proposal.schema_version, supported)?;
+            if self.proposal_id != proposal.proposal_id
+                || self.command_id != proposal.command.command_id
+                || self.correlation_id != proposal.correlation_id
+            {
+                return Err(RejectionReason::DigestMismatch);
+            }
+            return Ok(());
+        }
         if !malformed_rejection {
             proposal.validate(supported)?;
         } else {
@@ -1145,7 +1155,17 @@ impl AuditEvent {
         now_epoch_seconds: u64,
         prior_acceptance: Option<&AuditEvent>,
     ) -> Result<(), RejectionReason> {
-        self.validate(supported)?;
+        let malformed_rejection = matches!(
+            decision.outcome,
+            DecisionOutcome::Rejected {
+                reason: RejectionReason::MalformedCommand
+            }
+        );
+        if malformed_rejection {
+            self.validate_malformed(supported, proposal, decision)?;
+        } else {
+            self.validate(supported)?;
+        }
         decision.validate(supported, proposal, now_epoch_seconds)?;
         if self.proposal_id != proposal.proposal_id
             || self.decision_id != decision.decision_id
@@ -1242,6 +1262,39 @@ impl AuditEvent {
                     RejectionReason::RiskDenied => !decision.risk.allowed,
                     _ => true,
                 } =>
+            {
+                Ok(())
+            }
+            _ => Err(RejectionReason::MalformedCommand),
+        }
+    }
+
+    fn validate_malformed(
+        &self,
+        supported: SupportedVersions,
+        proposal: &Proposal,
+        decision: &Decision,
+    ) -> Result<(), RejectionReason> {
+        negotiate_version(self.schema_version, supported)?;
+        if self.sequence != 1
+            || self.schema_version != proposal.schema_version
+            || self.schema_version != decision.schema_version
+            || self.proposal_id != proposal.proposal_id
+            || self.decision_id != decision.decision_id
+            || self.command_id != proposal.command.command_id
+            || self.correlation_id != proposal.correlation_id
+        {
+            return Err(RejectionReason::DigestMismatch);
+        }
+        match &self.event {
+            Event::CommandRejected {
+                schema_version,
+                command_id,
+                correlation_id,
+                reason: RejectionReason::MalformedCommand,
+            } if *schema_version == self.schema_version
+                && command_id == &self.command_id
+                && correlation_id == &self.correlation_id =>
             {
                 Ok(())
             }
