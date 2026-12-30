@@ -263,6 +263,11 @@ impl CommandEnvelope {
             }),
             revoked: context.revoked,
             nonce_seen,
+            expected_snapshot_digest: Some(context.expected_snapshot_digest.to_owned()),
+            expected_command_digest: Some(context.expected_command_digest.to_owned()),
+            expected_account: Some(context.expected_account.to_owned()),
+            expected_venue: Some(context.expected_venue.to_owned()),
+            expected_mode: Some(context.expected_mode),
         };
         Decision {
             schema_version: self.schema_version,
@@ -410,9 +415,11 @@ impl PolicyDecision {
     }
 
     fn is_bound_to(&self, command: &CommandEnvelope, now: u64) -> bool {
+        self.is_identity_bound_to(command) && !self.revoked && self.expires_at_epoch_seconds > now
+    }
+
+    fn is_identity_bound_to(&self, command: &CommandEnvelope) -> bool {
         self.is_bounded()
-            && !self.revoked
-            && self.expires_at_epoch_seconds > now
             && self.command_digest == command.command_digest
             && self.input_snapshot_digest == command.input_snapshot_digest
             && self.scope == command.scope
@@ -434,9 +441,11 @@ impl RiskDecision {
     }
 
     fn is_bound_to(&self, command: &CommandEnvelope, now: u64) -> bool {
+        self.is_identity_bound_to(command) && !self.revoked && self.expires_at_epoch_seconds > now
+    }
+
+    fn is_identity_bound_to(&self, command: &CommandEnvelope) -> bool {
         self.is_bounded()
-            && !self.revoked
-            && self.expires_at_epoch_seconds > now
             && self.command_digest == command.command_digest
             && self.input_snapshot_digest == command.input_snapshot_digest
             && self.scope == command.scope
@@ -744,6 +753,11 @@ pub struct RejectionEvidence {
     pub authorization_allowed: bool,
     pub revoked: bool,
     pub nonce_seen: bool,
+    pub expected_snapshot_digest: Option<String>,
+    pub expected_command_digest: Option<String>,
+    pub expected_account: Option<String>,
+    pub expected_venue: Option<String>,
+    pub expected_mode: Option<ExecutionMode>,
 }
 
 impl Decision {
@@ -766,7 +780,14 @@ impl Decision {
                 supported_maximum: supported.maximum,
             });
         }
-        if self.expires_at_epoch_seconds <= now_epoch_seconds {
+        if self.expires_at_epoch_seconds <= now_epoch_seconds
+            && !matches!(
+                self.outcome,
+                DecisionOutcome::Rejected {
+                    reason: RejectionReason::Expired
+                }
+            )
+        {
             return Err(RejectionReason::Expired);
         }
         if !bounded(&self.decision_id, MAX_IDENTIFIER_BYTES)
@@ -793,11 +814,20 @@ impl Decision {
         {
             return Err(RejectionReason::DigestMismatch);
         }
-        if !self
-            .policy
-            .is_bound_to(&proposal.command, now_epoch_seconds)
-            || !self.risk.is_bound_to(&proposal.command, now_epoch_seconds)
-        {
+        let rejection_policy_or_risk = matches!(
+            self.outcome,
+            DecisionOutcome::Rejected {
+                reason: RejectionReason::PolicyDenied | RejectionReason::RiskDenied
+            }
+        );
+        if !(if rejection_policy_or_risk {
+            self.policy.is_identity_bound_to(&proposal.command)
+                && self.risk.is_identity_bound_to(&proposal.command)
+        } else {
+            self.policy
+                .is_bound_to(&proposal.command, now_epoch_seconds)
+                && self.risk.is_bound_to(&proposal.command, now_epoch_seconds)
+        }) {
             return Err(RejectionReason::DigestMismatch);
         }
         if matches!(self.outcome, DecisionOutcome::Approved) {
@@ -843,6 +873,21 @@ impl Decision {
             {
                 return Err(RejectionReason::DuplicateNonce);
             }
+            if matches!(reason, RejectionReason::StaleSnapshot)
+                && self.rejection_evidence.expected_snapshot_digest.as_deref()
+                    == Some(proposal.command.input_snapshot_digest.as_str())
+            {
+                return Err(RejectionReason::StaleSnapshot);
+            }
+            if matches!(reason, RejectionReason::InvalidScope)
+                && self.rejection_evidence.expected_account.as_deref()
+                    == Some(proposal.command.scope.account.as_str())
+                && self.rejection_evidence.expected_venue.as_deref()
+                    == Some(proposal.command.scope.venue.as_str())
+                && self.rejection_evidence.expected_mode == Some(proposal.command.scope.mode)
+            {
+                return Err(RejectionReason::InvalidScope);
+            }
         }
         if matches!(self.outcome, DecisionOutcome::Approved)
             && (!self
@@ -878,6 +923,7 @@ pub struct ExecutionOutcome {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AcceptanceEvidence {
     pub schema_version: u16,
+    pub event_id: String,
     pub proposal_id: String,
     pub decision_id: String,
     pub command_id: String,
@@ -1068,7 +1114,11 @@ impl AuditEvent {
                                 None,
                             )
                             .is_ok()
-                            && prior.sequence < self.sequence
+                            && prior.sequence + 1 == self.sequence
+                            && self
+                                .preceding_acceptance
+                                .as_ref()
+                                .is_some_and(|evidence| evidence.event_id == prior.event_id)
                     })
                     && self.acceptance_matches(proposal, decision)
                     && Self::execution_outcome_matches(&proposal.command, outcome) =>

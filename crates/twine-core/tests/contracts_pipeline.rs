@@ -186,6 +186,7 @@ fn complete_policy_pipeline_replays_deterministically() {
     filled.sequence = 2;
     filled.preceding_acceptance = Some(AcceptanceEvidence {
         schema_version: audit.schema_version,
+        event_id: audit.event_id.clone(),
         proposal_id: proposal.proposal_id.clone(),
         decision_id: decision.decision_id.clone(),
         command_id: proposal.command.command_id.clone(),
