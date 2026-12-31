@@ -567,40 +567,6 @@ fn audit_export_replays_and_rejects_tampering() {
     );
     let acceptance = result.audit_event("event-export");
     let execution = execution_audit_event(&acceptance);
-    /* let execution = AuditEvent {
-        schema_version: acceptance.schema_version,
-        sequence: 2,
-        event_id: "event-export:execution".to_owned(),
-        proposal_id: acceptance.proposal_id.clone(),
-        decision_id: acceptance.decision_id.clone(),
-        command_id: acceptance.command_id.clone(),
-        correlation_id: acceptance.correlation_id.clone(),
-        scope: acceptance.scope.clone(),
-        nonce: acceptance.nonce,
-        command_digest: acceptance.command_digest.clone(),
-        input_snapshot_digest: acceptance.input_snapshot_digest.clone(),
-        preceding_acceptance: Some(AcceptanceEvidence {
-            schema_version: acceptance.schema_version,
-            event_id: acceptance.event_id.clone(),
-            proposal_id: acceptance.proposal_id.clone(),
-            decision_id: acceptance.decision_id.clone(),
-            command_id: acceptance.command_id.clone(),
-            correlation_id: acceptance.correlation_id.clone(),
-            scope: acceptance.scope.clone(),
-            nonce: acceptance.nonce,
-            command_digest: acceptance.command_digest.clone(),
-            input_snapshot_digest: acceptance.input_snapshot_digest.clone(),
-        }),
-        event: Event::ExecutionCompleted {
-            schema_version: acceptance.schema_version,
-            command_id: acceptance.command_id.clone(),
-            correlation_id: acceptance.correlation_id.clone(),
-            outcome: twine_core::ExecutionOutcome {
-                filled_quantity: 1,
-                average_price_minor: Some(14_000),
-            },
-        },
-    }; */
     let export = AuditExport::new(
         "export-integration",
         result.proposal.clone(),
