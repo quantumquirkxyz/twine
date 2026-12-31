@@ -20,6 +20,7 @@ fn snapshot() -> DataSnapshot {
             },
         ],
     )
+    .with_cadence(100)
 }
 
 fn input(snapshot: &DataSnapshot) -> ExperimentInput {
@@ -138,4 +139,43 @@ fn future_bars_are_not_visible_to_strategy() {
     let experiment = input(&data);
     let result = BacktestRunner::run(&experiment, &data, &mut VisibilityProbe).unwrap();
     assert!(result.leakage_checks.future_bars_hidden);
+}
+
+#[test]
+fn invalid_input_and_schema_versions_fail_closed() {
+    let data = snapshot();
+    let mut experiment = input(&data);
+    experiment.schema_version += 1;
+    assert!(matches!(
+        BacktestRunner::run(&experiment, &data, &mut BuyOnFirstBar),
+        Err(BacktestError::InvalidInput(_))
+    ));
+}
+
+#[test]
+fn missing_cadence_is_rejected() {
+    let data = DataSnapshot::new(
+        "bars-gap",
+        vec![
+            MarketBar {
+                epoch_seconds: 100,
+                instrument: "BTC".to_owned(),
+                price_minor: 10_000,
+            },
+            MarketBar {
+                epoch_seconds: 200,
+                instrument: "BTC".to_owned(),
+                price_minor: 10_100,
+            },
+        ],
+    )
+    .with_cadence(50);
+    let experiment = input(&data);
+    assert!(matches!(
+        BacktestRunner::run(&experiment, &data, &mut BuyOnFirstBar),
+        Err(BacktestError::InvalidBar {
+            reason: "missing bar cadence",
+            ..
+        })
+    ));
 }
