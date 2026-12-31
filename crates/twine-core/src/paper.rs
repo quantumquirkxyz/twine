@@ -48,6 +48,8 @@ impl SolanaPaperAdapter {
         registry: &NonceRegistry,
         now_epoch_seconds: u64,
         price_minor: u64,
+        trusted_export_digest: &str,
+        currently_revoked: bool,
     ) -> Result<PaperExecution, PaperAdapterError> {
         if evaluation.proposal.command.scope.venue != SOLANA_PAPER_VENUE {
             return Err(PaperAdapterError::WrongVenue);
@@ -138,8 +140,8 @@ impl SolanaPaperAdapter {
                 SupportedVersions::CURRENT,
                 now_epoch_seconds,
                 registry,
-                &audit.export_digest,
-                false,
+                trusted_export_digest,
+                currently_revoked,
             )
             .map_err(|_| PaperAdapterError::InvalidAudit)?;
 
