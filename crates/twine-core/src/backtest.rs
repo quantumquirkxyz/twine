@@ -447,6 +447,15 @@ impl BacktestRunner {
 }
 
 impl BacktestResult {
+    /// Compare two replay outputs under the parent experiment contract.
+    ///
+    /// Equivalence is deliberately strict: both results must be valid and all
+    /// versioned output fields, including the canonical output digest, must
+    /// match. Invalid or partially-mutated results are never equivalent.
+    pub fn equivalent_to(&self, other: &Self) -> bool {
+        self.validate() && other.validate() && self == other
+    }
+
     pub fn computed_output_digest(&self) -> String {
         #[derive(Serialize)]
         struct DigestInput<'a> {
