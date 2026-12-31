@@ -6,6 +6,7 @@ pub mod buyer;
 pub mod contracts;
 pub mod experiment;
 pub mod inventory;
+pub mod paper;
 pub mod product;
 pub mod report;
 pub mod sku;
@@ -30,6 +31,7 @@ pub use experiment::{
     ExperimentProvenance, EXPERIMENT_SCHEMA_VERSION, MAX_INPUT_JSON_BYTES,
 };
 pub use inventory::{Inventory, InventoryError, InventoryItem};
+pub use paper::{PaperAdapterError, PaperExecution, SolanaPaperAdapter, SOLANA_PAPER_VENUE};
 pub use product::{Product, ProductError, MAX_PRODUCT_NAME_BYTES};
 pub use report::{InventoryReport, ProductReport, ReportError};
 pub use sku::{Sku, SkuError, MAX_SKU_BYTES};
