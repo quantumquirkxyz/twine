@@ -339,12 +339,7 @@ fn paper_replay_equivalence_rejects_tampered_audit_evidence() {
     let mut tampered = first.clone();
     tampered.audit.events[1].event_id = "tampered-execution".to_owned();
 
-    assert!(!first.equivalent_to(
-        &tampered,
-        &registry,
-        1_900_000_001,
-        &trusted_digest
-    ));
+    assert!(!first.equivalent_to(&tampered, &registry, 1_900_000_001, &trusted_digest));
 }
 
 #[test]
