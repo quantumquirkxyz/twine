@@ -98,6 +98,22 @@ fn stale_snapshot_is_rejected_before_strategy_execution() {
 }
 
 #[test]
+fn mismatched_adapter_fixture_is_rejected() {
+    let data = snapshot();
+    let experiment = input(&data);
+
+    assert!(matches!(
+        BacktestRunner::run_with_fixture(
+            &experiment,
+            &data,
+            "different-fixture",
+            &mut BuyOnFirstBar
+        ),
+        Err(BacktestError::FixtureMismatch { .. })
+    ));
+}
+
+#[test]
 fn out_of_order_and_duplicate_bars_fail_closed() {
     let data = snapshot();
     let mut out_of_order = data.clone();
