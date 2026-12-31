@@ -395,8 +395,10 @@ impl BacktestRunner {
                     return Err(BacktestError::DuplicateBar { bar: bar.clone() });
                 }
                 if let Some(previous_epoch) = previous_by_instrument.get(bar.instrument.as_str()) {
-                    if bar.epoch_seconds != previous_epoch.saturating_add(snapshot.cadence_seconds)
-                    {
+                        let expected_epoch = previous_epoch
+                            .checked_add(snapshot.cadence_seconds)
+                            .ok_or(BacktestError::ArithmeticOverflow)?;
+                        if bar.epoch_seconds != expected_epoch {
                         return Err(BacktestError::InvalidBar {
                             index,
                             reason: "missing bar cadence",
