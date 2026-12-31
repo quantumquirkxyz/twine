@@ -186,6 +186,11 @@ before an accepted event can be emitted. Failure returns a stable rejection
 reason and fails closed. Paper and backtest are the only representable modes;
 live-funds authority is outside this seam.
 
+`DecisionPipeline` is the highest-seam orchestration API. It retains the exact
+proposal and decision produced by one evaluation, while
+`PipelineEvaluation::audit_event` derives the matching root audit event so an
+accepted or rejected event cannot be paired with an unrelated decision.
+
 ### Paper/live separation
 
 Paper mode cannot select or reach a live adapter. Live capability is absent by

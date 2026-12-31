@@ -28,6 +28,11 @@ The first contract exposes only `backtest` and `paper` execution modes. Live
 execution is not representable by this contract and requires a later,
 independently approved seam.
 
+The public `DecisionPipeline` entry point receives the supported schema range,
+validation context, and nonce registry once for an evaluation. Its
+`PipelineEvaluation` retains the proposal/decision pair, and `audit_event`
+derives the matching accepted or rejected root event from that decision.
+
 ## Consequences
 
 Contract consumers can serialize and replay deterministic fixtures without

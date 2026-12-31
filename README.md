@@ -60,6 +60,9 @@ flowchart TB
 
 The foundation control-plane seam is defined by
 [`twine-core::contracts`](docs/API.md#foundation-commandevent-contracts).
+`DecisionPipeline` is the highest-level entry point for evaluating a typed
+proposal, and `PipelineEvaluation::audit_event` derives the corresponding
+accepted or rejected root event.
 Versioned proposals, decisions, commands, and events carry correlation,
 account/venue scope, immutable command and input-snapshot digests, nonce, and
 expiry. Capability, policy, risk, authorization, revocation, and integrity
