@@ -63,9 +63,6 @@ jobs:
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic
 
-      - name: Install Kiri container runtime
-        run: curl -fsSL https://runkiri.com/install.sh | bash
-
       - name: Verify paper isolation profile
         env:
           TWINE_PAPER_IMAGE: alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
@@ -103,14 +100,11 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Install Kiri container runtime
-        run: curl -fsSL https://runkiri.com/install.sh | bash
-
       - name: Build API image
-        run: kiri build --file Dockerfile --tag twine-api:ci .
+        run: docker build --file Dockerfile --tag twine-api:ci .
 
       - name: Build indexer image
-        run: kiri build --file apps/twine-indexer/Dockerfile --tag twine-indexer:ci .
+        run: docker build --file apps/twine-indexer/Dockerfile --tag twine-indexer:ci .
 
       - name: Build web image
-        run: kiri build --file apps/twine-web/Dockerfile --tag twine-web:ci .
+        run: docker build --file apps/twine-web/Dockerfile --tag twine-web:ci .

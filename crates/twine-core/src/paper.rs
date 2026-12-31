@@ -7,6 +7,7 @@ use crate::contracts::{
     AcceptanceEvidence, AuditEvent, AuditExport, Command, DecisionOutcome, Event, ExecutionOutcome,
     NonceRegistry, OrderSide, PipelineEvaluation, SupportedVersions, CURRENT_SCHEMA_VERSION,
 };
+use sha2::{Digest, Sha256};
 
 pub const SOLANA_PAPER_VENUE: &str = "solana-paper";
 
@@ -20,13 +21,42 @@ pub struct PaperExecution {
     pub simulation: PaperSimulationInput,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct PaperSimulationInput {
     pub market_data_identity: String,
     pub snapshot_id: String,
     pub snapshot_digest: String,
     pub assumptions: Vec<(String, String)>,
     pub price_minor: u64,
+}
+
+impl PaperSimulationInput {
+    pub fn new(
+        market_data_identity: impl Into<String>,
+        snapshot_id: impl Into<String>,
+        assumptions: Vec<(String, String)>,
+        price_minor: u64,
+    ) -> Self {
+        let mut input = Self {
+            market_data_identity: market_data_identity.into(),
+            snapshot_id: snapshot_id.into(),
+            snapshot_digest: String::new(),
+            assumptions,
+            price_minor,
+        };
+        input.snapshot_digest = input.computed_binding_digest();
+        input
+    }
+
+    pub fn computed_binding_digest(&self) -> String {
+        let binding = (
+            &self.market_data_identity,
+            &self.snapshot_id,
+            &self.assumptions,
+        );
+        let encoded = serde_json::to_vec(&binding).expect("simulation binding is serializable");
+        format!("{:x}", Sha256::digest(encoded))
+    }
 }
 
 impl PaperExecution {
@@ -128,6 +158,7 @@ impl SolanaPaperAdapter {
             || simulation.market_data_identity.is_empty()
             || simulation.snapshot_id.is_empty()
             || simulation.snapshot_digest.is_empty()
+            || simulation.snapshot_digest != simulation.computed_binding_digest()
             || simulation
                 .assumptions
                 .iter()

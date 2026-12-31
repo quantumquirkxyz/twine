@@ -6,16 +6,16 @@ use twine_core::{
 };
 
 fn simulation_input(price_minor: u64) -> twine_core::PaperSimulationInput {
-    twine_core::PaperSimulationInput {
-        market_data_identity: "fixture-sol-usdc".to_owned(),
-        snapshot_id: "paper-snapshot".to_owned(),
-        snapshot_digest: "paper-snapshot-digest".to_owned(),
-        assumptions: vec![("fill-model".to_owned(), "top-of-book".to_owned())],
+    twine_core::PaperSimulationInput::new(
+        "fixture-sol-usdc",
+        "paper-snapshot",
+        vec![("fill-model".to_owned(), "top-of-book".to_owned())],
         price_minor,
-    }
+    )
 }
 
 fn approved_evaluation() -> (twine_core::PipelineEvaluation, NonceRegistry) {
+    let simulation = simulation_input(14_500);
     let mut command = CommandEnvelope {
         schema_version: CURRENT_SCHEMA_VERSION,
         command_id: "paper-command".to_owned(),
@@ -29,7 +29,7 @@ fn approved_evaluation() -> (twine_core::PipelineEvaluation, NonceRegistry) {
             snapshot_id: "paper-snapshot".to_owned(),
         },
         command_digest: String::new(),
-        input_snapshot_digest: "paper-snapshot-digest".to_owned(),
+        input_snapshot_digest: simulation.snapshot_digest.clone(),
         nonce: 7,
         expires_at_epoch_seconds: 2_000_000_000,
         command: Command::SubmitOrder(SubmitOrder {
@@ -82,7 +82,7 @@ fn approved_evaluation() -> (twine_core::PipelineEvaluation, NonceRegistry) {
         expected_account: "paper-account",
         expected_venue: "solana-paper",
         expected_mode: ExecutionMode::Paper,
-        expected_snapshot_digest: "paper-snapshot-digest",
+        expected_snapshot_digest: &simulation.snapshot_digest,
         expected_command_digest: &expected_command_digest,
         nonce_seen: false,
         revoked: false,

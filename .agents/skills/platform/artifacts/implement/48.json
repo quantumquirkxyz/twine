@@ -23,7 +23,7 @@
     ],
     "notes": "The implementation slice is validated. Full workspace tests pass with the disposable PostgreSQL listener. Kiri isolation and web image checks pass; API and indexer image builds need CI completion."
   },
-  "commitSha": "b81ee67498db692c60631e893e75cd9047e1901e",
+  "commitSha": "3ca9f8d3e0c8788ace81432c57ed951ffdc3ab89",
   "branch": "feat/issue-48-solana-paper-trading-vertical-slice",
   "nextConsumer": "publish-open-pr",
   "blockedBy": [
@@ -33,7 +33,7 @@
   "qualityGateResults": {
     "gateIde": "pass",
     "gatePreCommit": "pass",
-    "gateCi": "skipped"
+    "gateCi": "pending-after-review-fix"
   },
   "schemaVersion": "1.0",
   "artifactType": "ImplementArtifact",
@@ -44,7 +44,7 @@
   "fixedPoint": {
     "repository": "quantumquirkxyz/twine",
     "branch": "feat/issue-48-solana-paper-trading-vertical-slice",
-    "commit": "b81ee67498db692c60631e893e75cd9047e1901e"
+    "commit": "3ca9f8d3e0c8788ace81432c57ed951ffdc3ab89"
   },
   "sourceDigests": {
     "issue": "sha256:b2229e5e1794e454b0cebe975e4637efc465399136ea70ce334f86272587f03e",
@@ -60,7 +60,7 @@
     "79b565b test(core): define paper replay equivalence",
     "8ec7585 feat(core): verify paper replay equivalence",
     "c56ae21 test(core): reject tampered paper replay evidence",
-    "b81ee67 style(core): format paper replay assertion"
+    "3ca9f8d style(core): format paper replay assertion"
   ],
   "tests": {
     "run": [
