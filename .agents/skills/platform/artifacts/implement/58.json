@@ -1,0 +1,35 @@
+{
+  "status": "completed",
+  "issue": 58,
+  "branch": "feat/issue-58-verify-paper-scenarios-isolation",
+  "fixedPoint": "refs/pull/73/head",
+  "canonicalStatus": "completed",
+  "acceptanceCriteriaMet": true,
+  "validation": {
+    "passed": [
+      "scripts/verify-paper-isolation.sh (Kiri)",
+      "kiri compose -f deploy/paper/docker-compose.yml config",
+      "git diff --check"
+    ],
+    "blocked": [
+      {
+        "command": "cargo test -p twine-core --test paper_adapter --locked",
+        "reason": "cargo unavailable locally; CI is independent verifier"
+      },
+      {
+        "command": "cargo test --workspace --all-targets --locked",
+        "reason": "cargo unavailable locally; CI is independent verifier"
+      }
+    ],
+    "ci": "pass (GitHub Actions run 53034023789)",
+    "rust": "pass in GitHub Actions; unavailable locally"
+  },
+  "qualityGateResults": {
+    "gateIde": "blocked",
+    "gatePreCommit": "blocked",
+    "gateCi": "pass"
+  },
+  "evidence": "Kiri isolation checks pass locally. GitHub Actions CI run 53034023789 passed Rust workspace, Anchor host, banking, Clippy, web, containers, and paper isolation verification.",
+  "nextConsumer": "review-pr",
+  "revisionFence": "refs/pull/73/head"
+}
