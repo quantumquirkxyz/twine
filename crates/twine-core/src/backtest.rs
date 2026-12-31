@@ -90,7 +90,10 @@ pub struct StrategyContext<'a> {
 }
 
 pub trait Strategy {
-    fn on_bar(&mut self, context: StrategyContext<'_>) -> Result<Vec<StrategyAction>, String>;
+    fn on_bar(
+        &mut self,
+        context: StrategyContext<'_>,
+    ) -> Result<Box<dyn Iterator<Item = StrategyAction> + '_>, String>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -263,13 +266,13 @@ impl BacktestRunner {
                     randomness_seed: input.randomness_seed,
                 })
                 .map_err(|message| BacktestError::StrategyFailure { message })?;
-            if actions.len() > MAX_ACTIONS_PER_BAR {
-                return Err(BacktestError::ResourceLimitExceeded {
-                    resource: "actions per bar",
-                    limit: MAX_ACTIONS_PER_BAR,
-                });
-            }
-            for action in actions {
+            for (action_index, action) in actions.enumerate() {
+                if action_index >= MAX_ACTIONS_PER_BAR {
+                    return Err(BacktestError::ResourceLimitExceeded {
+                        resource: "actions per bar",
+                        limit: MAX_ACTIONS_PER_BAR,
+                    });
+                }
                 if action.quantity == 0 {
                     return Err(BacktestError::ZeroQuantity {
                         instrument: action.instrument,
@@ -395,10 +398,10 @@ impl BacktestRunner {
                     return Err(BacktestError::DuplicateBar { bar: bar.clone() });
                 }
                 if let Some(previous_epoch) = previous_by_instrument.get(bar.instrument.as_str()) {
-                        let expected_epoch = previous_epoch
-                            .checked_add(snapshot.cadence_seconds)
-                            .ok_or(BacktestError::ArithmeticOverflow)?;
-                        if bar.epoch_seconds != expected_epoch {
+                    let expected_epoch = previous_epoch
+                        .checked_add(snapshot.cadence_seconds)
+                        .ok_or(BacktestError::ArithmeticOverflow)?;
+                    if bar.epoch_seconds != expected_epoch {
                         return Err(BacktestError::InvalidBar {
                             index,
                             reason: "missing bar cadence",
