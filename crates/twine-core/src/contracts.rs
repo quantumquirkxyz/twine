@@ -1672,11 +1672,14 @@ impl AuditExport {
         supported: SupportedVersions,
         now_epoch_seconds: u64,
         registry: &NonceRegistry,
+        trusted_export_digest: &str,
     ) -> Result<(), RejectionReason> {
         negotiate_version(self.schema_version, supported)?;
         if !bounded(&self.export_id, MAX_IDENTIFIER_BYTES)
             || !bounded(&self.export_digest, MAX_IDENTIFIER_BYTES)
-            || self.export_digest != self.computed_export_digest()
+            || !bounded(trusted_export_digest, MAX_IDENTIFIER_BYTES)
+            || trusted_export_digest != self.export_digest
+            || trusted_export_digest != self.computed_export_digest()
             || self.schema_version != self.proposal.schema_version
             || self.schema_version != self.decision.schema_version
             || self.events.is_empty()
@@ -1685,6 +1688,11 @@ impl AuditExport {
         }
 
         self.proposal.validate(supported)?;
+        if matches!(self.decision.outcome, DecisionOutcome::Approved)
+            && self.decision.expires_at_epoch_seconds <= now_epoch_seconds
+        {
+            return Err(RejectionReason::Expired);
+        }
         self.decision.validate_historical(
             supported,
             &self.proposal,

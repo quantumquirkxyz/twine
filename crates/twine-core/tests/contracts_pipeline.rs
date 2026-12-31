@@ -570,21 +570,46 @@ fn audit_export_replays_and_rejects_tampering() {
         vec![acceptance, execution],
     );
     assert_eq!(
-        export.validate(SupportedVersions::CURRENT, 1_800_000_000, &fixture.registry),
+        export.validate(
+            SupportedVersions::CURRENT,
+            1_800_000_000,
+            &fixture.registry,
+            &export.export_digest,
+        ),
         Ok(())
     );
 
     let replayed: AuditExport =
         serde_json::from_str(&serde_json::to_string(&export).unwrap()).unwrap();
     assert_eq!(
-        replayed.validate(SupportedVersions::CURRENT, 1_800_000_000, &fixture.registry),
+        replayed.validate(
+            SupportedVersions::CURRENT,
+            1_800_000_000,
+            &fixture.registry,
+            &export.export_digest,
+        ),
         Ok(())
     );
 
     let mut tampered = replayed;
     tampered.events[1].sequence = 3;
     assert_eq!(
-        tampered.validate(SupportedVersions::CURRENT, 1_800_000_000, &fixture.registry),
+        tampered.validate(
+            SupportedVersions::CURRENT,
+            1_800_000_000,
+            &fixture.registry,
+            &export.export_digest,
+        ),
+        Err(RejectionReason::DigestMismatch)
+    );
+    tampered.export_digest = tampered.computed_export_digest();
+    assert_eq!(
+        tampered.validate(
+            SupportedVersions::CURRENT,
+            1_800_000_000,
+            &fixture.registry,
+            &export.export_digest,
+        ),
         Err(RejectionReason::DigestMismatch)
     );
 }
@@ -606,7 +631,12 @@ fn audit_export_rejects_duplicate_event_ids() {
         vec![acceptance.clone(), acceptance],
     );
     assert_eq!(
-        export.validate(SupportedVersions::CURRENT, 1_800_000_000, &fixture.registry),
+        export.validate(
+            SupportedVersions::CURRENT,
+            1_800_000_000,
+            &fixture.registry,
+            &export.export_digest,
+        ),
         Err(RejectionReason::DuplicateNonce)
     );
 }
@@ -631,7 +661,12 @@ fn audit_export_preserves_rejected_failure_evidence() {
     );
 
     assert_eq!(
-        export.validate(SupportedVersions::CURRENT, 1_800_000_000, &fixture.registry),
+        export.validate(
+            SupportedVersions::CURRENT,
+            1_800_000_000,
+            &fixture.registry,
+            &export.export_digest,
+        ),
         Ok(())
     );
     assert_eq!(
@@ -639,5 +674,33 @@ fn audit_export_preserves_rejected_failure_evidence() {
         DecisionOutcome::Rejected {
             reason: RejectionReason::PolicyDenied,
         }
+    );
+}
+
+#[test]
+fn audit_export_rejects_expired_approved_decisions() {
+    let fixture = pipeline_fixture();
+    let result = evaluate_pipeline(
+        &fixture,
+        fixture.context(),
+        "proposal-export-expired",
+        "decision-export-expired",
+    );
+    let audit = result.audit_event("event-export-expired");
+    let export = AuditExport::new(
+        "export-expired",
+        result.proposal,
+        result.decision,
+        vec![audit],
+    );
+
+    assert_eq!(
+        export.validate(
+            SupportedVersions::CURRENT,
+            2_100_000_000,
+            &fixture.registry,
+            &export.export_digest,
+        ),
+        Err(RejectionReason::Expired)
     );
 }
