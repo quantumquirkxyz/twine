@@ -1,7 +1,8 @@
 use twine_core::{
-    AuthorizationGrant, CapabilityGrant, Command, CommandEnvelope, CommandScope, DecisionPipeline,
-    ExecutionMode, NonceRegistry, OrderSide, PolicyDecision, RiskDecision, SubmitOrder,
-    SupportedVersions, ValidationContext, CURRENT_SCHEMA_VERSION,
+    AcceptanceEvidence, AuditEvent, AuditExport, AuthorizationGrant, CapabilityGrant, Command,
+    CommandEnvelope, CommandScope, DecisionPipeline, ExecutionMode, ExecutionOutcome, Event,
+    NonceRegistry, OrderSide, PolicyDecision, RiskDecision, SubmitOrder, SupportedVersions,
+    ValidationContext, CURRENT_SCHEMA_VERSION,
 };
 
 fn approved_evaluation() -> (twine_core::PipelineEvaluation, NonceRegistry) {
@@ -89,14 +90,66 @@ fn approved_evaluation() -> (twine_core::PipelineEvaluation, NonceRegistry) {
 #[test]
 fn approved_solana_paper_proposal_produces_simulated_fill_and_audit() {
     let (evaluation, registry) = approved_evaluation();
+    let expected = expected_paper_audit(&evaluation, 14_500);
+    let trusted_digest = expected.computed_export_digest();
+
     let result = twine_core::SolanaPaperAdapter::new()
-        .execute(&evaluation, &registry, 1_900_000_001, 14_500)
+        .execute(&evaluation, &registry, 1_900_000_001, 14_500, &trusted_digest, false)
         .expect("approved paper proposal should execute");
 
     assert_eq!(result.fill.filled_quantity, 3);
     assert_eq!(result.fill.average_price_minor, Some(14_500));
+    assert_eq!(result.audit, expected);
     assert_eq!(result.audit.events.len(), 2);
     assert!(result.audit.export_digest.len() > 10);
+}
+
+/// Independently reconstructs the audit export the adapter is expected to emit,
+/// so the test supplies a store-trusted digest rather than trusting the
+/// adapter's own embedded digest.
+fn expected_paper_audit(evaluation: &twine_core::PipelineEvaluation, price_minor: u64) -> AuditExport {
+    let acceptance = evaluation.audit_event("paper-command-accepted");
+    let fill = ExecutionOutcome {
+        filled_quantity: 3,
+        average_price_minor: Some(price_minor),
+    };
+    let execution = AuditEvent {
+        schema_version: CURRENT_SCHEMA_VERSION,
+        sequence: 2,
+        event_id: "paper-command-accepted:execution".to_owned(),
+        proposal_id: evaluation.proposal.proposal_id.clone(),
+        decision_id: evaluation.decision.decision_id.clone(),
+        command_id: evaluation.proposal.command.command_id.clone(),
+        correlation_id: evaluation.proposal.correlation_id.clone(),
+        scope: evaluation.proposal.command.scope.clone(),
+        nonce: evaluation.proposal.command.nonce,
+        command_digest: evaluation.proposal.command.command_digest.clone(),
+        input_snapshot_digest: evaluation.proposal.command.input_snapshot_digest.clone(),
+        preceding_acceptance: Some(AcceptanceEvidence {
+            schema_version: acceptance.schema_version,
+            event_id: acceptance.event_id.clone(),
+            proposal_id: acceptance.proposal_id.clone(),
+            decision_id: acceptance.decision_id.clone(),
+            command_id: acceptance.command_id.clone(),
+            correlation_id: acceptance.correlation_id.clone(),
+            scope: acceptance.scope.clone(),
+            nonce: acceptance.nonce,
+            command_digest: acceptance.command_digest.clone(),
+            input_snapshot_digest: acceptance.input_snapshot_digest.clone(),
+        }),
+        event: Event::ExecutionCompleted {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            command_id: evaluation.proposal.command.command_id.clone(),
+            correlation_id: evaluation.proposal.correlation_id.clone(),
+            outcome: fill,
+        },
+    };
+    AuditExport::new(
+        "solana-paper-execution",
+        evaluation.proposal.clone(),
+        evaluation.decision.clone(),
+        vec![acceptance, execution],
+    )
 }
 
 #[test]
@@ -105,7 +158,7 @@ fn paper_adapter_rejects_live_mode_without_credentials_or_network() {
     evaluation.proposal.command.scope.mode = ExecutionMode::Backtest;
 
     let error = twine_core::SolanaPaperAdapter::new()
-        .execute(&evaluation, &registry, 1_900_000_001, 14_500)
+        .execute(&evaluation, &registry, 1_900_000_001, 14_500, "unused-trusted-digest", false)
         .expect_err("paper adapter must reject non-paper mode");
 
     assert_eq!(error, twine_core::PaperAdapterError::WrongExecutionMode);
@@ -115,14 +168,14 @@ fn paper_adapter_rejects_live_mode_without_credentials_or_network() {
 fn paper_adapter_rejects_limit_price_and_malformed_decision() {
     let (evaluation, registry) = approved_evaluation();
     let error = twine_core::SolanaPaperAdapter::new()
-        .execute(&evaluation, &registry, 1_900_000_001, 15_001)
+        .execute(&evaluation, &registry, 1_900_000_001, 15_001, "unused-trusted-digest", false)
         .expect_err("fill above a buy limit must be rejected");
     assert_eq!(error, twine_core::PaperAdapterError::LimitPriceExceeded);
 
     let mut malformed = evaluation;
     malformed.proposal.command.command_digest = "tampered".to_owned();
     let error = twine_core::SolanaPaperAdapter::new()
-        .execute(&malformed, &registry, 1_900_000_001, 14_500)
+        .execute(&malformed, &registry, 1_900_000_001, 14_500, "unused-trusted-digest", false)
         .expect_err("tampered proposals must fail closed");
     assert_eq!(error, twine_core::PaperAdapterError::InvalidProposal);
 }
