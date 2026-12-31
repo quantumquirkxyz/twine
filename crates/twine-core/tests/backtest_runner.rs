@@ -1,0 +1,141 @@
+use twine_core::{
+    BacktestError, BacktestRunner, DataSnapshot, ExecutionMode, ExperimentAssumption,
+    ExperimentClock, ExperimentCosts, ExperimentInput, ExperimentProvenance, MarketBar, OrderSide,
+    Strategy, StrategyAction, StrategyContext,
+};
+
+fn snapshot() -> DataSnapshot {
+    DataSnapshot::new(
+        "bars-1",
+        vec![
+            MarketBar {
+                epoch_seconds: 100,
+                instrument: "BTC".to_owned(),
+                price_minor: 10_000,
+            },
+            MarketBar {
+                epoch_seconds: 200,
+                instrument: "BTC".to_owned(),
+                price_minor: 10_100,
+            },
+        ],
+    )
+}
+
+fn input(snapshot: &DataSnapshot) -> ExperimentInput {
+    ExperimentInput::new(
+        "experiment-1",
+        "test-strategy",
+        ExecutionMode::Backtest,
+        ExperimentProvenance {
+            data_snapshot_id: snapshot.snapshot_id.clone(),
+            data_snapshot_digest: snapshot.snapshot_digest.clone(),
+            configuration_digest: "config".to_owned(),
+            code_revision: "revision".to_owned(),
+            adapter_fixture_digest: "fixture".to_owned(),
+        },
+        ExperimentClock {
+            start_epoch_seconds: 100,
+            end_epoch_seconds: 200,
+            evaluation_epoch_seconds: 200,
+        },
+        7,
+        ExperimentCosts {
+            commission_bps: 10,
+            slippage_bps: 5,
+            fixed_cost_minor: 0,
+        },
+        vec![ExperimentAssumption {
+            name: "currency".to_owned(),
+            value: "USD".to_owned(),
+        }],
+    )
+}
+
+struct BuyOnFirstBar;
+
+impl Strategy for BuyOnFirstBar {
+    fn on_bar(&mut self, context: StrategyContext<'_>) -> Result<Vec<StrategyAction>, String> {
+        assert_eq!(context.visible_bars.last().unwrap(), context.bar);
+        assert!(context.visible_bars.len() <= 2);
+        if context.visible_bars.len() == 1 {
+            Ok(vec![StrategyAction {
+                instrument: context.bar.instrument.clone(),
+                side: OrderSide::Buy,
+                quantity: 2,
+            }])
+        } else {
+            Ok(Vec::new())
+        }
+    }
+}
+
+#[test]
+fn fixed_snapshot_replays_to_the_same_result_digest() {
+    let data = snapshot();
+    let experiment = input(&data);
+    let first = BacktestRunner::run(&experiment, &data, &mut BuyOnFirstBar).unwrap();
+    let second = BacktestRunner::run(&experiment, &data, &mut BuyOnFirstBar).unwrap();
+
+    assert_eq!(first, second);
+    assert!(first.validate());
+    assert_eq!(first.bars_processed, 2);
+    assert_eq!(first.fills[0].gross_value_minor, 20_000);
+}
+
+#[test]
+fn stale_snapshot_is_rejected_before_strategy_execution() {
+    let data = snapshot();
+    let experiment = input(&data);
+    let mut changed = data.clone();
+    changed.bars[1].price_minor += 1;
+
+    assert!(matches!(
+        BacktestRunner::run(&experiment, &changed, &mut BuyOnFirstBar),
+        Err(BacktestError::StaleSnapshot { .. })
+    ));
+}
+
+#[test]
+fn out_of_order_and_duplicate_bars_fail_closed() {
+    let data = snapshot();
+    let mut out_of_order = data.clone();
+    out_of_order.bars.swap(0, 1);
+    out_of_order.snapshot_digest = out_of_order.computed_digest();
+    let experiment = input(&out_of_order);
+    assert!(matches!(
+        BacktestRunner::run(&experiment, &out_of_order, &mut BuyOnFirstBar),
+        Err(BacktestError::OutOfOrderData { .. })
+    ));
+
+    let mut duplicate = data.clone();
+    duplicate.bars.push(duplicate.bars[1].clone());
+    duplicate.snapshot_digest = duplicate.computed_digest();
+    let experiment = input(&duplicate);
+    assert!(matches!(
+        BacktestRunner::run(&experiment, &duplicate, &mut BuyOnFirstBar),
+        Err(BacktestError::DuplicateBar { .. })
+    ));
+}
+
+#[test]
+fn future_bars_are_not_visible_to_strategy() {
+    struct VisibilityProbe;
+    impl Strategy for VisibilityProbe {
+        fn on_bar(&mut self, context: StrategyContext<'_>) -> Result<Vec<StrategyAction>, String> {
+            if context
+                .visible_bars
+                .iter()
+                .any(|bar| bar.epoch_seconds > context.bar.epoch_seconds)
+            {
+                return Err("future bar leaked".to_owned());
+            }
+            Ok(Vec::new())
+        }
+    }
+
+    let data = snapshot();
+    let experiment = input(&data);
+    let result = BacktestRunner::run(&experiment, &data, &mut VisibilityProbe).unwrap();
+    assert!(result.leakage_checks.future_bars_hidden);
+}
