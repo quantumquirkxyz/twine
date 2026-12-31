@@ -85,6 +85,10 @@ fn fixed_snapshot_replays_to_the_same_result_digest() {
     let second = BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar).unwrap();
 
     assert_eq!(first, second);
+    assert_eq!(
+        first.output_digest,
+        "ef92b4e93f954664974d854ed55f16d716cb677dc7a8f4fe5f7f32d783ba1166"
+    );
     assert!(first.validate());
     assert_eq!(first.bars_processed, 2);
     assert_eq!(first.fills[0].gross_value_minor, 20_000);
@@ -235,6 +239,39 @@ fn missing_cadence_is_rejected_per_instrument_when_bars_are_interleaved() {
         BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar),
         Err(BacktestError::InvalidBar {
             reason: "missing bar cadence",
+            ..
+        })
+    ));
+}
+
+#[test]
+fn each_instrument_must_cover_the_experiment_clock() {
+    let data = DataSnapshot::new(
+        "bars-boundary-gap",
+        vec![
+            MarketBar {
+                epoch_seconds: 100,
+                instrument: "BTC".to_owned(),
+                price_minor: 10_000,
+            },
+            MarketBar {
+                epoch_seconds: 200,
+                instrument: "BTC".to_owned(),
+                price_minor: 10_100,
+            },
+            MarketBar {
+                epoch_seconds: 200,
+                instrument: "ETH".to_owned(),
+                price_minor: 2_000,
+            },
+        ],
+        100,
+    );
+    let experiment = input(&data);
+    assert!(matches!(
+        BacktestRunner::run(&experiment, &data, "fixture", &BuyOnFirstBar),
+        Err(BacktestError::InvalidBar {
+            reason: "missing leading bar cadence",
             ..
         })
     ));
