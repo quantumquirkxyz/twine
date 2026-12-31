@@ -37,7 +37,7 @@ export TWINE_PAPER_IMAGE TWINE_TRUSTED_AUDIT_DIGEST
 export COMPOSE_PROJECT_NAME=paper-isolation
 "$runtime" compose -f "$profile" config >/dev/null
 if ! "$runtime" compose -f "$profile" run --rm --no-deps --entrypoint sh paper-runner -c \
-    'command -v wget >/dev/null || exit 125; ! wget -q -T 2 -O /dev/null http://example.com'; then
+    'probe="wget"; command -v "$probe" >/dev/null || probe="busybox wget"; command -v busybox >/dev/null || exit 125; ! $probe -q -T 2 -O /dev/null http://example.com'; then
   printf '%s\n' "paper runner egress smoke test failed" >&2
   exit 1
 fi
