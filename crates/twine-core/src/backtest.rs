@@ -12,6 +12,7 @@ pub const BACKTEST_RESULT_SCHEMA_VERSION: u16 = 1;
 pub const MAX_SNAPSHOT_BARS: usize = 100_000;
 pub const MAX_ACTIONS_PER_BAR: usize = 1_024;
 pub const MAX_RESULT_FILLS: usize = 1_000_000;
+const MAX_SNAPSHOT_TEXT_BYTES: usize = 256;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MarketBar {
@@ -30,31 +31,40 @@ pub struct DataSnapshot {
 
 impl DataSnapshot {
     pub fn new(snapshot_id: impl Into<String>, bars: Vec<MarketBar>, cadence_seconds: u64) -> Self {
-        assert!(
-            bars.len() <= MAX_SNAPSHOT_BARS,
-            "backtest snapshot exceeds MAX_SNAPSHOT_BARS"
-        );
+        let bar_count = bars.len();
         let mut snapshot = Self {
             snapshot_id: snapshot_id.into(),
             snapshot_digest: String::new(),
             bars,
             cadence_seconds,
         };
-        snapshot.snapshot_digest = snapshot.computed_digest();
+        snapshot.snapshot_digest = if bar_count <= MAX_SNAPSHOT_BARS {
+            snapshot.computed_digest()
+        } else {
+            String::new()
+        };
         snapshot
     }
 
     pub fn with_cadence(mut self, cadence_seconds: u64) -> Self {
-        assert!(
-            self.bars.len() <= MAX_SNAPSHOT_BARS,
-            "backtest snapshot exceeds MAX_SNAPSHOT_BARS"
-        );
         self.cadence_seconds = cadence_seconds;
-        self.snapshot_digest = self.computed_digest();
+        self.snapshot_digest = if self.bars.len() <= MAX_SNAPSHOT_BARS {
+            self.computed_digest()
+        } else {
+            String::new()
+        };
         self
     }
 
     pub fn computed_digest(&self) -> String {
+        if self.snapshot_id.len() > MAX_SNAPSHOT_TEXT_BYTES
+            || self
+                .bars
+                .iter()
+                .any(|bar| bar.instrument.len() > MAX_SNAPSHOT_TEXT_BYTES)
+        {
+            return String::new();
+        }
         #[derive(Serialize)]
         struct DigestInput<'a> {
             snapshot_id: &'a str,
@@ -91,7 +101,7 @@ pub struct StrategyContext<'a> {
 
 pub trait Strategy {
     fn on_bar(
-        &mut self,
+        &self,
         context: StrategyContext<'_>,
     ) -> Result<Box<dyn Iterator<Item = StrategyAction> + '_>, String>;
 }
@@ -234,7 +244,7 @@ impl BacktestRunner {
         input: &ExperimentInput,
         snapshot: &DataSnapshot,
         fixture_digest: &str,
-        strategy: &mut dyn Strategy,
+        strategy: &dyn Strategy,
     ) -> Result<BacktestResult, BacktestError> {
         input
             .validate()
@@ -412,6 +422,18 @@ impl BacktestRunner {
             previous_by_instrument.insert(&bar.instrument, bar.epoch_seconds);
             previous = Some(bar);
         }
+        if snapshot.bars.first().unwrap().epoch_seconds != input.clock.start_epoch_seconds {
+            return Err(BacktestError::InvalidBar {
+                index: 0,
+                reason: "missing leading bar cadence",
+            });
+        }
+        if snapshot.bars.last().unwrap().epoch_seconds != input.clock.end_epoch_seconds {
+            return Err(BacktestError::InvalidBar {
+                index: snapshot.bars.len() - 1,
+                reason: "missing trailing bar cadence",
+            });
+        }
         Ok(())
     }
 }
@@ -447,6 +469,8 @@ impl BacktestResult {
 
     pub fn validate(&self) -> bool {
         self.schema_version == BACKTEST_RESULT_SCHEMA_VERSION
+            && self.bars_processed <= MAX_SNAPSHOT_BARS as u64
+            && self.fills.len() <= MAX_RESULT_FILLS
             && self.leakage_checks.future_bars_hidden
             && self.ordering_checks.strictly_ordered
             && self.ordering_checks.duplicate_bars_rejected
