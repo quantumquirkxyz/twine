@@ -217,7 +217,14 @@ fn paper_adapter_rejects_incorrect_trusted_digest() {
     let wrong_digest = "0000000000000000000000000000000000000000000000000000000000000000";
 
     let error = twine_core::SolanaPaperAdapter::new()
-        .execute(&evaluation, &registry, 1_900_000_001, 14_500, wrong_digest, false)
+        .execute(
+            &evaluation,
+            &registry,
+            1_900_000_001,
+            14_500,
+            wrong_digest,
+            false,
+        )
         .expect_err("incorrect trusted digest must fail closed");
     assert_eq!(error, twine_core::PaperAdapterError::InvalidAudit);
 }
@@ -225,11 +232,17 @@ fn paper_adapter_rejects_incorrect_trusted_digest() {
 #[test]
 fn paper_adapter_rejects_revoked_adapter() {
     let (evaluation, registry) = approved_evaluation();
-    let trusted_digest = expected_paper_audit(&evaluation, 14_500)
-        .computed_export_digest();
+    let trusted_digest = expected_paper_audit(&evaluation, 14_500).computed_export_digest();
 
     let error = twine_core::SolanaPaperAdapter::new()
-        .execute(&evaluation, &registry, 1_900_000_001, 14_500, &trusted_digest, true)
+        .execute(
+            &evaluation,
+            &registry,
+            1_900_000_001,
+            14_500,
+            &trusted_digest,
+            true,
+        )
         .expect_err("revoked adapter must fail closed");
     assert_eq!(error, twine_core::PaperAdapterError::InvalidAudit);
 }
