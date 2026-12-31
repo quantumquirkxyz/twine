@@ -57,7 +57,8 @@ impl DataSnapshot {
     }
 
     pub fn computed_digest(&self) -> String {
-        if self.snapshot_id.len() > MAX_SNAPSHOT_TEXT_BYTES
+        if self.bars.len() > MAX_SNAPSHOT_BARS
+            || self.snapshot_id.len() > MAX_SNAPSHOT_TEXT_BYTES
             || self
                 .bars
                 .iter()
@@ -374,6 +375,7 @@ impl BacktestRunner {
             return Err(BacktestError::EmptySnapshot);
         }
         let mut previous: Option<&MarketBar> = None;
+        let mut first_by_instrument: HashMap<&str, u64> = HashMap::new();
         let mut previous_by_instrument: HashMap<&str, u64> = HashMap::new();
         for (index, bar) in snapshot.bars.iter().enumerate() {
             if bar.instrument.is_empty() {
@@ -419,20 +421,26 @@ impl BacktestRunner {
                     }
                 }
             }
+            first_by_instrument
+                .entry(&bar.instrument)
+                .or_insert(bar.epoch_seconds);
             previous_by_instrument.insert(&bar.instrument, bar.epoch_seconds);
             previous = Some(bar);
         }
-        if snapshot.bars.first().unwrap().epoch_seconds != input.clock.start_epoch_seconds {
-            return Err(BacktestError::InvalidBar {
-                index: 0,
-                reason: "missing leading bar cadence",
-            });
-        }
-        if snapshot.bars.last().unwrap().epoch_seconds != input.clock.end_epoch_seconds {
-            return Err(BacktestError::InvalidBar {
-                index: snapshot.bars.len() - 1,
-                reason: "missing trailing bar cadence",
-            });
+        for (instrument, first_epoch) in first_by_instrument {
+            let last_epoch = previous_by_instrument[&instrument];
+            if first_epoch != input.clock.start_epoch_seconds {
+                return Err(BacktestError::InvalidBar {
+                    index: 0,
+                    reason: "missing leading bar cadence",
+                });
+            }
+            if last_epoch != input.clock.end_epoch_seconds {
+                return Err(BacktestError::InvalidBar {
+                    index: snapshot.bars.len() - 1,
+                    reason: "missing trailing bar cadence",
+                });
+            }
         }
         Ok(())
     }
