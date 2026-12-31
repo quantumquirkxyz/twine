@@ -19,6 +19,39 @@ pub struct PaperExecution {
     pub audit: AuditExport,
 }
 
+impl PaperExecution {
+    /// Compare two paper executions only after independently validating their
+    /// trusted audit evidence at the same replay point.
+    pub fn equivalent_to(
+        &self,
+        other: &Self,
+        registry: &NonceRegistry,
+        now_epoch_seconds: u64,
+        trusted_export_digest: &str,
+    ) -> bool {
+        self.audit
+            .validate(
+                SupportedVersions::CURRENT,
+                now_epoch_seconds,
+                registry,
+                trusted_export_digest,
+                false,
+            )
+            .is_ok()
+            && other
+                .audit
+                .validate(
+                    SupportedVersions::CURRENT,
+                    now_epoch_seconds,
+                    registry,
+                    trusted_export_digest,
+                    false,
+                )
+                .is_ok()
+            && self == other
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PaperAdapterError {
     InvalidProposal,
