@@ -73,15 +73,17 @@ backtest runner. The contract's mode is limited to the existing `backtest` and
 `twine_core::backtest::BacktestRunner` is the highest-seam runner for
 `ExecutionMode::Backtest`. It verifies the experiment input, binds a supplied
 `DataSnapshot` to its snapshot ID and digest, rejects empty, stale, out-of-clock,
-out-of-order, duplicate, and zero-price bars, then calls a `Strategy` once per
-bar. A strategy receives only the current bar and the prefix ending at that
-bar; future bars are never exposed through the runner.
+out-of-order, duplicate, zero-price, and over-limit bars, then calls a `Strategy`
+once per bar. A strategy receives only the current bar, the fixed randomness
+seed, and the prefix ending at that bar; future bars are never exposed through
+the runner. An optional cadence rejects missing bars.
 
 Each action is filled at the current bar's integer price and receives the
-experiment's integer commission, slippage, and fixed costs. `BacktestResult` contains
-the input and snapshot identities, fills, explicit ordering/leakage checks, and
-a deterministic output digest. The runner does not submit venue commands or
-grant live-funds authority.
+experiment's integer commission, slippage, and fixed costs. `BacktestResult`
+contains the input and snapshot identities, embedded clock/seed/cost/assumption/
+provenance metadata, fills, explicit ordering/leakage checks, and a deterministic
+output digest. Snapshots, actions, and fills have explicit resource bounds. The
+runner does not submit venue commands or grant live-funds authority.
 
 ## Wallet authentication
 

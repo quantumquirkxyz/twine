@@ -13,12 +13,13 @@ without allowing stale, unordered, or future data to silently affect results.
 
 `twine_core::backtest::BacktestRunner` is the highest seam for deterministic
 backtests. It validates the input and binds a supplied `DataSnapshot` to its
-declared ID and digest. Bars must be non-empty, within the experiment clock,
-strictly ordered by `(epoch, instrument)`, and unique. Strategies receive a
-current bar and only the prefix through that bar. Actions execute at the
+declared ID and digest. Bars must be non-empty, bounded, within the experiment
+clock, strictly ordered by `(epoch, instrument)`, and unique; a declared cadence
+rejects missing bars. Strategies receive a current bar, the fixed randomness
+seed, and only the prefix through that bar. Actions execute at the
 current integer price and use the input's integer commission and slippage
-costs. The versioned result records provenance, fills, ordering/leakage checks,
-and a SHA-256 output identity.
+costs. The versioned result records full reproducibility metadata, provenance,
+fills, ordering/leakage checks, resource bounds, and a SHA-256 output identity.
 
 The runner accepts only `backtest` mode and never submits venue commands or
 introduces live-funds authority.
