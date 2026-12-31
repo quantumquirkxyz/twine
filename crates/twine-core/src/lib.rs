@@ -3,6 +3,7 @@
 
 pub mod buyer;
 pub mod contracts;
+pub mod experiment;
 pub mod inventory;
 pub mod product;
 pub mod report;
@@ -17,6 +18,10 @@ pub use contracts::{
     NonceStore, OrderSide, PipelineEvaluation, PolicyDecision, Proposal, RejectionEvidence,
     RejectionReason, RiskDecision, SubmitOrder, SupportedVersions, ValidationContext,
     CURRENT_SCHEMA_VERSION,
+};
+pub use experiment::{
+    ExperimentAssumption, ExperimentClock, ExperimentCosts, ExperimentInput, ExperimentInputError,
+    ExperimentProvenance, EXPERIMENT_SCHEMA_VERSION,
 };
 pub use inventory::{Inventory, InventoryError, InventoryItem};
 pub use product::{Product, ProductError, MAX_PRODUCT_NAME_BYTES};
