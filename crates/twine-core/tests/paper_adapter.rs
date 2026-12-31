@@ -291,6 +291,36 @@ fn paper_scenario_replays_audit_export_and_rejects_tampering() {
 }
 
 #[test]
+fn paper_executions_require_equivalent_replay_evidence() {
+    let (evaluation, registry) = approved_evaluation();
+    let expected = expected_paper_audit(&evaluation, 14_500);
+    let trusted_digest = expected.computed_export_digest();
+    let adapter = twine_core::SolanaPaperAdapter::new();
+    let first = adapter
+        .execute(
+            &evaluation,
+            &registry,
+            1_900_000_001,
+            14_500,
+            &trusted_digest,
+            false,
+        )
+        .unwrap();
+    let second = adapter
+        .execute(
+            &evaluation,
+            &registry,
+            1_900_000_001,
+            14_500,
+            &trusted_digest,
+            false,
+        )
+        .unwrap();
+
+    assert!(first.equivalent_to(&second, &registry, 1_900_000_001, &trusted_digest));
+}
+
+#[test]
 fn paper_adapter_has_no_live_network_or_credential_boundary() {
     assert_eq!(
         std::mem::size_of::<twine_core::SolanaPaperAdapter>(),
