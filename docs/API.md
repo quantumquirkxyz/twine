@@ -76,7 +76,7 @@ backtest runner. The contract's mode is limited to the existing `backtest` and
 out-of-order, duplicate, zero-price, and over-limit bars, then calls a `Strategy`
 once per bar. A strategy receives only the current bar, the fixed randomness
 seed, and the prefix ending at that bar; future bars are never exposed through
-the runner. An optional cadence rejects missing bars. Callers with an adapter
+the runner. The required cadence rejects missing bars. Callers with an adapter
 fixture digest as an argument to `run`; the digest is checked against experiment
 provenance before execution.
 
