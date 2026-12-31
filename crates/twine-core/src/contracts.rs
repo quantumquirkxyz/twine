@@ -1611,6 +1611,130 @@ pub struct AuditEvent {
     pub event: Event,
 }
 
+/// A self-contained export with corruption detection and trusted-anchor
+/// validation for one command's audit evidence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditExport {
+    pub schema_version: u16,
+    pub export_id: String,
+    pub proposal: Proposal,
+    pub decision: Decision,
+    pub events: Vec<AuditEvent>,
+    pub export_digest: String,
+}
+
+impl AuditExport {
+    pub fn new(
+        export_id: impl Into<String>,
+        proposal: Proposal,
+        decision: Decision,
+        events: Vec<AuditEvent>,
+    ) -> Self {
+        let mut export = Self {
+            schema_version: proposal.schema_version,
+            export_id: export_id.into(),
+            proposal,
+            decision,
+            events,
+            export_digest: String::new(),
+        };
+        export.export_digest = export.computed_export_digest();
+        export
+    }
+
+    /// Compute the digest over every exported field except `export_digest`.
+    pub fn computed_export_digest(&self) -> String {
+        #[derive(Serialize)]
+        struct DigestInput<'a> {
+            schema_version: u16,
+            export_id: &'a str,
+            proposal: &'a Proposal,
+            decision: &'a Decision,
+            events: &'a [AuditEvent],
+        }
+
+        let input = DigestInput {
+            schema_version: self.schema_version,
+            export_id: &self.export_id,
+            proposal: &self.proposal,
+            decision: &self.decision,
+            events: &self.events,
+        };
+        let encoded = serde_json::to_vec(&input).expect("audit export input is serializable");
+        Sha256::digest(encoded)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
+    /// Verify export integrity, event ordering, and replay evidence.
+    pub fn validate(
+        &self,
+        supported: SupportedVersions,
+        now_epoch_seconds: u64,
+        registry: &NonceRegistry,
+        trusted_export_digest: &str,
+        currently_revoked: bool,
+    ) -> Result<(), RejectionReason> {
+        negotiate_version(self.schema_version, supported)?;
+        if !bounded(&self.export_id, MAX_IDENTIFIER_BYTES)
+            || !bounded(&self.export_digest, MAX_IDENTIFIER_BYTES)
+            || !bounded(trusted_export_digest, MAX_IDENTIFIER_BYTES)
+            || trusted_export_digest != self.export_digest
+            || trusted_export_digest != self.computed_export_digest()
+            || self.schema_version != self.proposal.schema_version
+            || self.schema_version != self.decision.schema_version
+            || self.events.is_empty()
+        {
+            return Err(RejectionReason::DigestMismatch);
+        }
+
+        self.proposal.validate(supported)?;
+        if currently_revoked {
+            return Err(RejectionReason::Revoked);
+        }
+        let expected_event_count = match self.decision.outcome {
+            DecisionOutcome::Approved => 2,
+            DecisionOutcome::Rejected { .. } => 1,
+        };
+        if self.events.len() != expected_event_count {
+            return Err(RejectionReason::MalformedCommand);
+        }
+        if matches!(self.decision.outcome, DecisionOutcome::Approved)
+            && self.decision.expires_at_epoch_seconds <= now_epoch_seconds
+        {
+            return Err(RejectionReason::Expired);
+        }
+        self.decision.validate_historical(
+            supported,
+            &self.proposal,
+            now_epoch_seconds,
+            registry,
+        )?;
+
+        let mut seen_event_ids = BTreeSet::new();
+        for (index, event) in self.events.iter().enumerate() {
+            let prior_acceptance = if index == 0 {
+                None
+            } else {
+                self.events.get(index - 1)
+            };
+            if !seen_event_ids.insert(event.event_id.clone()) {
+                return Err(RejectionReason::DuplicateNonce);
+            }
+            event.validate_against(
+                supported,
+                &self.proposal,
+                &self.decision,
+                now_epoch_seconds,
+                prior_acceptance,
+                registry,
+            )?;
+        }
+        Ok(())
+    }
+}
+
 impl AuditEvent {
     fn execution_outcome_matches(command: &CommandEnvelope, outcome: &ExecutionOutcome) -> bool {
         match &command.command {
