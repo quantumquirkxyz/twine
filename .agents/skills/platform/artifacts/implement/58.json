@@ -26,8 +26,8 @@
   "blockedBy": [],
   "riskRemaining": "Rust and CI gates require GitHub Actions confirmation",
   "qualityGateResults": {
-    "gateIde": "pass",
-    "gatePreCommit": "pass",
+    "gateIde": "blocked",
+    "gatePreCommit": "blocked",
     "gateCi": "pending"
   },
   "operationId": "implement-issue-58-20261231",
@@ -140,22 +140,22 @@
     },
     {
       "command": "cargo test -p twine-core --test paper_adapter --locked",
-      "result": "blocked",
+      "result": "skipped",
       "reason": "cargo unavailable locally (exit 127)"
     },
     {
       "command": "DATABASE_URL=postgres://twine:twine@localhost:5432/twine cargo test --workspace --all-targets --locked",
-      "result": "blocked",
+      "result": "skipped",
       "reason": "cargo unavailable locally (exit 127)"
     },
     {
       "command": "cargo test --manifest-path programs/Cargo.toml --workspace --locked",
-      "result": "blocked",
+      "result": "skipped",
       "reason": "cargo unavailable locally (exit 127)"
     },
     {
       "command": "cargo test --manifest-path examples/banking_system/Cargo.toml",
-      "result": "blocked",
+      "result": "skipped",
       "reason": "cargo unavailable locally (exit 127)"
     },
     {
@@ -164,7 +164,7 @@
     },
     {
       "command": "cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic",
-      "result": "blocked",
+      "result": "skipped",
       "reason": "cargo unavailable locally (exit 127)"
     },
     {
@@ -178,16 +178,24 @@
   ],
   "testsSkipped": [
     {
-      "command": "cargo fmt --all -- --check",
-      "reason": "cargo unavailable locally; CI is the independent verifier"
+      "command": "cargo test -p twine-core --test paper_adapter --locked",
+      "reason": "cargo unavailable locally (exit 127); awaiting CI"
     },
     {
-      "command": "cargo test --workspace --all-targets --locked",
-      "reason": "cargo unavailable locally; CI is the independent verifier"
+      "command": "DATABASE_URL=postgres://twine:twine@localhost:5432/twine cargo test --workspace --all-targets --locked",
+      "reason": "cargo unavailable locally (exit 127); awaiting CI"
+    },
+    {
+      "command": "cargo test --manifest-path programs/Cargo.toml --workspace --locked",
+      "reason": "cargo unavailable locally (exit 127); awaiting CI"
+    },
+    {
+      "command": "cargo test --manifest-path examples/banking_system/Cargo.toml",
+      "reason": "cargo unavailable locally (exit 127); awaiting CI"
     },
     {
       "command": "cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic",
-      "reason": "cargo unavailable locally; CI is the independent verifier"
+      "reason": "cargo unavailable locally (exit 127); awaiting CI"
     }
   ],
   "coverage": {
