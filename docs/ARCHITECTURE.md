@@ -205,7 +205,9 @@ Risk checks must define exposure aggregation, stale-data handling, slippage,
 leverage, loss, concurrency reservations, and rejection behavior before a live
 scope is considered. Audit records must provide trusted ordering, tamper
 evidence, access control, retention, redaction, export integrity, and replay
-completeness.
+completeness. An export's embedded digest is only a corruption check; consumers
+must bind it to a trusted external digest or integrity anchor before treating
+the export as tamper-evident.
 
 Adapters must validate returned fills, enforce idempotency, isolate credentials,
 and define timeout and retry semantics. External clients and venues integrate

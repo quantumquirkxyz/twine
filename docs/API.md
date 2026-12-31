@@ -30,12 +30,14 @@ accepted or rejected root event, preventing callers from pairing a decision with
 an unrelated audit event.
 
 Use `AuditExport::new` to package that proposal, decision, and ordered audit
-events into one deterministic evidence record. `AuditExport::validate` checks
-the export digest, schema and identity bindings, nonce reservation, and event
-chain by replaying the retained records. Duplicate event IDs, reordered or
-tampered records, stale evidence, and digest mismatches fail closed. The export
-is a contract-level evidence package; persistence, access control, retention,
-and redaction remain responsibilities of the consuming audit store.
+events into one deterministic evidence record. `AuditExport::validate` requires
+the trusted digest retained by the audit store in addition to the embedded
+digest; it checks schema and identity bindings, nonce reservation, expiry, and
+the event chain by replaying the retained records. Duplicate event IDs,
+reordered or tampered records, stale evidence, and digest mismatches fail
+closed. The embedded digest alone is only a corruption check, not authenticated
+tamper evidence. Persistence, access control, retention, trusted-anchor
+storage, and redaction remain responsibilities of the consuming audit store.
 
 Production consumers must inject a `NonceStore` implementation backed by their
 durable, shared transaction store through `NonceRegistry::with_store`. The

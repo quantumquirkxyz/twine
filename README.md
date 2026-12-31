@@ -17,6 +17,11 @@ trading systems**. Agents are untrusted components: they propose structured
 actions, while policy, risk, capability, and authorization boundaries decide
 whether those actions can execute.
 
+Foundation audit exports retain the proposal, decision, and ordered event chain.
+Consumers must verify each export against a trusted digest or integrity anchor;
+the digest embedded in an export detects accidental corruption but is not itself
+an authenticated tamper boundary.
+
 The first platform milestone is [Foundation — Auditable Event and Policy
 Runtime](docs/ROADMAP.md). The first product milestone is the later
 [Simulation — Solana Paper-Trading Vertical Slice](docs/ROADMAP.md), followed by
