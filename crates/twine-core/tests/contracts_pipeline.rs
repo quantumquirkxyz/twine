@@ -1,7 +1,7 @@
 use twine_core::{
-    AcceptanceEvidence, AuditEvent, AuthorizationGrant, CapabilityGrant, Command, CommandEnvelope,
-    CommandScope, DecisionOutcome, DecisionPipeline, Event, ExecutionMode, NonceRegistry,
-    OrderSide, PolicyDecision, Proposal, RejectionReason, RiskDecision, SubmitOrder,
+    AcceptanceEvidence, AuditEvent, AuditExport, AuthorizationGrant, CapabilityGrant, Command,
+    CommandEnvelope, CommandScope, DecisionOutcome, DecisionPipeline, Event, ExecutionMode,
+    NonceRegistry, OrderSide, PolicyDecision, Proposal, RejectionReason, RiskDecision, SubmitOrder,
     SupportedVersions, ValidationContext, CURRENT_SCHEMA_VERSION,
 };
 
@@ -517,4 +517,127 @@ fn decision_pipeline_fixture_keeps_scope_bound_grants() {
     let fixture = pipeline_fixture();
     assert_eq!(fixture.capability.account, fixture.command.scope.account);
     assert_eq!(fixture.authorization.venue, fixture.command.scope.venue);
+}
+
+#[test]
+fn audit_export_replays_and_rejects_tampering() {
+    let fixture = pipeline_fixture();
+    let result = evaluate_pipeline(
+        &fixture,
+        fixture.context(),
+        "proposal-export",
+        "decision-export",
+    );
+    let acceptance = result.audit_event("event-export");
+    let execution = AuditEvent {
+        schema_version: acceptance.schema_version,
+        sequence: 2,
+        event_id: "event-export:execution".to_owned(),
+        proposal_id: acceptance.proposal_id.clone(),
+        decision_id: acceptance.decision_id.clone(),
+        command_id: acceptance.command_id.clone(),
+        correlation_id: acceptance.correlation_id.clone(),
+        scope: acceptance.scope.clone(),
+        nonce: acceptance.nonce,
+        command_digest: acceptance.command_digest.clone(),
+        input_snapshot_digest: acceptance.input_snapshot_digest.clone(),
+        preceding_acceptance: Some(AcceptanceEvidence {
+            schema_version: acceptance.schema_version,
+            event_id: acceptance.event_id.clone(),
+            proposal_id: acceptance.proposal_id.clone(),
+            decision_id: acceptance.decision_id.clone(),
+            command_id: acceptance.command_id.clone(),
+            correlation_id: acceptance.correlation_id.clone(),
+            scope: acceptance.scope.clone(),
+            nonce: acceptance.nonce,
+            command_digest: acceptance.command_digest.clone(),
+            input_snapshot_digest: acceptance.input_snapshot_digest.clone(),
+        }),
+        event: Event::ExecutionCompleted {
+            schema_version: acceptance.schema_version,
+            command_id: acceptance.command_id.clone(),
+            correlation_id: acceptance.correlation_id.clone(),
+            outcome: twine_core::ExecutionOutcome {
+                filled_quantity: 1,
+                average_price_minor: Some(14_000),
+            },
+        },
+    };
+    let export = AuditExport::new(
+        "export-integration",
+        result.proposal.clone(),
+        result.decision.clone(),
+        vec![acceptance, execution],
+    );
+    assert_eq!(
+        export.validate(SupportedVersions::CURRENT, 1_800_000_000, &fixture.registry),
+        Ok(())
+    );
+
+    let replayed: AuditExport =
+        serde_json::from_str(&serde_json::to_string(&export).unwrap()).unwrap();
+    assert_eq!(
+        replayed.validate(SupportedVersions::CURRENT, 1_800_000_000, &fixture.registry),
+        Ok(())
+    );
+
+    let mut tampered = replayed;
+    tampered.events[1].sequence = 3;
+    assert_eq!(
+        tampered.validate(SupportedVersions::CURRENT, 1_800_000_000, &fixture.registry),
+        Err(RejectionReason::DigestMismatch)
+    );
+}
+
+#[test]
+fn audit_export_rejects_duplicate_event_ids() {
+    let fixture = pipeline_fixture();
+    let result = evaluate_pipeline(
+        &fixture,
+        fixture.context(),
+        "proposal-export-failure",
+        "decision-export-failure",
+    );
+    let acceptance = result.audit_event("event-export-failure");
+    let export = AuditExport::new(
+        "export-duplicate",
+        result.proposal,
+        result.decision,
+        vec![acceptance.clone(), acceptance],
+    );
+    assert_eq!(
+        export.validate(SupportedVersions::CURRENT, 1_800_000_000, &fixture.registry),
+        Err(RejectionReason::DuplicateNonce)
+    );
+}
+
+#[test]
+fn audit_export_preserves_rejected_failure_evidence() {
+    let fixture = pipeline_fixture();
+    let mut context = fixture.context();
+    context.policy = None;
+    let result = evaluate_pipeline(
+        &fixture,
+        context,
+        "proposal-export-rejected",
+        "decision-export-rejected",
+    );
+    let audit = result.audit_event("event-export-rejected");
+    let export = AuditExport::new(
+        "export-rejected",
+        result.proposal,
+        result.decision,
+        vec![audit],
+    );
+
+    assert_eq!(
+        export.validate(SupportedVersions::CURRENT, 1_800_000_000, &fixture.registry),
+        Ok(())
+    );
+    assert_eq!(
+        export.decision.outcome,
+        DecisionOutcome::Rejected {
+            reason: RejectionReason::PolicyDenied,
+        }
+    );
 }
