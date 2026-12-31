@@ -20,7 +20,7 @@
     "paperIsolation": "pass via Kiri Compose service egress smoke test",
     "rust": "blocked locally; no passing Rust result claimed"
   },
-  "commitSha": "3898134975c627a156d62ea75d9bda71c1263b39",
+  "commitSha": "d69bfc7fc8b030f96d560fb97758742567445963",
   "branch": "feat/issue-58-verify-paper-scenarios-isolation",
   "nextConsumer": "review-pr",
   "blockedBy": [],
@@ -32,30 +32,30 @@
   },
   "operationId": "implement-issue-58-20261231",
   "dryRun": false,
-  "fixedPoint": "3898134975c627a156d62ea75d9bda71c1263b39",
+  "fixedPoint": "d69bfc7fc8b030f96d560fb97758742567445963",
   "sourceDigests": {
     "issue": "https://github.com/quantumquirkxyz/twine/issues/58",
-    "commit": "02eb9c1eb320be358217e7479a588ed8af8f4cdc",
+    "commit": "d69bfc7fc8b030f96d560fb97758742567445963",
     "files": [
       {
         "path": "crates/twine-core/tests/paper_adapter.rs",
         "beforeDigest": "a18d7f367146060ba165693f0446874bb091edd605a4840995e7d356a5636afb",
-        "afterDigest": "bba38c9876849561fdee19c7748db7e0ab986f48e54d449ae5732ac380181031"
+        "afterDigest": "71193f4b2accd22ad4090cfc2721d8054a457199572209f43734bf56bfcf3e71"
       },
       {
         "path": "deploy/paper/docker-compose.yml",
         "beforeDigest": null,
-        "afterDigest": "b218268773eb8fc4bccdd3a43b6880319a244d488a369315043eed1c57c1fc3d"
+        "afterDigest": "4d51a5f893bf800f9b2df58da897d37618dac9f3bd7870dcc3ceb142ef95bf46"
       },
       {
         "path": "docs/how-to/paper-isolation.md",
         "beforeDigest": null,
-        "afterDigest": "dcb8834af53cb0693c9169c67e65c9cdbc397a41447a04afac98b2d7824b2368"
+        "afterDigest": "a569ffe2faf29dafb6f3c4b57283d122da1f8b0b11e16076cdbfa32d4030b32b"
       },
       {
         "path": "scripts/verify-paper-isolation.sh",
         "beforeDigest": null,
-        "afterDigest": "f922a192b3d75a8dc8f02d1bb92e18d1300f15db4826200efe1978e74e25c7b3"
+        "afterDigest": "25879383c95e38ea477991577d00e8b35d3b08c57170aa54d9a0eefd15b0d971"
       }
     ]
   },
@@ -228,5 +228,6 @@
     "Validation environment lacks cargo and docker",
     "EngineeringPreflightArtifact is absent or not approved"
   ],
-  "canonicalStatus": "partial"
+  "canonicalStatus": "partial",
+  "revisionFence": "d69bfc7fc8b030f96d560fb97758742567445963"
 }
