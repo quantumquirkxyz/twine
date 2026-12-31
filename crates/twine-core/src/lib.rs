@@ -13,8 +13,8 @@ pub mod store;
 
 pub use backtest::{
     BacktestError, BacktestFill, BacktestResult, BacktestRunner, DataSnapshot, LeakageChecks,
-    MarketBar, OrderingChecks, Strategy, StrategyAction, StrategyContext,
-    BACKTEST_RESULT_SCHEMA_VERSION,
+    MarketBar, OrderingChecks, ReproducibilityMetadata, Strategy, StrategyAction, StrategyContext,
+    BACKTEST_RESULT_SCHEMA_VERSION, MAX_ACTIONS_PER_BAR, MAX_RESULT_FILLS, MAX_SNAPSHOT_BARS,
 };
 pub use buyer::WALK_IN_BUYER;
 pub use contracts::{

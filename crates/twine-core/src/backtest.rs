@@ -8,6 +8,9 @@ use crate::contracts::{ExecutionMode, OrderSide};
 use crate::experiment::ExperimentInput;
 
 pub const BACKTEST_RESULT_SCHEMA_VERSION: u16 = 1;
+pub const MAX_SNAPSHOT_BARS: usize = 100_000;
+pub const MAX_ACTIONS_PER_BAR: usize = 1_024;
+pub const MAX_RESULT_FILLS: usize = 1_000_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MarketBar {
@@ -21,6 +24,7 @@ pub struct DataSnapshot {
     pub snapshot_id: String,
     pub snapshot_digest: String,
     pub bars: Vec<MarketBar>,
+    pub cadence_seconds: Option<u64>,
 }
 
 impl DataSnapshot {
@@ -29,9 +33,16 @@ impl DataSnapshot {
             snapshot_id: snapshot_id.into(),
             snapshot_digest: String::new(),
             bars,
+            cadence_seconds: None,
         };
         snapshot.snapshot_digest = snapshot.computed_digest();
         snapshot
+    }
+
+    pub fn with_cadence(mut self, cadence_seconds: u64) -> Self {
+        self.cadence_seconds = Some(cadence_seconds);
+        self.snapshot_digest = self.computed_digest();
+        self
     }
 
     pub fn computed_digest(&self) -> String {
@@ -39,10 +50,12 @@ impl DataSnapshot {
         struct DigestInput<'a> {
             snapshot_id: &'a str,
             bars: &'a [MarketBar],
+            cadence_seconds: Option<u64>,
         }
         let encoded = serde_json::to_vec(&DigestInput {
             snapshot_id: &self.snapshot_id,
             bars: &self.bars,
+            cadence_seconds: self.cadence_seconds,
         })
         .expect("backtest snapshot is serializable");
         hex_digest(encoded)
@@ -62,6 +75,9 @@ pub struct StrategyContext<'a> {
     pub bar: &'a MarketBar,
     /// This slice ends at `bar`; future bars are never made visible.
     pub visible_bars: &'a [MarketBar],
+    /// Seed supplied by the fixed experiment input. Strategies must derive any
+    /// random choices only from this seed and their visible prefix.
+    pub randomness_seed: u64,
 }
 
 pub trait Strategy {
@@ -86,11 +102,21 @@ pub struct BacktestResult {
     pub experiment_id: String,
     pub input_digest: String,
     pub snapshot_digest: String,
+    pub reproducibility: ReproducibilityMetadata,
     pub bars_processed: u64,
     pub fills: Vec<BacktestFill>,
     pub leakage_checks: LeakageChecks,
     pub ordering_checks: OrderingChecks,
     pub output_digest: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReproducibilityMetadata {
+    pub clock: crate::experiment::ExperimentClock,
+    pub randomness_seed: u64,
+    pub costs: crate::experiment::ExperimentCosts,
+    pub assumptions: Vec<crate::experiment::ExperimentAssumption>,
+    pub provenance: crate::experiment::ExperimentProvenance,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,6 +162,10 @@ pub enum BacktestError {
         instrument: String,
     },
     ArithmeticOverflow,
+    ResourceLimitExceeded {
+        resource: &'static str,
+        limit: usize,
+    },
     StrategyFailure {
         message: String,
     },
@@ -167,6 +197,9 @@ impl fmt::Display for BacktestError {
                 write!(formatter, "zero quantity for {instrument}")
             }
             Self::ArithmeticOverflow => write!(formatter, "backtest cost arithmetic overflowed"),
+            Self::ResourceLimitExceeded { resource, limit } => {
+                write!(formatter, "backtest {resource} exceeds limit {limit}")
+            }
             Self::StrategyFailure { message } => write!(formatter, "strategy failed: {message}"),
             Self::UnsupportedMode { mode } => {
                 write!(formatter, "unsupported backtest mode: {mode:?}")
@@ -192,6 +225,12 @@ impl BacktestRunner {
             return Err(BacktestError::UnsupportedMode { mode: input.mode });
         }
         Self::validate_snapshot(input, snapshot)?;
+        if snapshot.bars.len() > MAX_SNAPSHOT_BARS {
+            return Err(BacktestError::ResourceLimitExceeded {
+                resource: "bars",
+                limit: MAX_SNAPSHOT_BARS,
+            });
+        }
 
         let mut fills = Vec::new();
         for (index, bar) in snapshot.bars.iter().enumerate() {
@@ -200,8 +239,15 @@ impl BacktestRunner {
                     input,
                     bar,
                     visible_bars: &snapshot.bars[..=index],
+                    randomness_seed: input.randomness_seed,
                 })
                 .map_err(|message| BacktestError::StrategyFailure { message })?;
+            if actions.len() > MAX_ACTIONS_PER_BAR {
+                return Err(BacktestError::ResourceLimitExceeded {
+                    resource: "actions per bar",
+                    limit: MAX_ACTIONS_PER_BAR,
+                });
+            }
             for action in actions {
                 if action.quantity == 0 {
                     return Err(BacktestError::ZeroQuantity {
@@ -225,6 +271,12 @@ impl BacktestRunner {
                     .checked_mul(input.costs.slippage_bps)
                     .ok_or(BacktestError::ArithmeticOverflow)?
                     / 10_000;
+                if fills.len() >= MAX_RESULT_FILLS {
+                    return Err(BacktestError::ResourceLimitExceeded {
+                        resource: "fills",
+                        limit: MAX_RESULT_FILLS,
+                    });
+                }
                 fills.push(BacktestFill {
                     epoch_seconds: bar.epoch_seconds,
                     instrument: action.instrument,
@@ -243,6 +295,13 @@ impl BacktestRunner {
             experiment_id: input.experiment_id.clone(),
             input_digest: input.input_digest.clone(),
             snapshot_digest: snapshot.snapshot_digest.clone(),
+            reproducibility: ReproducibilityMetadata {
+                clock: input.clock,
+                randomness_seed: input.randomness_seed,
+                costs: input.costs,
+                assumptions: input.assumptions.clone(),
+                provenance: input.provenance.clone(),
+            },
             bars_processed: snapshot.bars.len() as u64,
             fills,
             leakage_checks: LeakageChecks {
@@ -313,6 +372,16 @@ impl BacktestRunner {
                 {
                     return Err(BacktestError::DuplicateBar { bar: bar.clone() });
                 }
+                if let Some(cadence) = snapshot.cadence_seconds {
+                    if bar.instrument == previous.instrument
+                        && bar.epoch_seconds != previous.epoch_seconds.saturating_add(cadence)
+                    {
+                        return Err(BacktestError::InvalidBar {
+                            index,
+                            reason: "missing bar cadence",
+                        });
+                    }
+                }
             }
             previous = Some(bar);
         }
@@ -328,6 +397,7 @@ impl BacktestResult {
             experiment_id: &'a str,
             input_digest: &'a str,
             snapshot_digest: &'a str,
+            reproducibility: &'a ReproducibilityMetadata,
             bars_processed: u64,
             fills: &'a [BacktestFill],
             leakage_checks: LeakageChecks,
@@ -338,6 +408,7 @@ impl BacktestResult {
             experiment_id: &self.experiment_id,
             input_digest: &self.input_digest,
             snapshot_digest: &self.snapshot_digest,
+            reproducibility: &self.reproducibility,
             bars_processed: self.bars_processed,
             fills: &self.fills,
             leakage_checks: self.leakage_checks,
