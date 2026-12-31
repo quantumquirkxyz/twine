@@ -87,6 +87,12 @@ expiry. Capability, policy, risk, authorization, revocation, and integrity
 checks fail closed before execution. The initial contract supports paper and
 backtest only; it grants no live-funds authority.
 
+The [`twine_core::SolanaPaperAdapter`](docs/API.md#solana-paper-execution-adapter)
+is the keyless paper execution seam for the `solana-paper` venue: it revalidates
+an already evaluated paper proposal, simulates a bounded fill against a supplied
+quote, and emits an audit export bound to a store-trusted digest. It has no
+wallet, RPC client, credential, or live-adapter selection path.
+
 
 The indexer uses a PostgreSQL advisory lease per cluster/program pair to prevent competing workers from advancing the same cursor. Its poll and reconciliation heartbeats are independent. API inventory quantities and monetary minor-unit values are emitted as decimal strings so JavaScript clients preserve the full on-chain `u64` range.
 
