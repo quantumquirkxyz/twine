@@ -436,6 +436,101 @@ pub struct ValidationContext<'a> {
     pub authorization: Option<&'a AuthorizationGrant>,
 }
 
+/// The highest-level policy decision seam for a typed proposal.
+///
+/// The pipeline keeps the command, policy, risk, capability, authorization,
+/// revocation, snapshot, and nonce inputs together so callers cannot
+/// accidentally evaluate one command and audit another. It is deliberately
+/// limited to the paper/backtest contracts represented by [`CommandEnvelope`].
+#[derive(Debug, Clone, Copy)]
+pub struct DecisionPipeline<'a> {
+    supported: SupportedVersions,
+    context: ValidationContext<'a>,
+    registry: &'a NonceRegistry,
+}
+
+impl<'a> DecisionPipeline<'a> {
+    pub const fn new(
+        supported: SupportedVersions,
+        context: ValidationContext<'a>,
+        registry: &'a NonceRegistry,
+    ) -> Self {
+        Self {
+            supported,
+            context,
+            registry,
+        }
+    }
+
+    /// Evaluate a command and retain the exact proposal/decision pair.
+    pub fn evaluate(
+        &self,
+        command: CommandEnvelope,
+        proposal_id: &str,
+        decision_id: &str,
+    ) -> PipelineEvaluation {
+        let proposal = Proposal {
+            schema_version: command.schema_version,
+            proposal_id: proposal_id.to_owned(),
+            correlation_id: command.correlation_id.clone(),
+            command,
+        };
+        let decision = proposal.command.evaluate(
+            self.supported,
+            &self.context,
+            self.registry,
+            proposal_id,
+            decision_id,
+        );
+        PipelineEvaluation { proposal, decision }
+    }
+}
+
+/// The immutable result of one policy-pipeline evaluation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PipelineEvaluation {
+    pub proposal: Proposal,
+    pub decision: Decision,
+}
+
+impl PipelineEvaluation {
+    /// Create the root audit event that corresponds to this decision.
+    ///
+    /// The event is intentionally derived from the decision rather than
+    /// accepted as an independent caller input, so an approval cannot be
+    /// paired with a rejection event (or vice versa).
+    pub fn audit_event(&self, event_id: &str) -> AuditEvent {
+        let event = match &self.decision.outcome {
+            DecisionOutcome::Approved => Event::CommandAccepted {
+                schema_version: self.decision.schema_version,
+                command_id: self.decision.command_id.clone(),
+                correlation_id: self.decision.correlation_id.clone(),
+            },
+            DecisionOutcome::Rejected { reason } => Event::CommandRejected {
+                schema_version: self.decision.schema_version,
+                command_id: self.decision.command_id.clone(),
+                correlation_id: self.decision.correlation_id.clone(),
+                reason: reason.clone(),
+            },
+        };
+        AuditEvent {
+            schema_version: self.decision.schema_version,
+            sequence: 1,
+            event_id: event_id.to_owned(),
+            proposal_id: self.decision.proposal_id.clone(),
+            decision_id: self.decision.decision_id.clone(),
+            command_id: self.decision.command_id.clone(),
+            correlation_id: self.decision.correlation_id.clone(),
+            scope: self.decision.scope.clone(),
+            nonce: self.decision.nonce,
+            command_digest: self.decision.command_digest.clone(),
+            input_snapshot_digest: self.decision.input_snapshot_digest.clone(),
+            preceding_acceptance: None,
+            event,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PolicyDecision {
     pub decision_id: String,

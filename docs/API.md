@@ -22,6 +22,13 @@ events are also checked against the submitted quantity and limit price: fills
 cannot exceed the requested quantity, buys cannot exceed their limit, and sells
 cannot fall below theirs.
 
+Use `DecisionPipeline` at the highest seam: provide the negotiated schema range,
+validation context, and nonce registry once, then call `evaluate` with a command
+and its proposal/decision identifiers. The resulting `PipelineEvaluation`
+retains the exact proposal and decision pair; `audit_event` derives the matching
+accepted or rejected root event, preventing callers from pairing a decision with
+an unrelated audit event.
+
 Production consumers must inject a `NonceStore` implementation backed by their
 durable, shared transaction store through `NonceRegistry::with_store`. The
 provided in-memory store is intended for tests and single-process fixtures only;
