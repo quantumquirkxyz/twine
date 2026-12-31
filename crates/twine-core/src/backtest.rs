@@ -30,6 +30,10 @@ pub struct DataSnapshot {
 
 impl DataSnapshot {
     pub fn new(snapshot_id: impl Into<String>, bars: Vec<MarketBar>, cadence_seconds: u64) -> Self {
+        assert!(
+            bars.len() <= MAX_SNAPSHOT_BARS,
+            "backtest snapshot exceeds MAX_SNAPSHOT_BARS"
+        );
         let mut snapshot = Self {
             snapshot_id: snapshot_id.into(),
             snapshot_digest: String::new(),
@@ -41,6 +45,10 @@ impl DataSnapshot {
     }
 
     pub fn with_cadence(mut self, cadence_seconds: u64) -> Self {
+        assert!(
+            self.bars.len() <= MAX_SNAPSHOT_BARS,
+            "backtest snapshot exceeds MAX_SNAPSHOT_BARS"
+        );
         self.cadence_seconds = cadence_seconds;
         self.snapshot_digest = self.computed_digest();
         self
