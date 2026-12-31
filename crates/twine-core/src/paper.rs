@@ -7,6 +7,7 @@ use crate::contracts::{
     AcceptanceEvidence, AuditEvent, AuditExport, Command, DecisionOutcome, Event, ExecutionOutcome,
     NonceRegistry, OrderSide, PipelineEvaluation, SupportedVersions, CURRENT_SCHEMA_VERSION,
 };
+use sha2::{Digest, Sha256};
 
 pub const SOLANA_PAPER_VENUE: &str = "solana-paper";
 
@@ -17,6 +18,80 @@ pub struct SolanaPaperAdapter;
 pub struct PaperExecution {
     pub fill: ExecutionOutcome,
     pub audit: AuditExport,
+    pub simulation: PaperSimulationInput,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct PaperSimulationInput {
+    pub market_data_identity: String,
+    pub snapshot_id: String,
+    pub snapshot_digest: String,
+    pub assumptions: Vec<(String, String)>,
+    pub price_minor: u64,
+}
+
+impl PaperSimulationInput {
+    pub fn new(
+        market_data_identity: impl Into<String>,
+        snapshot_id: impl Into<String>,
+        assumptions: Vec<(String, String)>,
+        price_minor: u64,
+    ) -> Self {
+        let mut input = Self {
+            market_data_identity: market_data_identity.into(),
+            snapshot_id: snapshot_id.into(),
+            snapshot_digest: String::new(),
+            assumptions,
+            price_minor,
+        };
+        input.snapshot_digest = input.computed_binding_digest();
+        input
+    }
+
+    pub fn computed_binding_digest(&self) -> String {
+        let binding = (
+            &self.market_data_identity,
+            &self.snapshot_id,
+            &self.assumptions,
+        );
+        let encoded = serde_json::to_vec(&binding).expect("simulation binding is serializable");
+        format!("{:x}", Sha256::digest(encoded))
+    }
+}
+
+impl PaperExecution {
+    /// Compare two paper executions only after independently validating their
+    /// trusted audit evidence at the same replay point.
+    pub fn equivalent_to(
+        &self,
+        other: &Self,
+        registry: &NonceRegistry,
+        now_epoch_seconds: u64,
+        trusted_export_digest: &str,
+    ) -> bool {
+        self.audit
+            .validate(
+                SupportedVersions::CURRENT,
+                now_epoch_seconds,
+                registry,
+                trusted_export_digest,
+                false,
+            )
+            .is_ok()
+            && other
+                .audit
+                .validate(
+                    SupportedVersions::CURRENT,
+                    now_epoch_seconds,
+                    registry,
+                    trusted_export_digest,
+                    false,
+                )
+                .is_ok()
+            && self.fill == other.fill
+            && self.audit == other.audit
+            && self.simulation == other.simulation
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,7 +111,7 @@ impl SolanaPaperAdapter {
         Self
     }
 
-    /// Validate and simulate one approved paper proposal at a supplied quote.
+    /// Validate and simulate one approved paper proposal at a bound quote.
     ///
     /// The adapter deliberately accepts no signer or network client. The
     /// caller must first obtain the `PipelineEvaluation` from the policy,
@@ -46,7 +121,7 @@ impl SolanaPaperAdapter {
         evaluation: &PipelineEvaluation,
         registry: &NonceRegistry,
         now_epoch_seconds: u64,
-        price_minor: u64,
+        simulation: PaperSimulationInput,
         trusted_export_digest: &str,
         currently_revoked: bool,
     ) -> Result<PaperExecution, PaperAdapterError> {
@@ -79,14 +154,25 @@ impl SolanaPaperAdapter {
         if order.instrument != "SOL/USDC" {
             return Err(PaperAdapterError::InstrumentMismatch);
         }
-        if price_minor == 0 {
+        if simulation.price_minor == 0
+            || simulation.market_data_identity.is_empty()
+            || simulation.snapshot_id.is_empty()
+            || simulation.snapshot_digest.is_empty()
+            || simulation.snapshot_digest != simulation.computed_binding_digest()
+            || simulation
+                .assumptions
+                .iter()
+                .any(|(name, value)| name.is_empty() || value.is_empty())
+            || simulation.snapshot_id != evaluation.proposal.command.scope.snapshot_id
+            || simulation.snapshot_digest != evaluation.proposal.command.input_snapshot_digest
+        {
             return Err(PaperAdapterError::PriceUnavailable);
         }
         if order
             .limit_price_minor
             .is_some_and(|limit| match order.side {
-                OrderSide::Buy => price_minor > limit,
-                OrderSide::Sell => price_minor < limit,
+                OrderSide::Buy => simulation.price_minor > limit,
+                OrderSide::Sell => simulation.price_minor < limit,
             })
         {
             return Err(PaperAdapterError::LimitPriceExceeded);
@@ -94,7 +180,7 @@ impl SolanaPaperAdapter {
 
         let fill = ExecutionOutcome {
             filled_quantity: order.quantity,
-            average_price_minor: Some(price_minor),
+            average_price_minor: Some(simulation.price_minor),
         };
         let acceptance = evaluation.audit_event("paper-command-accepted");
         let execution = AuditEvent {
@@ -144,6 +230,10 @@ impl SolanaPaperAdapter {
             )
             .map_err(|_| PaperAdapterError::InvalidAudit)?;
 
-        Ok(PaperExecution { fill, audit })
+        Ok(PaperExecution {
+            fill,
+            audit,
+            simulation,
+        })
     }
 }

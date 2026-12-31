@@ -99,6 +99,10 @@ whose scope is `ExecutionMode::Paper`, revalidates the proposal and decision,
 checks the supplied `SOL/USDC` quote against the order limit, and returns a
 simulated `ExecutionOutcome` plus a validated two-event `AuditExport`.
 
+`PaperExecution::equivalent_to` is the replay-equivalence rule for paper
+executions. It validates both trusted audit exports at the same replay point
+before requiring exact equality of the simulated fill and audit evidence.
+
 The caller supplies the audit store's trusted export digest and the current
 revocation state; the adapter binds the export to that external digest and fails
 closed when revoked. The adapter itself has no wallet, RPC client, credential,

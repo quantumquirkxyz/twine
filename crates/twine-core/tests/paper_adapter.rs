@@ -5,7 +5,17 @@ use twine_core::{
     ValidationContext, CURRENT_SCHEMA_VERSION,
 };
 
+fn simulation_input(price_minor: u64) -> twine_core::PaperSimulationInput {
+    twine_core::PaperSimulationInput::new(
+        "fixture-sol-usdc",
+        "paper-snapshot",
+        vec![("fill-model".to_owned(), "top-of-book".to_owned())],
+        price_minor,
+    )
+}
+
 fn approved_evaluation() -> (twine_core::PipelineEvaluation, NonceRegistry) {
+    let simulation = simulation_input(14_500);
     let mut command = CommandEnvelope {
         schema_version: CURRENT_SCHEMA_VERSION,
         command_id: "paper-command".to_owned(),
@@ -19,7 +29,7 @@ fn approved_evaluation() -> (twine_core::PipelineEvaluation, NonceRegistry) {
             snapshot_id: "paper-snapshot".to_owned(),
         },
         command_digest: String::new(),
-        input_snapshot_digest: "paper-snapshot-digest".to_owned(),
+        input_snapshot_digest: simulation.snapshot_digest.clone(),
         nonce: 7,
         expires_at_epoch_seconds: 2_000_000_000,
         command: Command::SubmitOrder(SubmitOrder {
@@ -72,7 +82,7 @@ fn approved_evaluation() -> (twine_core::PipelineEvaluation, NonceRegistry) {
         expected_account: "paper-account",
         expected_venue: "solana-paper",
         expected_mode: ExecutionMode::Paper,
-        expected_snapshot_digest: "paper-snapshot-digest",
+        expected_snapshot_digest: &simulation.snapshot_digest,
         expected_command_digest: &expected_command_digest,
         nonce_seen: false,
         revoked: false,
@@ -98,7 +108,7 @@ fn approved_solana_paper_proposal_produces_simulated_fill_and_audit() {
             &evaluation,
             &registry,
             1_900_000_001,
-            14_500,
+            simulation_input(14_500),
             &trusted_digest,
             false,
         )
@@ -172,7 +182,7 @@ fn paper_adapter_rejects_non_paper_mode() {
             &evaluation,
             &registry,
             1_900_000_001,
-            14_500,
+            simulation_input(14_500),
             "unused-trusted-digest",
             false,
         )
@@ -189,7 +199,7 @@ fn paper_adapter_rejects_limit_price_and_malformed_decision() {
             &evaluation,
             &registry,
             1_900_000_001,
-            15_001,
+            simulation_input(15_001),
             "unused-trusted-digest",
             false,
         )
@@ -203,7 +213,7 @@ fn paper_adapter_rejects_limit_price_and_malformed_decision() {
             &malformed,
             &registry,
             1_900_000_001,
-            14_500,
+            simulation_input(14_500),
             "unused-trusted-digest",
             false,
         )
@@ -221,7 +231,7 @@ fn paper_adapter_rejects_incorrect_trusted_digest() {
             &evaluation,
             &registry,
             1_900_000_001,
-            14_500,
+            simulation_input(14_500),
             wrong_digest,
             false,
         )
@@ -239,7 +249,7 @@ fn paper_adapter_rejects_revoked_adapter() {
             &evaluation,
             &registry,
             1_900_000_001,
-            14_500,
+            simulation_input(14_500),
             &trusted_digest,
             true,
         )
@@ -257,7 +267,7 @@ fn paper_scenario_replays_audit_export_and_rejects_tampering() {
             &evaluation,
             &registry,
             1_900_000_001,
-            14_500,
+            simulation_input(14_500),
             &trusted_digest,
             false,
         )
@@ -288,6 +298,58 @@ fn paper_scenario_replays_audit_export_and_rejects_tampering() {
             false,
         )
         .is_err());
+}
+
+#[test]
+fn paper_executions_require_equivalent_replay_evidence() {
+    let (evaluation, registry) = approved_evaluation();
+    let expected = expected_paper_audit(&evaluation, 14_500);
+    let trusted_digest = expected.computed_export_digest();
+    let adapter = twine_core::SolanaPaperAdapter::new();
+    let first = adapter
+        .execute(
+            &evaluation,
+            &registry,
+            1_900_000_001,
+            simulation_input(14_500),
+            &trusted_digest,
+            false,
+        )
+        .unwrap();
+    let second = adapter
+        .execute(
+            &evaluation,
+            &registry,
+            1_900_000_001,
+            simulation_input(14_500),
+            &trusted_digest,
+            false,
+        )
+        .unwrap();
+
+    assert!(first.equivalent_to(&second, &registry, 1_900_000_001, &trusted_digest));
+}
+
+#[test]
+fn paper_replay_equivalence_rejects_tampered_audit_evidence() {
+    let (evaluation, registry) = approved_evaluation();
+    let expected = expected_paper_audit(&evaluation, 14_500);
+    let trusted_digest = expected.computed_export_digest();
+    let adapter = twine_core::SolanaPaperAdapter::new();
+    let first = adapter
+        .execute(
+            &evaluation,
+            &registry,
+            1_900_000_001,
+            simulation_input(14_500),
+            &trusted_digest,
+            false,
+        )
+        .unwrap();
+    let mut tampered = first.clone();
+    tampered.audit.events[1].event_id = "tampered-execution".to_owned();
+
+    assert!(!first.equivalent_to(&tampered, &registry, 1_900_000_001, &trusted_digest));
 }
 
 #[test]
