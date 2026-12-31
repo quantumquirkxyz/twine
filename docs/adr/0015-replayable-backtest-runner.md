@@ -20,8 +20,8 @@ seed, and only the prefix through that bar. Actions execute at the
 current integer price and use the input's integer commission and slippage
 costs. The versioned result records full reproducibility metadata, provenance,
 fills, ordering/leakage checks, resource bounds, and a SHA-256 output identity.
-The `run_with_fixture` seam verifies the caller's adapter-fixture digest before
-the strategy executes.
+The runner requires and verifies the caller's adapter-fixture digest before the
+strategy executes.
 
 The runner accepts only `backtest` mode and never submits venue commands or
 introduces live-funds authority.

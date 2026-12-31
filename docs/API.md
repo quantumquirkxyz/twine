@@ -72,12 +72,12 @@ backtest runner. The contract's mode is limited to the existing `backtest` and
 
 `twine_core::backtest::BacktestRunner` is the highest-seam runner for
 `ExecutionMode::Backtest`. It verifies the experiment input, binds a supplied
-`DataSnapshot` to its snapshot ID and digest, rejects empty, stale, out-of-clock,
+`DataSnapshot` to its snapshot ID, digest, and required cadence, rejects empty, stale, out-of-clock,
 out-of-order, duplicate, zero-price, and over-limit bars, then calls a `Strategy`
 once per bar. A strategy receives only the current bar, the fixed randomness
 seed, and the prefix ending at that bar; future bars are never exposed through
 the runner. An optional cadence rejects missing bars. Callers with an adapter
-fixture must use `run_with_fixture` so its digest is checked against experiment
+fixture digest as an argument to `run`; the digest is checked against experiment
 provenance before execution.
 
 Each action is filled at the current bar's integer price and receives the
