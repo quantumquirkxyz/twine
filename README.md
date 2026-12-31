@@ -91,7 +91,12 @@ The [`twine_core::SolanaPaperAdapter`](docs/API.md#solana-paper-execution-adapte
 is the keyless paper execution seam for the `solana-paper` venue: it revalidates
 an already evaluated paper proposal, simulates a bounded fill against a supplied
 quote, and emits an audit export bound to a store-trusted digest. It has no
-wallet, RPC client, credential, or live-adapter selection path.
+ wallet, RPC client, credential, or live-adapter selection path.
+
+Paper scenario deployment must use the isolated profile and verification gate
+described in [`docs/how-to/paper-isolation.md`](docs/how-to/paper-isolation.md).
+The profile has no network namespace, published ports, host mappings, or live
+credentials; it is not live-trading authorization.
 
 
 The indexer uses a PostgreSQL advisory lease per cluster/program pair to prevent competing workers from advancing the same cursor. Its poll and reconciliation heartbeats are independent. API inventory quantities and monetary minor-unit values are emitted as decimal strings so JavaScript clients preserve the full on-chain `u64` range.
@@ -137,6 +142,7 @@ anchor test
 - [Security policy](SECURITY.md)
 - [Architecture and data flows](docs/ARCHITECTURE.md)
 - [Implementation roadmap and acceptance gates](docs/ROADMAP.md)
+- [Paper scenario isolation](docs/how-to/paper-isolation.md)
 - [API reference](docs/API.md)
 - [Deployment and production hardening](docs/DEPLOYMENT.md)
 - [Development guide](docs/DEVELOPMENT.md)

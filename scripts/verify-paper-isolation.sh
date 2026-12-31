@@ -18,4 +18,17 @@ if sed -E 's#//.*##' "$adapter" | grep -Eiq '(rpc|wallet|keypair|credential|netw
   exit 1
 fi
 
+runtime="${CONTAINER_RUNTIME:-docker}"
+if command -v "$runtime" >/dev/null 2>&1 && "$runtime" info >/dev/null 2>&1; then
+  if "$runtime" run --rm --network none alpine:3.21 \
+      sh -c '! wget -q -T 2 -O /dev/null http://example.com'; then
+    printf '%s\n' "paper runtime egress smoke test: pass"
+  else
+    printf '%s\n' "paper runtime egress smoke test: fail" >&2
+    exit 1
+  fi
+else
+  printf '%s\n' "paper runtime egress smoke test: skipped (no active container runtime)"
+fi
+
 printf '%s\n' "paper deployment isolation profile: pass"

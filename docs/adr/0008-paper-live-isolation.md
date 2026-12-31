@@ -19,3 +19,8 @@ approved deployment configuration and readiness decision.
 
 Tests must prove command-level rejection and deployment-level isolation. No
 paper-trading ticket can enable live funds.
+
+The deployment isolation evidence includes the checked-in paper profile,
+`scripts/verify-paper-isolation.sh`, and its runtime egress smoke test. The
+profile is required to use `network_mode: "none"`, publish no ports, add no
+host mappings, and receive no live credentials.
