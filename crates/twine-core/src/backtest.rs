@@ -170,6 +170,10 @@ pub enum BacktestError {
     StrategyFailure {
         message: String,
     },
+    FixtureMismatch {
+        expected: String,
+        actual: String,
+    },
     UnsupportedMode {
         mode: ExecutionMode,
     },
@@ -202,6 +206,7 @@ impl fmt::Display for BacktestError {
                 write!(formatter, "backtest {resource} exceeds limit {limit}")
             }
             Self::StrategyFailure { message } => write!(formatter, "strategy failed: {message}"),
+            Self::FixtureMismatch { .. } => write!(formatter, "adapter fixture digest mismatch"),
             Self::UnsupportedMode { mode } => {
                 write!(formatter, "unsupported backtest mode: {mode:?}")
             }
@@ -219,11 +224,27 @@ impl BacktestRunner {
         snapshot: &DataSnapshot,
         strategy: &mut dyn Strategy,
     ) -> Result<BacktestResult, BacktestError> {
+        let fixture_digest = input.provenance.adapter_fixture_digest.clone();
+        Self::run_with_fixture(input, snapshot, &fixture_digest, strategy)
+    }
+
+    pub fn run_with_fixture(
+        input: &ExperimentInput,
+        snapshot: &DataSnapshot,
+        fixture_digest: &str,
+        strategy: &mut dyn Strategy,
+    ) -> Result<BacktestResult, BacktestError> {
         input
             .validate()
             .map_err(|error| BacktestError::InvalidInput(error.to_string()))?;
         if input.mode != ExecutionMode::Backtest {
             return Err(BacktestError::UnsupportedMode { mode: input.mode });
+        }
+        if fixture_digest != input.provenance.adapter_fixture_digest {
+            return Err(BacktestError::FixtureMismatch {
+                expected: input.provenance.adapter_fixture_digest.clone(),
+                actual: fixture_digest.to_owned(),
+            });
         }
         if snapshot.bars.len() > MAX_SNAPSHOT_BARS {
             return Err(BacktestError::ResourceLimitExceeded {
