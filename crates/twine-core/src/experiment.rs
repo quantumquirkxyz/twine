@@ -80,7 +80,10 @@ impl fmt::Display for ExperimentInputError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnsupportedVersion { requested } => {
-                write!(formatter, "unsupported experiment schema version {requested}")
+                write!(
+                    formatter,
+                    "unsupported experiment schema version {requested}"
+                )
             }
             Self::MissingField(field) => write!(formatter, "missing experiment field {field}"),
             Self::FieldTooLong(field) => write!(formatter, "experiment field {field} is too long"),
@@ -168,10 +171,19 @@ impl ExperimentInput {
             ("experiment_id", &self.experiment_id),
             ("strategy_id", &self.strategy_id),
             ("data_snapshot_id", &self.provenance.data_snapshot_id),
-            ("data_snapshot_digest", &self.provenance.data_snapshot_digest),
-            ("configuration_digest", &self.provenance.configuration_digest),
+            (
+                "data_snapshot_digest",
+                &self.provenance.data_snapshot_digest,
+            ),
+            (
+                "configuration_digest",
+                &self.provenance.configuration_digest,
+            ),
             ("code_revision", &self.provenance.code_revision),
-            ("adapter_fixture_digest", &self.provenance.adapter_fixture_digest),
+            (
+                "adapter_fixture_digest",
+                &self.provenance.adapter_fixture_digest,
+            ),
             ("input_digest", &self.input_digest),
         ] {
             if value.is_empty() {

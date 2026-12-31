@@ -1,6 +1,6 @@
 use twine_core::{
-    ExperimentAssumption, ExperimentClock, ExperimentCosts, ExperimentInput, ExperimentInputError,
-    ExperimentProvenance, ExecutionMode, EXPERIMENT_SCHEMA_VERSION,
+    ExecutionMode, ExperimentAssumption, ExperimentClock, ExperimentCosts, ExperimentInput,
+    ExperimentInputError, ExperimentProvenance, EXPERIMENT_SCHEMA_VERSION,
 };
 
 fn input() -> ExperimentInput {
@@ -62,7 +62,10 @@ fn changed_provenance_or_seed_invalidates_the_digest() {
 
     let mut changed_seed = original;
     changed_seed.randomness_seed = 43;
-    assert_eq!(changed_seed.validate(), Err(ExperimentInputError::InvalidDigest));
+    assert_eq!(
+        changed_seed.validate(),
+        Err(ExperimentInputError::InvalidDigest)
+    );
 }
 
 #[test]
