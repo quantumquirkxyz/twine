@@ -179,6 +179,12 @@ fn invalid_input_and_schema_versions_fail_closed() {
     let mut changed_result = result;
     changed_result.schema_version += 1;
     assert!(!changed_result.validate());
+
+    let mut invalid_fill_result =
+        BacktestRunner::run(&input(&data), &data, "fixture", &BuyOnFirstBar).unwrap();
+    invalid_fill_result.fills[0].quantity = 0;
+    invalid_fill_result.output_digest = invalid_fill_result.computed_output_digest();
+    assert!(!invalid_fill_result.validate());
 }
 
 #[test]
