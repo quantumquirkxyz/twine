@@ -19,8 +19,8 @@ fn snapshot() -> DataSnapshot {
                 price_minor: 10_100,
             },
         ],
+        100,
     )
-    .with_cadence(100)
 }
 
 fn input(snapshot: &DataSnapshot) -> ExperimentInput {
@@ -75,8 +75,8 @@ impl Strategy for BuyOnFirstBar {
 fn fixed_snapshot_replays_to_the_same_result_digest() {
     let data = snapshot();
     let experiment = input(&data);
-    let first = BacktestRunner::run(&experiment, &data, &mut BuyOnFirstBar).unwrap();
-    let second = BacktestRunner::run(&experiment, &data, &mut BuyOnFirstBar).unwrap();
+    let first = BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar).unwrap();
+    let second = BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar).unwrap();
 
     assert_eq!(first, second);
     assert!(first.validate());
@@ -92,7 +92,7 @@ fn stale_snapshot_is_rejected_before_strategy_execution() {
     changed.bars[1].price_minor += 1;
 
     assert!(matches!(
-        BacktestRunner::run(&experiment, &changed, &mut BuyOnFirstBar),
+        BacktestRunner::run(&experiment, &changed, "fixture", &mut BuyOnFirstBar),
         Err(BacktestError::StaleSnapshot { .. })
     ));
 }
@@ -103,12 +103,7 @@ fn mismatched_adapter_fixture_is_rejected() {
     let experiment = input(&data);
 
     assert!(matches!(
-        BacktestRunner::run_with_fixture(
-            &experiment,
-            &data,
-            "different-fixture",
-            &mut BuyOnFirstBar
-        ),
+        BacktestRunner::run(&experiment, &data, "different-fixture", &mut BuyOnFirstBar),
         Err(BacktestError::FixtureMismatch { .. })
     ));
 }
@@ -121,7 +116,7 @@ fn out_of_order_and_duplicate_bars_fail_closed() {
     out_of_order.snapshot_digest = out_of_order.computed_digest();
     let experiment = input(&out_of_order);
     assert!(matches!(
-        BacktestRunner::run(&experiment, &out_of_order, &mut BuyOnFirstBar),
+        BacktestRunner::run(&experiment, &out_of_order, "fixture", &mut BuyOnFirstBar),
         Err(BacktestError::OutOfOrderData { .. })
     ));
 
@@ -130,7 +125,7 @@ fn out_of_order_and_duplicate_bars_fail_closed() {
     duplicate.snapshot_digest = duplicate.computed_digest();
     let experiment = input(&duplicate);
     assert!(matches!(
-        BacktestRunner::run(&experiment, &duplicate, &mut BuyOnFirstBar),
+        BacktestRunner::run(&experiment, &duplicate, "fixture", &mut BuyOnFirstBar),
         Err(BacktestError::DuplicateBar { .. })
     ));
 }
@@ -153,7 +148,7 @@ fn future_bars_are_not_visible_to_strategy() {
 
     let data = snapshot();
     let experiment = input(&data);
-    let result = BacktestRunner::run(&experiment, &data, &mut VisibilityProbe).unwrap();
+    let result = BacktestRunner::run(&experiment, &data, "fixture", &mut VisibilityProbe).unwrap();
     assert!(result.leakage_checks.future_bars_hidden);
 }
 
@@ -163,7 +158,7 @@ fn invalid_input_and_schema_versions_fail_closed() {
     let mut experiment = input(&data);
     experiment.schema_version += 1;
     assert!(matches!(
-        BacktestRunner::run(&experiment, &data, &mut BuyOnFirstBar),
+        BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar),
         Err(BacktestError::InvalidInput(_))
     ));
 }
@@ -184,11 +179,12 @@ fn missing_cadence_is_rejected() {
                 price_minor: 10_100,
             },
         ],
+        0,
     )
     .with_cadence(50);
     let experiment = input(&data);
     assert!(matches!(
-        BacktestRunner::run(&experiment, &data, &mut BuyOnFirstBar),
+        BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar),
         Err(BacktestError::InvalidBar {
             reason: "missing bar cadence",
             ..
@@ -217,11 +213,12 @@ fn missing_cadence_is_rejected_per_instrument_when_bars_are_interleaved() {
                 price_minor: 10_100,
             },
         ],
+        0,
     )
     .with_cadence(50);
     let experiment = input(&data);
     assert!(matches!(
-        BacktestRunner::run(&experiment, &data, &mut BuyOnFirstBar),
+        BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar),
         Err(BacktestError::InvalidBar {
             reason: "missing bar cadence",
             ..
