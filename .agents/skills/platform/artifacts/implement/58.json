@@ -18,13 +18,13 @@
     "skipped": [],
     "notes": "Focused, workspace, Anchor host, banking example, web build, Clippy, Kiri image builds, Kiri Compose config, and isolation validation passed.",
     "paperIsolation": "pass via Kiri Compose service egress smoke test",
-    "rust": "skipped locally: cargo unavailable; CI verifier pending"
+    "rust": "blocked locally; no passing Rust result claimed"
   },
   "commitSha": "f85336c653bcc799afea92191680a20082785d0e",
   "branch": "feat/issue-58-verify-paper-scenarios-isolation",
   "nextConsumer": "review-pr",
   "blockedBy": [],
-  "riskRemaining": "Existing non-blocking compiler/linter warnings and web chunk-size warning remain.",
+  "riskRemaining": "Rust and CI gates require GitHub Actions confirmation",
   "qualityGateResults": {
     "gateIde": "pass",
     "gatePreCommit": "pass",
@@ -140,20 +140,23 @@
     },
     {
       "command": "cargo test -p twine-core --test paper_adapter --locked",
-      "result": "pass",
-      "passed": 7
+      "result": "blocked",
+      "reason": "cargo unavailable in local environment (exit 127); not independently rerun"
     },
     {
       "command": "DATABASE_URL=postgres://twine:twine@localhost:5432/twine cargo test --workspace --all-targets --locked",
-      "result": "pass"
+      "result": "blocked",
+      "reason": "cargo unavailable in local environment (exit 127); not independently rerun"
     },
     {
       "command": "cargo test --manifest-path programs/Cargo.toml --workspace --locked",
-      "result": "pass"
+      "result": "blocked",
+      "reason": "cargo unavailable in local environment (exit 127); not independently rerun"
     },
     {
       "command": "cargo test --manifest-path examples/banking_system/Cargo.toml",
-      "result": "pass"
+      "result": "blocked",
+      "reason": "cargo unavailable in local environment (exit 127); not independently rerun"
     },
     {
       "command": "npm run build",
@@ -161,7 +164,8 @@
     },
     {
       "command": "cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic",
-      "result": "pass"
+      "result": "blocked",
+      "reason": "cargo unavailable in local environment (exit 127); not independently rerun"
     },
     {
       "command": "kiri build --file Dockerfile --tag twine-api:ci . && kiri build --file apps/twine-indexer/Dockerfile --tag twine-indexer:ci . && kiri build --file apps/twine-web/Dockerfile --tag twine-web:ci .",
@@ -172,7 +176,20 @@
       "result": "pass"
     }
   ],
-  "testsSkipped": [],
+  "testsSkipped": [
+    {
+      "command": "cargo fmt --all -- --check",
+      "reason": "cargo unavailable locally; CI is the independent verifier"
+    },
+    {
+      "command": "cargo test --workspace --all-targets --locked",
+      "reason": "cargo unavailable locally; CI is the independent verifier"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic",
+      "reason": "cargo unavailable locally; CI is the independent verifier"
+    }
+  ],
   "coverage": {
     "denominator": "workspace test suite",
     "result": "pass; line coverage not configured",
@@ -203,5 +220,5 @@
     "Validation environment lacks cargo and docker",
     "EngineeringPreflightArtifact is absent or not approved"
   ],
-  "canonicalStatus": "completed"
+  "canonicalStatus": "partial"
 }
