@@ -5,8 +5,7 @@
 
 use crate::contracts::{
     AcceptanceEvidence, AuditEvent, AuditExport, Command, DecisionOutcome, Event, ExecutionOutcome,
-    NonceRegistry, OrderSide, PipelineEvaluation, RejectionReason, SupportedVersions,
-    CURRENT_SCHEMA_VERSION,
+    NonceRegistry, OrderSide, PipelineEvaluation, SupportedVersions, CURRENT_SCHEMA_VERSION,
 };
 
 pub const SOLANA_PAPER_VENUE: &str = "solana-paper";
@@ -50,16 +49,16 @@ impl SolanaPaperAdapter {
         now_epoch_seconds: u64,
         price_minor: u64,
     ) -> Result<PaperExecution, PaperAdapterError> {
-        evaluation
-            .proposal
-            .validate(SupportedVersions::CURRENT)
-            .map_err(|_| PaperAdapterError::InvalidProposal)?;
         if evaluation.proposal.command.scope.venue != SOLANA_PAPER_VENUE {
             return Err(PaperAdapterError::WrongVenue);
         }
         if evaluation.proposal.command.scope.mode != crate::ExecutionMode::Paper {
             return Err(PaperAdapterError::WrongExecutionMode);
         }
+        evaluation
+            .proposal
+            .validate(SupportedVersions::CURRENT)
+            .map_err(|_| PaperAdapterError::InvalidProposal)?;
         if !matches!(evaluation.decision.outcome, DecisionOutcome::Approved) {
             return Err(PaperAdapterError::InvalidDecision);
         }
@@ -100,7 +99,7 @@ impl SolanaPaperAdapter {
         let execution = AuditEvent {
             schema_version: CURRENT_SCHEMA_VERSION,
             sequence: 2,
-            event_id: "paper-execution-completed".to_owned(),
+            event_id: "paper-command-accepted:execution".to_owned(),
             proposal_id: evaluation.proposal.proposal_id.clone(),
             decision_id: evaluation.decision.decision_id.clone(),
             command_id: evaluation.proposal.command.command_id.clone(),
@@ -145,21 +144,5 @@ impl SolanaPaperAdapter {
             .map_err(|_| PaperAdapterError::InvalidAudit)?;
 
         Ok(PaperExecution { fill, audit })
-    }
-}
-
-impl From<PaperAdapterError> for RejectionReason {
-    fn from(error: PaperAdapterError) -> Self {
-        match error {
-            PaperAdapterError::InvalidProposal
-            | PaperAdapterError::InvalidDecision
-            | PaperAdapterError::WrongVenue
-            | PaperAdapterError::WrongExecutionMode
-            | PaperAdapterError::UnsupportedCommand
-            | PaperAdapterError::InstrumentMismatch
-            | PaperAdapterError::PriceUnavailable
-            | PaperAdapterError::LimitPriceExceeded
-            | PaperAdapterError::InvalidAudit => RejectionReason::MalformedCommand,
-        }
     }
 }
