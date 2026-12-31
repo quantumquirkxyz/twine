@@ -91,6 +91,18 @@ resource bounds. The `Strategy` trait receives domain data only; venue and
 model-provider adapters remain outside the strategy runner. The runner does not
 submit venue commands or grant live-funds authority.
 
+## Solana paper execution adapter
+
+`twine_core::SolanaPaperAdapter` is a keyless, deterministic adapter for the
+`solana-paper` venue. It accepts only an already evaluated `PipelineEvaluation`
+whose scope is `ExecutionMode::Paper`, revalidates the proposal and decision,
+checks the supplied `SOL/USDC` quote against the order limit, and returns a
+simulated `ExecutionOutcome` plus a validated two-event `AuditExport`.
+
+The adapter has no wallet, RPC client, credential, or live-adapter selection
+path. Non-paper scopes, mismatched venues, malformed proposals or decisions,
+zero quotes, and limit-price violations fail closed.
+
 ## Wallet authentication
 
 1. Send `POST /v1/auth/challenge` with `{"wallet":"<base58-pubkey>"}`.
