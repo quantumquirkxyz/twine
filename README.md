@@ -9,7 +9,9 @@ The `twine-core::backtest::BacktestRunner` executes only validated
 `ExecutionMode::Backtest` inputs. It binds a bounded, ordered data snapshot,
 exposes only the current-bar prefix to a strategy, and returns versioned fills
 with reproducibility metadata, leakage/order checks, and a deterministic digest.
-It never submits venue commands or grants live-funds authority.
+`BacktestResult::equivalent_to` is the strict replay-equivalence rule: both
+outputs must validate and match every versioned field, including the canonical
+output digest. It never submits venue commands or grants live-funds authority.
 
 Twine is an open-source, Rust-first runtime and control plane for building,
 testing, and deploying auditable AI-assisted trading systems.
