@@ -8,6 +8,11 @@
   explicit ordering, leakage, cadence, and reproducibility checks.
 - Document the strict validated replay-equivalence contract
   (`BacktestResult::equivalent_to`) for comparing replay outputs.
+- Add a keyless `twine_core::SolanaPaperAdapter` for the `solana-paper` venue:
+  it revalidates an evaluated paper proposal, simulates a bounded fill against a
+  supplied quote, and emits an audit export bound to a store-trusted digest and
+  current revocation state, with no wallet, RPC client, credential, or
+  live-adapter selection path.
 
 - Added the `twine-core::contracts::AuditExport` evidence contract with trusted
   digest validation, replay checks, and fail-closed expiry handling.
