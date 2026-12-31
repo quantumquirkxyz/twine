@@ -2,6 +2,37 @@
 
 All request and response bodies use JSON unless a report is explicitly requested as CSV.
 
+## Foundation command/event contracts
+
+The Rust `twine-core::contracts` module defines the versioned control-plane
+envelope used by proposals and downstream decisions. A command includes
+`schema_version`, `command_id`, `correlation_id`, account/venue/mode scope,
+command digest, input snapshot digest, nonce, expiry, and a typed payload.
+Proposals and decisions preserve the proposal, decision, command, and
+correlation identifiers for audit reconstruction. Contract consumers must
+negotiate a supported schema range and use the stable rejection code rather
+than display text.
+
+Before execution, a consumer validates the envelope against the current time,
+snapshot and command digests, nonce history, revocation state, capability,
+authorization, policy, and risk decisions. Policy and risk evidence is bound to
+the command, input snapshot, scope, and correlation; an approved decision must
+carry allowed evidence. Any mismatch or denial fails closed. Accepted execution
+events are also checked against the submitted quantity and limit price: fills
+cannot exceed the requested quantity, buys cannot exceed their limit, and sells
+cannot fall below theirs.
+
+Production consumers must inject a `NonceStore` implementation backed by their
+durable, shared transaction store through `NonceRegistry::with_store`. The
+provided in-memory store is intended for tests and single-process fixtures only;
+it is not a restart- or multi-instance replay boundary. A production
+`NonceStore::register` implementation must atomically check and reserve the
+`(account, venue, nonce)` tuple in the same durable transaction; a separate
+check-then-write implementation is not a valid replay boundary.
+
+The initial contract supports only `backtest` and `paper` modes. It does not
+grant live-funds authority or represent a live execution command.
+
 ## Wallet authentication
 
 1. Send `POST /v1/auth/challenge` with `{"wallet":"<base58-pubkey>"}`.
