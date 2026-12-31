@@ -575,6 +575,7 @@ fn audit_export_replays_and_rejects_tampering() {
             1_800_000_000,
             &fixture.registry,
             &export.export_digest,
+            false,
         ),
         Ok(())
     );
@@ -587,6 +588,7 @@ fn audit_export_replays_and_rejects_tampering() {
             1_800_000_000,
             &fixture.registry,
             &export.export_digest,
+            false,
         ),
         Ok(())
     );
@@ -599,6 +601,7 @@ fn audit_export_replays_and_rejects_tampering() {
             1_800_000_000,
             &fixture.registry,
             &export.export_digest,
+            false,
         ),
         Err(RejectionReason::DigestMismatch)
     );
@@ -609,6 +612,7 @@ fn audit_export_replays_and_rejects_tampering() {
             1_800_000_000,
             &fixture.registry,
             &export.export_digest,
+            false,
         ),
         Err(RejectionReason::DigestMismatch)
     );
@@ -636,6 +640,7 @@ fn audit_export_rejects_duplicate_event_ids() {
             1_800_000_000,
             &fixture.registry,
             &export.export_digest,
+            false,
         ),
         Err(RejectionReason::DuplicateNonce)
     );
@@ -666,6 +671,7 @@ fn audit_export_preserves_rejected_failure_evidence() {
             1_800_000_000,
             &fixture.registry,
             &export.export_digest,
+            false,
         ),
         Ok(())
     );
@@ -700,7 +706,47 @@ fn audit_export_rejects_expired_approved_decisions() {
             2_100_000_000,
             &fixture.registry,
             &export.export_digest,
+            false,
         ),
         Err(RejectionReason::Expired)
+    );
+}
+
+#[test]
+fn audit_export_rejects_revocation_after_approval() {
+    let fixture = pipeline_fixture();
+    let result = evaluate_pipeline(
+        &fixture,
+        fixture.context(),
+        "proposal-export-revoked",
+        "decision-export-revoked",
+    );
+    let audit = result.audit_event("event-export-revoked");
+    let export = AuditExport::new(
+        "export-revoked",
+        result.proposal,
+        result.decision,
+        vec![audit],
+    );
+
+    assert_eq!(
+        export.validate(
+            SupportedVersions::CURRENT,
+            1_800_000_000,
+            &fixture.registry,
+            &export.export_digest,
+            false,
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        export.validate(
+            SupportedVersions::CURRENT,
+            1_800_000_000,
+            &fixture.registry,
+            &export.export_digest,
+            true,
+        ),
+        Err(RejectionReason::Revoked)
     );
 }

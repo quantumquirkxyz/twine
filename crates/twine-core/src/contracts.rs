@@ -1611,7 +1611,8 @@ pub struct AuditEvent {
     pub event: Event,
 }
 
-/// A self-contained, tamper-evident export of one command's audit evidence.
+/// A self-contained export with corruption detection and trusted-anchor
+/// validation for one command's audit evidence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditExport {
     pub schema_version: u16,
@@ -1673,6 +1674,7 @@ impl AuditExport {
         now_epoch_seconds: u64,
         registry: &NonceRegistry,
         trusted_export_digest: &str,
+        currently_revoked: bool,
     ) -> Result<(), RejectionReason> {
         negotiate_version(self.schema_version, supported)?;
         if !bounded(&self.export_id, MAX_IDENTIFIER_BYTES)
@@ -1688,6 +1690,9 @@ impl AuditExport {
         }
 
         self.proposal.validate(supported)?;
+        if currently_revoked {
+            return Err(RejectionReason::Revoked);
+        }
         if matches!(self.decision.outcome, DecisionOutcome::Approved)
             && self.decision.expires_at_epoch_seconds <= now_epoch_seconds
         {
@@ -1705,7 +1710,7 @@ impl AuditExport {
             let prior_acceptance = if index == 0 {
                 None
             } else {
-                self.events.first()
+                self.events.get(index - 1)
             };
             if !seen_event_ids.insert(event.event_id.clone()) {
                 return Err(RejectionReason::DuplicateNonce);
