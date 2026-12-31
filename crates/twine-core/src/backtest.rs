@@ -25,23 +25,23 @@ pub struct DataSnapshot {
     pub snapshot_id: String,
     pub snapshot_digest: String,
     pub bars: Vec<MarketBar>,
-    pub cadence_seconds: Option<u64>,
+    pub cadence_seconds: u64,
 }
 
 impl DataSnapshot {
-    pub fn new(snapshot_id: impl Into<String>, bars: Vec<MarketBar>) -> Self {
+    pub fn new(snapshot_id: impl Into<String>, bars: Vec<MarketBar>, cadence_seconds: u64) -> Self {
         let mut snapshot = Self {
             snapshot_id: snapshot_id.into(),
             snapshot_digest: String::new(),
             bars,
-            cadence_seconds: None,
+            cadence_seconds,
         };
         snapshot.snapshot_digest = snapshot.computed_digest();
         snapshot
     }
 
     pub fn with_cadence(mut self, cadence_seconds: u64) -> Self {
-        self.cadence_seconds = Some(cadence_seconds);
+        self.cadence_seconds = cadence_seconds;
         self.snapshot_digest = self.computed_digest();
         self
     }
@@ -51,7 +51,7 @@ impl DataSnapshot {
         struct DigestInput<'a> {
             snapshot_id: &'a str,
             bars: &'a [MarketBar],
-            cadence_seconds: Option<u64>,
+            cadence_seconds: u64,
         }
         let encoded = serde_json::to_vec(&DigestInput {
             snapshot_id: &self.snapshot_id,
@@ -222,15 +222,6 @@ impl BacktestRunner {
     pub fn run(
         input: &ExperimentInput,
         snapshot: &DataSnapshot,
-        strategy: &mut dyn Strategy,
-    ) -> Result<BacktestResult, BacktestError> {
-        let fixture_digest = input.provenance.adapter_fixture_digest.clone();
-        Self::run_with_fixture(input, snapshot, &fixture_digest, strategy)
-    }
-
-    pub fn run_with_fixture(
-        input: &ExperimentInput,
-        snapshot: &DataSnapshot,
         fixture_digest: &str,
         strategy: &mut dyn Strategy,
     ) -> Result<BacktestResult, BacktestError> {
@@ -395,22 +386,17 @@ impl BacktestRunner {
                 {
                     return Err(BacktestError::DuplicateBar { bar: bar.clone() });
                 }
-                if let Some(cadence) = snapshot.cadence_seconds {
-                    if let Some(previous_epoch) =
-                        previous_by_instrument.get(bar.instrument.as_str())
+                if let Some(previous_epoch) = previous_by_instrument.get(bar.instrument.as_str()) {
+                    if bar.epoch_seconds != previous_epoch.saturating_add(snapshot.cadence_seconds)
                     {
-                        if bar.epoch_seconds != previous_epoch.saturating_add(cadence) {
-                            return Err(BacktestError::InvalidBar {
-                                index,
-                                reason: "missing bar cadence",
-                            });
-                        }
+                        return Err(BacktestError::InvalidBar {
+                            index,
+                            reason: "missing bar cadence",
+                        });
                     }
                 }
             }
-            if snapshot.cadence_seconds.is_some() {
-                previous_by_instrument.insert(&bar.instrument, bar.epoch_seconds);
-            }
+            previous_by_instrument.insert(&bar.instrument, bar.epoch_seconds);
             previous = Some(bar);
         }
         Ok(())
