@@ -65,13 +65,14 @@ fn approved_evaluation() -> (twine_core::PipelineEvaluation, NonceRegistry) {
         expires_at_epoch_seconds: 2_000_000_000,
         revoked: false,
     };
+    let expected_command_digest = command.command_digest.clone();
     let context = ValidationContext {
         now_epoch_seconds: 1_900_000_000,
         expected_account: "paper-account",
         expected_venue: "solana-paper",
         expected_mode: ExecutionMode::Paper,
         expected_snapshot_digest: "paper-snapshot-digest",
-        expected_command_digest: &command.command_digest,
+        expected_command_digest: &expected_command_digest,
         nonce_seen: false,
         revoked: false,
         policy: Some(&policy),
