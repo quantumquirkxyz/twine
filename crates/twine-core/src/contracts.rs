@@ -442,7 +442,7 @@ pub struct ValidationContext<'a> {
 /// revocation, snapshot, and nonce inputs together so callers cannot
 /// accidentally evaluate one command and audit another. It is deliberately
 /// limited to the paper/backtest contracts represented by [`CommandEnvelope`].
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct DecisionPipeline<'a> {
     supported: SupportedVersions,
     context: ValidationContext<'a>,

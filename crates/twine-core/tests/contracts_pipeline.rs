@@ -277,7 +277,7 @@ fn decision_pipeline_derives_auditable_acceptance_from_one_input() {
     };
     let registry = NonceRegistry::default();
     let result = DecisionPipeline::new(SupportedVersions::CURRENT, context, &registry).evaluate(
-        command,
+        command.clone(),
         "proposal-pipeline",
         "decision-pipeline",
     );
@@ -343,7 +343,7 @@ fn decision_pipeline_fails_closed_and_derives_matching_rejection_event() {
     };
     let registry = NonceRegistry::default();
     let result = DecisionPipeline::new(SupportedVersions::CURRENT, context, &registry).evaluate(
-        command,
+        command.clone(),
         "proposal-denied",
         "decision-denied",
     );
