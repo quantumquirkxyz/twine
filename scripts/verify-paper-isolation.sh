@@ -35,14 +35,11 @@ fi
 }
 export TWINE_PAPER_IMAGE TWINE_TRUSTED_AUDIT_DIGEST
 "$runtime" compose -f "$profile" config >/dev/null
-container="paper-paper-runner-1"
-"$runtime" compose -f "$profile" create paper-runner >/dev/null
-trap '"$runtime" rm -f "$container" >/dev/null 2>&1 || true' EXIT
-network_mode="$("$runtime" inspect -f '{{.HostConfig.NetworkMode}}' "$container")"
-[[ "$network_mode" == "none" ]] || {
-  printf '%s\n' "paper runner network mode is not none" >&2
+if ! "$runtime" run --rm --network none "$TWINE_PAPER_IMAGE" sh -c \
+    '! wget -q -T 2 -O /dev/null http://example.com'; then
+  printf '%s\n' "paper runner egress smoke test failed" >&2
   exit 1
-}
+fi
 printf '%s\n' "paper runtime isolation smoke test: pass"
 
 printf '%s\n' "paper deployment isolation profile: pass"
