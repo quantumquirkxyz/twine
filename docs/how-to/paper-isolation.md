@@ -24,6 +24,7 @@ Any future paper runner must preserve the following profile:
 ```yaml
 services:
   paper-runner:
+    image: ${TWINE_PAPER_IMAGE:?Set TWINE_PAPER_IMAGE to a reviewed paper-runner image}
     network_mode: "none"
     read_only: true
     cap_drop: ["ALL"]
@@ -32,6 +33,7 @@ services:
     extra_hosts: []
     environment:
       TWINE_EXECUTION_MODE: paper
+      TWINE_TRUSTED_AUDIT_DIGEST: ${TWINE_TRUSTED_AUDIT_DIGEST:?Set a store-trusted audit digest}
 ```
 
 The profile must not set `TWINE_RPC_URL`, mount a wallet/keypair, or share a

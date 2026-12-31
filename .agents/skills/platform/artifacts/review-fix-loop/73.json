@@ -1,0 +1,74 @@
+{
+  "status": "partial",
+  "operationId": "review-fix-loop-73-20261231",
+  "loopId": "review-fix-loop-73",
+  "fixedPoint": "02eb9c1eb320be358217e7479a588ed8af8f4cdc",
+  "revisionFence": "02eb9c1eb320be358217e7479a588ed8af8f4cdc",
+  "planDigest": "review-fix-plan-8264457719",
+  "reviewPass": 1,
+  "changedFiles": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "afterSha256": "d11baf2d277a88fce973d6bc800dbce50758d2642855629906b85faea4429c1f"
+    },
+    {
+      "path": "crates/twine-core/tests/paper_adapter.rs",
+      "afterSha256": "71193f4b2accd22ad4090cfc2721d8054a457199572209f43734bf56bfcf3e71"
+    },
+    {
+      "path": "docs/how-to/paper-isolation.md",
+      "afterSha256": "d02ab94b89e25cc697f652fefe6b3dd801d6e288ce8af13f7a9934bf7dcfec84"
+    },
+    {
+      "path": "scripts/verify-paper-isolation.sh",
+      "afterSha256": "5d5f35c7e032b945947911cabe678fe009d8686a2c7b03a742396211e6111c17"
+    }
+  ],
+  "findingResults": [
+    {
+      "id": "spec-1",
+      "status": "applied",
+      "detail": "Renamed non-paper mode test and removed tautological type-name assertions."
+    },
+    {
+      "id": "spec-2",
+      "status": "applied",
+      "detail": "Strengthened source scan and wired paper isolation script into CI."
+    },
+    {
+      "id": "spec-3",
+      "status": "applied",
+      "detail": "Documentation now includes required image and trusted digest fields."
+    },
+    {
+      "id": "spec-4",
+      "status": "partial",
+      "detail": "Evidence artifact records available validation; focused cargo test unavailable because cargo is not installed."
+    },
+    {
+      "id": "spec-5",
+      "status": "applied",
+      "detail": "Removed tautological assertions; positional event tamper remains unchanged."
+    }
+  ],
+  "validation": [
+    {
+      "command": "scripts/verify-paper-isolation.sh",
+      "result": "pass"
+    },
+    {
+      "command": "kiri compose -f deploy/paper/docker-compose.yml config",
+      "result": "pass"
+    },
+    {
+      "command": "cargo test -p twine-core --test paper_adapter --locked",
+      "result": "blocked",
+      "exitCode": 127,
+      "reason": "cargo not found"
+    }
+  ],
+  "nextConsumer": "review-pr",
+  "blockers": [
+    "Focused Rust test could not be rerun: cargo is unavailable in the current environment."
+  ]
+}

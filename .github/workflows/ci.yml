@@ -63,6 +63,9 @@ jobs:
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic
 
+      - name: Verify paper isolation profile
+        run: scripts/verify-paper-isolation.sh
+
   web:
     name: Wallet web client
     runs-on: ubuntu-latest

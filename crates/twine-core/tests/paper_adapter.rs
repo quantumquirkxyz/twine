@@ -163,7 +163,7 @@ fn expected_paper_audit(
 }
 
 #[test]
-fn paper_adapter_rejects_live_mode_without_credentials_or_network() {
+fn paper_adapter_rejects_non_paper_mode() {
     let (mut evaluation, registry) = approved_evaluation();
     evaluation.proposal.command.scope.mode = ExecutionMode::Backtest;
 
@@ -292,11 +292,6 @@ fn paper_scenario_replays_audit_export_and_rejects_tampering() {
 
 #[test]
 fn paper_adapter_has_no_live_network_or_credential_boundary() {
-    let adapter_type = std::any::type_name::<twine_core::SolanaPaperAdapter>();
-    let execution_type = std::any::type_name::<twine_core::PaperExecution>();
-
-    assert!(adapter_type.ends_with("SolanaPaperAdapter"));
-    assert!(execution_type.ends_with("PaperExecution"));
     assert_eq!(
         std::mem::size_of::<twine_core::SolanaPaperAdapter>(),
         0,
