@@ -25,7 +25,6 @@ pub enum PaperAdapterError {
     InvalidDecision,
     WrongVenue,
     WrongExecutionMode,
-    UnsupportedCommand,
     InstrumentMismatch,
     PriceUnavailable,
     LimitPriceExceeded,
