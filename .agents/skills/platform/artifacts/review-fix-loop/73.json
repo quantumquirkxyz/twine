@@ -2,14 +2,14 @@
   "status": "partial",
   "operationId": "review-fix-loop-73-20261231",
   "loopId": "review-fix-loop-73",
-  "fixedPoint": "3898134975c627a156d62ea75d9bda71c1263b39",
+  "fixedPoint": "eba797c36e9ce685588e3b12300b38a09a7d3477",
   "revisionFence": "02eb9c1eb320be358217e7479a588ed8af8f4cdc",
   "planDigest": "review-fix-plan-8264457719",
   "reviewPass": 1,
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
-      "afterSha256": "d11baf2d277a88fce973d6bc800dbce50758d2642855629906b85faea4429c1f"
+      "afterSha256": "6806e9bb11c2c18ea26d5f0a000f3b390d47eb862f588a1fbe2bb88fd383d19f"
     },
     {
       "path": "crates/twine-core/tests/paper_adapter.rs",
@@ -17,11 +17,11 @@
     },
     {
       "path": "docs/how-to/paper-isolation.md",
-      "afterSha256": "d02ab94b89e25cc697f652fefe6b3dd801d6e288ce8af13f7a9934bf7dcfec84"
+      "afterSha256": "a569ffe2faf29dafb6f3c4b57283d122da1f8b0b11e16076cdbfa32d4030b32b"
     },
     {
       "path": "scripts/verify-paper-isolation.sh",
-      "afterSha256": "5d5f35c7e032b945947911cabe678fe009d8686a2c7b03a742396211e6111c17"
+      "afterSha256": "25879383c95e38ea477991577d00e8b35d3b08c57170aa54d9a0eefd15b0d971"
     }
   ],
   "findingResults": [
