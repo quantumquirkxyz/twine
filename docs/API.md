@@ -56,8 +56,9 @@ The Rust `twine_core::experiment::ExperimentInput` contract identifies a
 research run with a data snapshot digest, configuration digest, code revision,
 adapter-fixture digest, explicit epoch clock, randomness seed, integer cost
 model, and sorted named assumptions. `ExperimentInput::new` computes the
-`input_digest` over every input field except the stored digest; consumers call
-`validate` after deserialization to verify the schema, identities, clock
+`input_digest` over every input field except the stored digest; consumers use
+`ExperimentInput::from_json_str` to enforce the bounded JSON input size before
+deserialization, then call `validate` to verify the schema, identities, clock
 ordering, canonical assumptions, and digest.
 
 Invalid versions, missing or oversized identities, invalid clocks, duplicate or

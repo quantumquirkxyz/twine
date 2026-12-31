@@ -43,13 +43,78 @@ fn input() -> ExperimentInput {
 fn fixed_input_round_trips_with_the_same_identity() {
     let original = input();
     let encoded = serde_json::to_string(&original).unwrap();
-    let replayed: ExperimentInput = serde_json::from_str(&encoded).unwrap();
+    let replayed = ExperimentInput::from_json_str(&encoded).unwrap();
 
     assert_eq!(original, replayed);
     assert_eq!(replayed.validate(), Ok(()));
     assert_eq!(
         replayed.computed_input_digest(),
         "f891ee55feb2c834774bec9558d37a22d8824be40ba811dbc3565fcb997c5d80"
+    );
+}
+
+#[test]
+fn error_variants_and_input_size_limit_are_json_safe() {
+    let error = ExperimentInputError::MissingField {
+        field: "experiment_id",
+    };
+    assert_eq!(
+        serde_json::to_string(&error).unwrap(),
+        r#"{"code":"missing_field","field":"experiment_id"}"#
+    );
+
+    let too_large = format!(r#"{{"experiment_id":"{}"}}"#, "x".repeat(70_000));
+    assert!(ExperimentInput::from_json_str(&too_large).is_err());
+}
+
+#[test]
+fn empty_and_boundary_fields_are_rejected() {
+    let mut empty = input();
+    empty.experiment_id.clear();
+    empty.input_digest = empty.computed_input_digest();
+    assert_eq!(
+        empty.validate(),
+        Err(ExperimentInputError::MissingField {
+            field: "experiment_id"
+        })
+    );
+
+    let mut at_limit = input();
+    at_limit.experiment_id = "x".repeat(256);
+    at_limit.input_digest = at_limit.computed_input_digest();
+    assert_eq!(at_limit.validate(), Ok(()));
+
+    let mut over_limit = at_limit;
+    over_limit.experiment_id.push('x');
+    over_limit.input_digest = over_limit.computed_input_digest();
+    assert_eq!(
+        over_limit.validate(),
+        Err(ExperimentInputError::FieldTooLong {
+            field: "experiment_id"
+        })
+    );
+}
+
+#[test]
+fn assumption_count_boundary_is_enforced() {
+    let mut at_limit = input();
+    at_limit.assumptions = (0..128)
+        .map(|index| ExperimentAssumption {
+            name: format!("assumption-{index:03}"),
+            value: "enabled".to_owned(),
+        })
+        .collect();
+    at_limit.input_digest = at_limit.computed_input_digest();
+    assert_eq!(at_limit.validate(), Ok(()));
+
+    at_limit.assumptions.push(ExperimentAssumption {
+        name: "assumption-128".to_owned(),
+        value: "enabled".to_owned(),
+    });
+    at_limit.input_digest = at_limit.computed_input_digest();
+    assert_eq!(
+        at_limit.validate(),
+        Err(ExperimentInputError::TooManyAssumptions)
     );
 }
 

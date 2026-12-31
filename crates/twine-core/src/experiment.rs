@@ -5,7 +5,6 @@
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
 use std::fmt;
 
 use crate::contracts::ExecutionMode;
@@ -13,6 +12,7 @@ use crate::contracts::ExecutionMode;
 pub const EXPERIMENT_SCHEMA_VERSION: u16 = 1;
 const MAX_TEXT_BYTES: usize = 256;
 const MAX_ASSUMPTIONS: usize = 128;
+pub const MAX_INPUT_JSON_BYTES: usize = 64 * 1024;
 
 /// Immutable identities required to locate the exact inputs used by a run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,12 +67,12 @@ pub struct ExperimentInput {
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum ExperimentInputError {
     UnsupportedVersion { requested: u16 },
-    MissingField(&'static str),
-    FieldTooLong(&'static str),
+    MissingField { field: &'static str },
+    FieldTooLong { field: &'static str },
     InvalidClock,
     TooManyAssumptions,
     UnorderedAssumptions,
-    DuplicateAssumption(String),
+    DuplicateAssumption { name: String },
     InvalidDigest,
 }
 
@@ -85,12 +85,14 @@ impl fmt::Display for ExperimentInputError {
                     "unsupported experiment schema version {requested}"
                 )
             }
-            Self::MissingField(field) => write!(formatter, "missing experiment field {field}"),
-            Self::FieldTooLong(field) => write!(formatter, "experiment field {field} is too long"),
+            Self::MissingField { field } => write!(formatter, "missing experiment field {field}"),
+            Self::FieldTooLong { field } => {
+                write!(formatter, "experiment field {field} is too long")
+            }
             Self::InvalidClock => write!(formatter, "experiment clock is not ordered"),
             Self::TooManyAssumptions => write!(formatter, "too many experiment assumptions"),
             Self::UnorderedAssumptions => write!(formatter, "experiment assumptions are unordered"),
-            Self::DuplicateAssumption(name) => {
+            Self::DuplicateAssumption { name } => {
                 write!(formatter, "duplicate experiment assumption {name}")
             }
             Self::InvalidDigest => write!(formatter, "experiment input digest does not match"),
@@ -101,6 +103,16 @@ impl fmt::Display for ExperimentInputError {
 impl std::error::Error for ExperimentInputError {}
 
 impl ExperimentInput {
+    /// Deserialize a bounded JSON input before allocating its fields.
+    pub fn from_json_str(encoded: &str) -> Result<Self, serde_json::Error> {
+        if encoded.len() > MAX_INPUT_JSON_BYTES {
+            return Err(<serde_json::Error as serde::de::Error>::custom(
+                "experiment input JSON exceeds the maximum size",
+            ));
+        }
+        serde_json::from_str(encoded)
+    }
+
     /// Construct an input and bind its digest to every supplied field.
     pub fn new(
         experiment_id: impl Into<String>,
@@ -187,10 +199,10 @@ impl ExperimentInput {
             ("input_digest", &self.input_digest),
         ] {
             if value.is_empty() {
-                return Err(ExperimentInputError::MissingField(field));
+                return Err(ExperimentInputError::MissingField { field });
             }
             if value.len() > MAX_TEXT_BYTES {
-                return Err(ExperimentInputError::FieldTooLong(field));
+                return Err(ExperimentInputError::FieldTooLong { field });
             }
         }
         if self.clock.start_epoch_seconds > self.clock.end_epoch_seconds
@@ -202,28 +214,27 @@ impl ExperimentInput {
         if self.assumptions.len() > MAX_ASSUMPTIONS {
             return Err(ExperimentInputError::TooManyAssumptions);
         }
-        let mut names = BTreeSet::new();
         let mut previous_name: Option<&str> = None;
         for assumption in &self.assumptions {
             if assumption.name.is_empty() || assumption.value.is_empty() {
-                return Err(ExperimentInputError::MissingField("assumption"));
+                return Err(ExperimentInputError::MissingField {
+                    field: "assumption",
+                });
             }
             if assumption.name.len() > MAX_TEXT_BYTES || assumption.value.len() > MAX_TEXT_BYTES {
-                return Err(ExperimentInputError::FieldTooLong("assumption"));
+                return Err(ExperimentInputError::FieldTooLong {
+                    field: "assumption",
+                });
             }
             if previous_name.is_some_and(|previous| previous >= assumption.name.as_str()) {
                 if previous_name == Some(assumption.name.as_str()) {
-                    return Err(ExperimentInputError::DuplicateAssumption(
-                        assumption.name.clone(),
-                    ));
+                    return Err(ExperimentInputError::DuplicateAssumption {
+                        name: assumption.name.clone(),
+                    });
                 }
                 return Err(ExperimentInputError::UnorderedAssumptions);
             }
             previous_name = Some(&assumption.name);
-            names.insert(assumption.name.clone());
-        }
-        if names.len() != self.assumptions.len() {
-            return Err(ExperimentInputError::UnorderedAssumptions);
         }
         if self.input_digest != self.computed_input_digest() {
             return Err(ExperimentInputError::InvalidDigest);

@@ -1,5 +1,12 @@
 # Architecture
 
+## Deterministic experiment boundary
+
+The `twine-core::experiment` module is the input boundary for backtest and
+paper research runs. It binds provenance, clocks, seeds, integer costs, and
+canonical assumptions without loading data or executing strategies. Runners
+remain responsible for replay, leakage, and ordering gates.
+
 ## System context
 
 Twine is an inventory system whose write authority is a Solana Anchor program. Wallet signatures authorize transactions. The HTTP API authenticates wallet ownership for read access and resolves current store roles against chain state. The indexer polls confirmed transactions for the configured program ID and maintains a query-optimized, rebuildable projection.

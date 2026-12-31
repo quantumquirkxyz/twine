@@ -21,7 +21,7 @@ pub use contracts::{
 };
 pub use experiment::{
     ExperimentAssumption, ExperimentClock, ExperimentCosts, ExperimentInput, ExperimentInputError,
-    ExperimentProvenance, EXPERIMENT_SCHEMA_VERSION,
+    ExperimentProvenance, EXPERIMENT_SCHEMA_VERSION, MAX_INPUT_JSON_BYTES,
 };
 pub use inventory::{Inventory, InventoryError, InventoryItem};
 pub use product::{Product, ProductError, MAX_PRODUCT_NAME_BYTES};
