@@ -85,6 +85,7 @@ fn fixed_snapshot_replays_to_the_same_result_digest() {
     let second = BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar).unwrap();
 
     assert_eq!(first, second);
+    assert!(first.equivalent_to(&second));
     assert_eq!(
         first.output_digest,
         "ef92b4e93f954664974d854ed55f16d716cb677dc7a8f4fe5f7f32d783ba1166"
@@ -92,6 +93,17 @@ fn fixed_snapshot_replays_to_the_same_result_digest() {
     assert!(first.validate());
     assert_eq!(first.bars_processed, 2);
     assert_eq!(first.fills[0].gross_value_minor, 20_000);
+}
+
+#[test]
+fn invalid_or_mutated_results_are_not_replay_equivalent() {
+    let data = snapshot();
+    let experiment = input(&data);
+    let result = BacktestRunner::run(&experiment, &data, "fixture", &BuyOnFirstBar).unwrap();
+    let mut mutated = result.clone();
+    mutated.fills[0].quantity += 1;
+
+    assert!(!result.equivalent_to(&mutated));
 }
 
 #[test]

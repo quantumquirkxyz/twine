@@ -84,8 +84,12 @@ Each action is filled at the current bar's integer price and receives the
 experiment's integer commission, slippage, and fixed costs. `BacktestResult`
 contains the input and snapshot identities, embedded clock/seed/cost/assumption/
 provenance metadata, fills, explicit ordering/leakage checks, and a deterministic
-output digest. Snapshots, actions, and fills have explicit resource bounds. The
-runner does not submit venue commands or grant live-funds authority.
+output digest. `BacktestResult::equivalent_to` is the replay equivalence rule:
+both results must validate and every versioned field, including the canonical
+output digest, must match exactly. Snapshots, actions, and fills have explicit
+resource bounds. The `Strategy` trait receives domain data only; venue and
+model-provider adapters remain outside the strategy runner. The runner does not
+submit venue commands or grant live-funds authority.
 
 ## Wallet authentication
 
