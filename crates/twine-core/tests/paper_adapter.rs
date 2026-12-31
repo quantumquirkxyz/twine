@@ -5,6 +5,16 @@ use twine_core::{
     ValidationContext, CURRENT_SCHEMA_VERSION,
 };
 
+fn simulation_input(price_minor: u64) -> twine_core::PaperSimulationInput {
+    twine_core::PaperSimulationInput {
+        market_data_identity: "fixture-sol-usdc".to_owned(),
+        snapshot_id: "paper-snapshot".to_owned(),
+        snapshot_digest: "paper-snapshot-digest".to_owned(),
+        assumptions: vec![("fill-model".to_owned(), "top-of-book".to_owned())],
+        price_minor,
+    }
+}
+
 fn approved_evaluation() -> (twine_core::PipelineEvaluation, NonceRegistry) {
     let mut command = CommandEnvelope {
         schema_version: CURRENT_SCHEMA_VERSION,
@@ -98,7 +108,7 @@ fn approved_solana_paper_proposal_produces_simulated_fill_and_audit() {
             &evaluation,
             &registry,
             1_900_000_001,
-            14_500,
+            simulation_input(14_500),
             &trusted_digest,
             false,
         )
@@ -172,7 +182,7 @@ fn paper_adapter_rejects_non_paper_mode() {
             &evaluation,
             &registry,
             1_900_000_001,
-            14_500,
+            simulation_input(14_500),
             "unused-trusted-digest",
             false,
         )
@@ -189,7 +199,7 @@ fn paper_adapter_rejects_limit_price_and_malformed_decision() {
             &evaluation,
             &registry,
             1_900_000_001,
-            15_001,
+            simulation_input(15_001),
             "unused-trusted-digest",
             false,
         )
@@ -203,7 +213,7 @@ fn paper_adapter_rejects_limit_price_and_malformed_decision() {
             &malformed,
             &registry,
             1_900_000_001,
-            14_500,
+            simulation_input(14_500),
             "unused-trusted-digest",
             false,
         )
@@ -221,7 +231,7 @@ fn paper_adapter_rejects_incorrect_trusted_digest() {
             &evaluation,
             &registry,
             1_900_000_001,
-            14_500,
+            simulation_input(14_500),
             wrong_digest,
             false,
         )
@@ -239,7 +249,7 @@ fn paper_adapter_rejects_revoked_adapter() {
             &evaluation,
             &registry,
             1_900_000_001,
-            14_500,
+            simulation_input(14_500),
             &trusted_digest,
             true,
         )
@@ -257,7 +267,7 @@ fn paper_scenario_replays_audit_export_and_rejects_tampering() {
             &evaluation,
             &registry,
             1_900_000_001,
-            14_500,
+            simulation_input(14_500),
             &trusted_digest,
             false,
         )
@@ -301,7 +311,7 @@ fn paper_executions_require_equivalent_replay_evidence() {
             &evaluation,
             &registry,
             1_900_000_001,
-            14_500,
+            simulation_input(14_500),
             &trusted_digest,
             false,
         )
@@ -311,7 +321,7 @@ fn paper_executions_require_equivalent_replay_evidence() {
             &evaluation,
             &registry,
             1_900_000_001,
-            14_500,
+            simulation_input(14_500),
             &trusted_digest,
             false,
         )
@@ -331,7 +341,7 @@ fn paper_replay_equivalence_rejects_tampered_audit_evidence() {
             &evaluation,
             &registry,
             1_900_000_001,
-            14_500,
+            simulation_input(14_500),
             &trusted_digest,
             false,
         )

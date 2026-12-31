@@ -8,6 +8,7 @@
 4. Run:
 
 ```sh
+# Operator-only local runtime command; CI validates the underlying image builds.
 kiri compose up --build
 ```
 

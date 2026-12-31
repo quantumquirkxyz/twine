@@ -48,6 +48,7 @@ The checked-in program ID is a development placeholder. Generate and deploy a pr
 Set `JWT_SECRET` (at least 32 random bytes) and `POSTGRES_PASSWORD`, start a Solana local validator with the Twine program deployed, then run:
 
 ```sh
+# Operator-only local runtime command; CI validates the underlying image builds.
 kiri compose up --build
 ```
 

@@ -17,6 +17,16 @@ pub struct SolanaPaperAdapter;
 pub struct PaperExecution {
     pub fill: ExecutionOutcome,
     pub audit: AuditExport,
+    pub simulation: PaperSimulationInput,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaperSimulationInput {
+    pub market_data_identity: String,
+    pub snapshot_id: String,
+    pub snapshot_digest: String,
+    pub assumptions: Vec<(String, String)>,
+    pub price_minor: u64,
 }
 
 impl PaperExecution {
@@ -48,7 +58,9 @@ impl PaperExecution {
                     false,
                 )
                 .is_ok()
-            && self == other
+            && self.fill == other.fill
+            && self.audit == other.audit
+            && self.simulation == other.simulation
     }
 }
 
@@ -69,7 +81,7 @@ impl SolanaPaperAdapter {
         Self
     }
 
-    /// Validate and simulate one approved paper proposal at a supplied quote.
+    /// Validate and simulate one approved paper proposal at a bound quote.
     ///
     /// The adapter deliberately accepts no signer or network client. The
     /// caller must first obtain the `PipelineEvaluation` from the policy,
@@ -79,7 +91,7 @@ impl SolanaPaperAdapter {
         evaluation: &PipelineEvaluation,
         registry: &NonceRegistry,
         now_epoch_seconds: u64,
-        price_minor: u64,
+        simulation: PaperSimulationInput,
         trusted_export_digest: &str,
         currently_revoked: bool,
     ) -> Result<PaperExecution, PaperAdapterError> {
@@ -112,14 +124,24 @@ impl SolanaPaperAdapter {
         if order.instrument != "SOL/USDC" {
             return Err(PaperAdapterError::InstrumentMismatch);
         }
-        if price_minor == 0 {
+        if simulation.price_minor == 0
+            || simulation.market_data_identity.is_empty()
+            || simulation.snapshot_id.is_empty()
+            || simulation.snapshot_digest.is_empty()
+            || simulation
+                .assumptions
+                .iter()
+                .any(|(name, value)| name.is_empty() || value.is_empty())
+            || simulation.snapshot_id != evaluation.proposal.command.scope.snapshot_id
+            || simulation.snapshot_digest != evaluation.proposal.command.input_snapshot_digest
+        {
             return Err(PaperAdapterError::PriceUnavailable);
         }
         if order
             .limit_price_minor
             .is_some_and(|limit| match order.side {
-                OrderSide::Buy => price_minor > limit,
-                OrderSide::Sell => price_minor < limit,
+                OrderSide::Buy => simulation.price_minor > limit,
+                OrderSide::Sell => simulation.price_minor < limit,
             })
         {
             return Err(PaperAdapterError::LimitPriceExceeded);
@@ -127,7 +149,7 @@ impl SolanaPaperAdapter {
 
         let fill = ExecutionOutcome {
             filled_quantity: order.quantity,
-            average_price_minor: Some(price_minor),
+            average_price_minor: Some(simulation.price_minor),
         };
         let acceptance = evaluation.audit_event("paper-command-accepted");
         let execution = AuditEvent {
@@ -177,6 +199,10 @@ impl SolanaPaperAdapter {
             )
             .map_err(|_| PaperAdapterError::InvalidAudit)?;
 
-        Ok(PaperExecution { fill, audit })
+        Ok(PaperExecution {
+            fill,
+            audit,
+            simulation,
+        })
     }
 }
