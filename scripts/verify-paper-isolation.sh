@@ -27,15 +27,22 @@ if ! command -v "$runtime" >/dev/null 2>&1 || ! "$runtime" info >/dev/null 2>&1;
   printf '%s\n' "paper runtime egress smoke test: unavailable" >&2
   exit 1
 fi
-TWINE_PAPER_IMAGE="${TWINE_PAPER_IMAGE:-paper-runner@sha256:0000000000000000000000000000000000000000000000000000000000000000}" \
-TWINE_TRUSTED_AUDIT_DIGEST="${TWINE_TRUSTED_AUDIT_DIGEST:-fixture-digest}" \
-  "$runtime" compose -f "$profile" config >/dev/null
-if "$runtime" run --rm --network none alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab \
-      sh -c '! wget -q -T 2 -O /dev/null http://example.com'; then
-  printf '%s\n' "paper runtime egress smoke test: pass"
-else
-  printf '%s\n' "paper runtime egress smoke test: fail" >&2
+ : "${TWINE_PAPER_IMAGE:?TWINE_PAPER_IMAGE must name the reviewed paper runner image}"
+ : "${TWINE_TRUSTED_AUDIT_DIGEST:?TWINE_TRUSTED_AUDIT_DIGEST must identify trusted audit data}"
+ [[ "$TWINE_PAPER_IMAGE" == *@sha256:* ]] || {
+  printf '%s\n' "TWINE_PAPER_IMAGE must be pinned by digest" >&2
   exit 1
-fi
+}
+export TWINE_PAPER_IMAGE TWINE_TRUSTED_AUDIT_DIGEST
+"$runtime" compose -f "$profile" config >/dev/null
+container="paper-paper-runner-1"
+"$runtime" compose -f "$profile" create paper-runner >/dev/null
+trap '"$runtime" rm -f "$container" >/dev/null 2>&1 || true' EXIT
+network_mode="$("$runtime" inspect -f '{{.HostConfig.NetworkMode}}' "$container")"
+[[ "$network_mode" == "none" ]] || {
+  printf '%s\n' "paper runner network mode is not none" >&2
+  exit 1
+}
+printf '%s\n' "paper runtime isolation smoke test: pass"
 
 printf '%s\n' "paper deployment isolation profile: pass"

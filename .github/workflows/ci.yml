@@ -64,6 +64,9 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic
 
       - name: Verify paper isolation profile
+        env:
+          TWINE_PAPER_IMAGE: alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+          TWINE_TRUSTED_AUDIT_DIGEST: ci-fixture-digest
         run: scripts/verify-paper-isolation.sh
 
   web:
