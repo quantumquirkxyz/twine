@@ -216,7 +216,7 @@ prove both command-level rejection and deployment-level isolation. No planning
 or implementation issue enables live-funds authority by itself.
 
 The concrete keyless paper execution seam is
-[`twine_core::SolanaPaperAdapter`](docs/API.md#solana-paper-execution-adapter):
+[`twine_core::SolanaPaperAdapter`](API.md#solana-paper-execution-adapter):
 it consumes an already evaluated paper `PipelineEvaluation`, revalidates the
 proposal and decision against a store-trusted audit digest and current
 revocation state, simulates a bounded fill, and emits a two-event audit export.
