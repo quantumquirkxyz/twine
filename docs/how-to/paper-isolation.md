@@ -10,7 +10,7 @@ The paper scenario is intentionally isolated at two boundaries:
    credentials. The paper runtime may receive fixture data and a trusted audit
    digest only.
 
-The deployment profile in `deploy/paper/docker-compose.yml` is the concrete
+The Kiri deployment profile in `deploy/paper/docker-compose.yml` is the concrete
 network-isolation boundary. The checked-in contract test
 `crates/twine-core/tests/paper_adapter.rs::paper_scenario_replays_audit_export_and_rejects_tampering`
 proves the end-to-end scenario: the evaluated proposal is simulated, its audit

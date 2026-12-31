@@ -48,7 +48,7 @@ The checked-in program ID is a development placeholder. Generate and deploy a pr
 Set `JWT_SECRET` (at least 32 random bytes) and `POSTGRES_PASSWORD`, start a Solana local validator with the Twine program deployed, then run:
 
 ```sh
-docker compose up --build
+kiri compose up --build
 ```
 
 Compose starts PostgreSQL, the confirmed-event indexer, and the API. The indexer and API apply the same versioned SQL migrations. Configure `TWINE_RPC_URL`, `TWINE_PROGRAM_ID`, `TWINE_CLUSTER`, and optionally `TWINE_INDEXER_START_SLOT` in the environment. The checked-in program address is only a Localnet placeholder; deploy the program locally before sending transactions.

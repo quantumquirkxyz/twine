@@ -1,6 +1,6 @@
 # Deployment
 
-## Local API with Docker
+## Local API with Kiri
 
 1. Copy `.env.example` to `.env`.
 2. Set `JWT_SECRET` to a cryptographically random secret of at least 32 bytes.
@@ -8,7 +8,7 @@
 4. Run:
 
 ```sh
-docker compose up --build
+kiri compose up --build
 ```
 
 The API listens on port 3000 inside the container. The default compose mapping exposes it on host port 3000; override `TWINE_API_PORT` if needed.
