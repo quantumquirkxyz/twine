@@ -1,6 +1,6 @@
 use twine_core::{
     AcceptanceEvidence, AuditEvent, AuditExport, AuthorizationGrant, CapabilityGrant, Command,
-    CommandEnvelope, CommandScope, DecisionPipeline, ExecutionMode, ExecutionOutcome, Event,
+    CommandEnvelope, CommandScope, DecisionPipeline, Event, ExecutionMode, ExecutionOutcome,
     NonceRegistry, OrderSide, PolicyDecision, RiskDecision, SubmitOrder, SupportedVersions,
     ValidationContext, CURRENT_SCHEMA_VERSION,
 };
@@ -94,7 +94,14 @@ fn approved_solana_paper_proposal_produces_simulated_fill_and_audit() {
     let trusted_digest = expected.computed_export_digest();
 
     let result = twine_core::SolanaPaperAdapter::new()
-        .execute(&evaluation, &registry, 1_900_000_001, 14_500, &trusted_digest, false)
+        .execute(
+            &evaluation,
+            &registry,
+            1_900_000_001,
+            14_500,
+            &trusted_digest,
+            false,
+        )
         .expect("approved paper proposal should execute");
 
     assert_eq!(result.fill.filled_quantity, 3);
@@ -107,7 +114,10 @@ fn approved_solana_paper_proposal_produces_simulated_fill_and_audit() {
 /// Independently reconstructs the audit export the adapter is expected to emit,
 /// so the test supplies a store-trusted digest rather than trusting the
 /// adapter's own embedded digest.
-fn expected_paper_audit(evaluation: &twine_core::PipelineEvaluation, price_minor: u64) -> AuditExport {
+fn expected_paper_audit(
+    evaluation: &twine_core::PipelineEvaluation,
+    price_minor: u64,
+) -> AuditExport {
     let acceptance = evaluation.audit_event("paper-command-accepted");
     let fill = ExecutionOutcome {
         filled_quantity: 3,
@@ -158,7 +168,14 @@ fn paper_adapter_rejects_live_mode_without_credentials_or_network() {
     evaluation.proposal.command.scope.mode = ExecutionMode::Backtest;
 
     let error = twine_core::SolanaPaperAdapter::new()
-        .execute(&evaluation, &registry, 1_900_000_001, 14_500, "unused-trusted-digest", false)
+        .execute(
+            &evaluation,
+            &registry,
+            1_900_000_001,
+            14_500,
+            "unused-trusted-digest",
+            false,
+        )
         .expect_err("paper adapter must reject non-paper mode");
 
     assert_eq!(error, twine_core::PaperAdapterError::WrongExecutionMode);
@@ -168,14 +185,28 @@ fn paper_adapter_rejects_live_mode_without_credentials_or_network() {
 fn paper_adapter_rejects_limit_price_and_malformed_decision() {
     let (evaluation, registry) = approved_evaluation();
     let error = twine_core::SolanaPaperAdapter::new()
-        .execute(&evaluation, &registry, 1_900_000_001, 15_001, "unused-trusted-digest", false)
+        .execute(
+            &evaluation,
+            &registry,
+            1_900_000_001,
+            15_001,
+            "unused-trusted-digest",
+            false,
+        )
         .expect_err("fill above a buy limit must be rejected");
     assert_eq!(error, twine_core::PaperAdapterError::LimitPriceExceeded);
 
     let mut malformed = evaluation;
     malformed.proposal.command.command_digest = "tampered".to_owned();
     let error = twine_core::SolanaPaperAdapter::new()
-        .execute(&malformed, &registry, 1_900_000_001, 14_500, "unused-trusted-digest", false)
+        .execute(
+            &malformed,
+            &registry,
+            1_900_000_001,
+            14_500,
+            "unused-trusted-digest",
+            false,
+        )
         .expect_err("tampered proposals must fail closed");
     assert_eq!(error, twine_core::PaperAdapterError::InvalidProposal);
 }
