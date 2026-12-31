@@ -5,7 +5,14 @@
 The `twine-core::experiment` module is the input boundary for backtest and
 paper research runs. It binds provenance, clocks, seeds, integer costs, and
 canonical assumptions without loading data or executing strategies. Runners
-remain responsible for replay, leakage, and ordering gates.
+ remain responsible for replay, leakage, and ordering gates.
+
+`twine_core::backtest::BacktestRunner` is the highest seam for this execution.
+It validates bounded snapshots, rejects stale, invalid, out-of-clock,
+out-of-order, duplicate, and incomplete-cadence bars, and gives strategies only
+the current prefix. Results retain provenance, clock, seed, costs, assumptions,
+and explicit leakage/order checks. The runner is backtest-only and has no
+venue-command or live-funds authority.
 
 ## System context
 

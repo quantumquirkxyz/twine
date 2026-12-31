@@ -68,6 +68,25 @@ strategy execution, leakage/order gates, and result production belong to the
 backtest runner. The contract's mode is limited to the existing `backtest` and
 `paper` enum variants, so it introduces no live-funds authority.
 
+## Replayable backtest runner
+
+`twine_core::backtest::BacktestRunner` is the highest-seam runner for
+`ExecutionMode::Backtest`. It verifies the experiment input, binds a supplied
+`DataSnapshot` to its snapshot ID, digest, and required cadence, rejects empty, stale, out-of-clock,
+out-of-order, duplicate, zero-price, and over-limit bars, then calls a `Strategy`
+once per bar. A strategy receives only the current bar, the fixed randomness
+seed, and the prefix ending at that bar; future bars are never exposed through
+the runner. The required cadence rejects missing bars. Callers with an adapter
+fixture digest as an argument to `run`; the digest is checked against experiment
+provenance before execution.
+
+Each action is filled at the current bar's integer price and receives the
+experiment's integer commission, slippage, and fixed costs. `BacktestResult`
+contains the input and snapshot identities, embedded clock/seed/cost/assumption/
+provenance metadata, fills, explicit ordering/leakage checks, and a deterministic
+output digest. Snapshots, actions, and fills have explicit resource bounds. The
+runner does not submit venue commands or grant live-funds authority.
+
 ## Wallet authentication
 
 1. Send `POST /v1/auth/challenge` with `{"wallet":"<base58-pubkey>"}`.
