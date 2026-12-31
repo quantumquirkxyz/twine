@@ -2,7 +2,7 @@
   "status": "partial",
   "issue": 58,
   "branch": "feat/issue-58-verify-paper-scenarios-isolation",
-  "fixedPoint": "main...HEAD (resolve current PR head before review)",
+  "fixedPoint": "refs/pull/73/head",
   "canonicalStatus": "partial",
   "acceptanceCriteriaMet": false,
   "validation": {
@@ -12,11 +12,22 @@
       "git diff --check"
     ],
     "blocked": [
-      {"command":"cargo test -p twine-core --test paper_adapter --locked", "reason":"cargo unavailable locally; CI is independent verifier"},
-      {"command":"cargo test --workspace --all-targets --locked", "reason":"cargo unavailable locally; CI is independent verifier"}
+      {
+        "command": "cargo test -p twine-core --test paper_adapter --locked",
+        "reason": "cargo unavailable locally; CI is independent verifier"
+      },
+      {
+        "command": "cargo test --workspace --all-targets --locked",
+        "reason": "cargo unavailable locally; CI is independent verifier"
+      }
     ]
   },
-  "qualityGateResults": {"gateIde":"blocked", "gatePreCommit":"blocked", "gateCi":"pending"},
-  "evidence": "The isolation script renders and exercises the Compose paper-runner service with network_mode none and fails closed when the egress probe is unavailable.",
-  "nextConsumer": "review-pr"
+  "qualityGateResults": {
+    "gateIde": "blocked",
+    "gatePreCommit": "blocked",
+    "gateCi": "pending"
+  },
+  "evidence": "Kiri isolation checks pass locally; Rust and CI evidence remain pending and are not claimed as passed.",
+  "nextConsumer": "gate-ci",
+  "revisionFence": "refs/pull/73/head"
 }
