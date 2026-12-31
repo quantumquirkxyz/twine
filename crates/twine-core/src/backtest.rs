@@ -224,13 +224,13 @@ impl BacktestRunner {
         if input.mode != ExecutionMode::Backtest {
             return Err(BacktestError::UnsupportedMode { mode: input.mode });
         }
-        Self::validate_snapshot(input, snapshot)?;
         if snapshot.bars.len() > MAX_SNAPSHOT_BARS {
             return Err(BacktestError::ResourceLimitExceeded {
                 resource: "bars",
                 limit: MAX_SNAPSHOT_BARS,
             });
         }
+        Self::validate_snapshot(input, snapshot)?;
 
         let mut fills = Vec::new();
         for (index, bar) in snapshot.bars.iter().enumerate() {
