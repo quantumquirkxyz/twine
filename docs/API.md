@@ -99,9 +99,11 @@ whose scope is `ExecutionMode::Paper`, revalidates the proposal and decision,
 checks the supplied `SOL/USDC` quote against the order limit, and returns a
 simulated `ExecutionOutcome` plus a validated two-event `AuditExport`.
 
-The adapter has no wallet, RPC client, credential, or live-adapter selection
-path. Non-paper scopes, mismatched venues, malformed proposals or decisions,
-zero quotes, and limit-price violations fail closed.
+The caller supplies the audit store's trusted export digest and the current
+revocation state; the adapter binds the export to that external digest and fails
+closed when revoked. The adapter itself has no wallet, RPC client, credential,
+or live-adapter selection path. Non-paper scopes, mismatched venues, malformed
+proposals or decisions, zero quotes, and limit-price violations fail closed.
 
 ## Wallet authentication
 
