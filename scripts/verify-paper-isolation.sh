@@ -22,7 +22,7 @@ if sed -E 's#//.*##' "$adapter" | grep -Eiq '(rpc|wallet|keypair|credential|netw
   exit 1
 fi
 
-runtime="${CONTAINER_RUNTIME:-docker}"
+runtime="kiri"
 if ! command -v "$runtime" >/dev/null 2>&1 || ! "$runtime" info >/dev/null 2>&1; then
   printf '%s\n' "paper runtime egress smoke test: unavailable" >&2
   exit 1
