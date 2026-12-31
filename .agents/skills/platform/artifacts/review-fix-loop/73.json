@@ -2,7 +2,7 @@
   "status": "partial",
   "operationId": "review-fix-loop-73-20261231",
   "loopId": "review-fix-loop-73",
-  "fixedPoint": "02eb9c1eb320be358217e7479a588ed8af8f4cdc",
+  "fixedPoint": "3898134975c627a156d62ea75d9bda71c1263b39",
   "revisionFence": "02eb9c1eb320be358217e7479a588ed8af8f4cdc",
   "planDigest": "review-fix-plan-8264457719",
   "reviewPass": 1,
@@ -70,5 +70,7 @@
   "nextConsumer": "review-pr",
   "blockers": [
     "Focused Rust test could not be rerun: cargo is unavailable in the current environment."
-  ]
+  ],
+  "canonicalStatus": "partial",
+  "testsSkipped": []
 }

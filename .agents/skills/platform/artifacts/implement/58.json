@@ -7,7 +7,7 @@
     "scripts/verify-paper-isolation.sh"
   ],
   "validation": {
-    "acceptanceCriteriaMet": true,
+    "acceptanceCriteriaMet": false,
     "commands": [
       "scripts/verify-paper-isolation.sh",
       "git diff --cached --check",
@@ -16,11 +16,11 @@
       "docker compose -f deploy/paper/docker-compose.yml config"
     ],
     "skipped": [],
-    "notes": "Focused, workspace, Anchor host, banking example, web build, Clippy, Kiri image builds, Kiri Compose config, and isolation validation passed.",
+    "notes": "Observed Kiri isolation checks pass. Rust and CI checks are not claimed as passed locally; cargo was unavailable and GitHub CI is the independent verifier.",
     "paperIsolation": "pass via Kiri Compose service egress smoke test",
     "rust": "blocked locally; no passing Rust result claimed"
   },
-  "commitSha": "f85336c653bcc799afea92191680a20082785d0e",
+  "commitSha": "3898134975c627a156d62ea75d9bda71c1263b39",
   "branch": "feat/issue-58-verify-paper-scenarios-isolation",
   "nextConsumer": "review-pr",
   "blockedBy": [],
@@ -28,11 +28,11 @@
   "qualityGateResults": {
     "gateIde": "pass",
     "gatePreCommit": "pass",
-    "gateCi": "pass"
+    "gateCi": "pending"
   },
   "operationId": "implement-issue-58-20261231",
   "dryRun": false,
-  "fixedPoint": "f85336c653bcc799afea92191680a20082785d0e",
+  "fixedPoint": "3898134975c627a156d62ea75d9bda71c1263b39",
   "sourceDigests": {
     "issue": "https://github.com/quantumquirkxyz/twine/issues/58",
     "commit": "02eb9c1eb320be358217e7479a588ed8af8f4cdc",
@@ -141,22 +141,22 @@
     {
       "command": "cargo test -p twine-core --test paper_adapter --locked",
       "result": "blocked",
-      "reason": "cargo unavailable in local environment (exit 127); not independently rerun"
+      "reason": "cargo unavailable locally (exit 127)"
     },
     {
       "command": "DATABASE_URL=postgres://twine:twine@localhost:5432/twine cargo test --workspace --all-targets --locked",
       "result": "blocked",
-      "reason": "cargo unavailable in local environment (exit 127); not independently rerun"
+      "reason": "cargo unavailable locally (exit 127)"
     },
     {
       "command": "cargo test --manifest-path programs/Cargo.toml --workspace --locked",
       "result": "blocked",
-      "reason": "cargo unavailable in local environment (exit 127); not independently rerun"
+      "reason": "cargo unavailable locally (exit 127)"
     },
     {
       "command": "cargo test --manifest-path examples/banking_system/Cargo.toml",
       "result": "blocked",
-      "reason": "cargo unavailable in local environment (exit 127); not independently rerun"
+      "reason": "cargo unavailable locally (exit 127)"
     },
     {
       "command": "npm run build",
@@ -165,7 +165,7 @@
     {
       "command": "cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic",
       "result": "blocked",
-      "reason": "cargo unavailable in local environment (exit 127); not independently rerun"
+      "reason": "cargo unavailable locally (exit 127)"
     },
     {
       "command": "kiri build --file Dockerfile --tag twine-api:ci . && kiri build --file apps/twine-indexer/Dockerfile --tag twine-indexer:ci . && kiri build --file apps/twine-web/Dockerfile --tag twine-web:ci .",
@@ -209,7 +209,7 @@
   },
   "independentVerifier": {
     "identity": "kiri-and-rust-gates",
-    "result": "pass",
+    "result": "partial; awaiting CI",
     "scope": "exact commit and changed-file set"
   },
   "approvals": {
