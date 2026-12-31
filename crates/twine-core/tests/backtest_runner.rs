@@ -56,17 +56,23 @@ fn input(snapshot: &DataSnapshot) -> ExperimentInput {
 struct BuyOnFirstBar;
 
 impl Strategy for BuyOnFirstBar {
-    fn on_bar(&mut self, context: StrategyContext<'_>) -> Result<Vec<StrategyAction>, String> {
+    fn on_bar(
+        &mut self,
+        context: StrategyContext<'_>,
+    ) -> Result<Box<dyn Iterator<Item = StrategyAction> + '_>, String> {
         assert_eq!(context.visible_bars.last().unwrap(), context.bar);
         assert!(context.visible_bars.len() <= 2);
         if context.visible_bars.len() == 1 {
-            Ok(vec![StrategyAction {
-                instrument: context.bar.instrument.clone(),
-                side: OrderSide::Buy,
-                quantity: 2,
-            }])
+            Ok(Box::new(
+                vec![StrategyAction {
+                    instrument: context.bar.instrument.clone(),
+                    side: OrderSide::Buy,
+                    quantity: 2,
+                }]
+                .into_iter(),
+            ))
         } else {
-            Ok(Vec::new())
+            Ok(Box::new(std::iter::empty()))
         }
     }
 }
@@ -134,7 +140,10 @@ fn out_of_order_and_duplicate_bars_fail_closed() {
 fn future_bars_are_not_visible_to_strategy() {
     struct VisibilityProbe;
     impl Strategy for VisibilityProbe {
-        fn on_bar(&mut self, context: StrategyContext<'_>) -> Result<Vec<StrategyAction>, String> {
+        fn on_bar(
+            &mut self,
+            context: StrategyContext<'_>,
+        ) -> Result<Box<dyn Iterator<Item = StrategyAction> + '_>, String> {
             if context
                 .visible_bars
                 .iter()
@@ -142,7 +151,7 @@ fn future_bars_are_not_visible_to_strategy() {
             {
                 return Err("future bar leaked".to_owned());
             }
-            Ok(Vec::new())
+            Ok(Box::new(std::iter::empty()))
         }
     }
 
