@@ -1,0 +1,92 @@
+{
+  "status": "partial",
+  "changes": [
+    "Added PaperExecution::equivalent_to to validate both trusted audit exports at one replay point before strict comparison.",
+    "Added passing regression coverage for equivalent paper replays and tampered audit evidence.",
+    "Committed each minimal change independently on the dedicated issue branch."
+  ],
+  "validation": {
+    "acceptanceCriteriaMet": true,
+    "commands": [
+      "cargo fmt --all -- --check",
+      "cargo test -p twine-core --all-targets --locked",
+      "cargo test --workspace --all-targets --locked with DATABASE_URL=postgres://twine:twine@127.0.0.1:5432/twine",
+      "cargo test --manifest-path programs/Cargo.toml --workspace --locked",
+      "cargo test --manifest-path examples/banking_system/Cargo.toml",
+      "npm ci --no-audit --no-fund && npm run build in apps/twine-web",
+      "scripts/verify-paper-isolation.sh",
+      "cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic"
+    ],
+    "skipped": [
+      "Kiri API and indexer image build commands were interrupted by the execution window before completion; no source-related error was reported.",
+      "Kiri web image build passed."
+    ],
+    "notes": "The implementation slice is validated. Full workspace tests pass with the disposable PostgreSQL listener. Kiri isolation and web image checks pass; API and indexer image builds need CI completion."
+  },
+  "commitSha": "b81ee67498db692c60631e893e75cd9047e1901e",
+  "branch": "feat/issue-48-solana-paper-trading-vertical-slice",
+  "nextConsumer": "publish-open-pr",
+  "blockedBy": [
+    "Kiri API and indexer image builds were interrupted before completion; rerun gate-ci in CI before publication."
+  ],
+  "riskRemaining": "No live-funds authority was added. Existing workspace warnings remain; API and indexer Kiri image builds need CI completion.",
+  "qualityGateResults": {
+    "gateIde": "pass",
+    "gatePreCommit": "pass",
+    "gateCi": "skipped"
+  },
+  "schemaVersion": "1.0",
+  "artifactType": "ImplementArtifact",
+  "artifactId": "implement-issue-48",
+  "operationId": "implement-issue-48-20261231",
+  "canonicalStatus": "partial",
+  "dryRun": false,
+  "fixedPoint": {
+    "repository": "quantumquirkxyz/twine",
+    "branch": "feat/issue-48-solana-paper-trading-vertical-slice",
+    "commit": "b81ee67498db692c60631e893e75cd9047e1901e"
+  },
+  "sourceDigests": {
+    "issue": "sha256:b2229e5e1794e454b0cebe975e4637efc465399136ea70ce334f86272587f03e",
+    "requirements": "sha256:e9eb77cf819ba2a40d6db06e6e03806cdacae2a15f9e414eee207fac50fc5d00",
+    "preflight": "sha256:5542ef2fd946c43df4ccdf8999e747007804866214a7556633f37ea408d7bc79",
+    "ticketPublication": "sha256:823a71fb450681e79445521be943d908689ff360d2913565f974fbea1843407d"
+  },
+  "changedFiles": [
+    "crates/twine-core/src/paper.rs",
+    "crates/twine-core/tests/paper_adapter.rs"
+  ],
+  "commits": [
+    "79b565b test(core): define paper replay equivalence",
+    "8ec7585 feat(core): verify paper replay equivalence",
+    "c56ae21 test(core): reject tampered paper replay evidence",
+    "b81ee67 style(core): format paper replay assertion"
+  ],
+  "tests": {
+    "run": [
+      "twine-core: 36 unit tests + 40 integration tests passed",
+      "workspace Rust tests passed with PostgreSQL",
+      "Anchor host tests passed",
+      "banking example tests passed",
+      "web production build passed",
+      "paper deployment isolation passed"
+    ],
+    "skipped": [
+      {"name": "Kiri API and indexer image builds", "reason": "execution window interrupted the build before completion"}
+    ],
+    "coverage": {"denominator": null, "result": "not measured"},
+    "mutationEvidence": "Regression test mutates audit event identity and equivalence rejects it; no mutation framework run.",
+    "securityEvidence": "Existing paper isolation and keyless-boundary tests pass; tampered trusted audit evidence is rejected.",
+    "performanceEvidence": "not measured; change is a bounded in-memory comparison and audit validation."
+  },
+  "independentVerifier": {
+    "identity": "not-assigned",
+    "result": "not-run; branch is ready for independent CI/review verification"
+  },
+  "approvals": [],
+  "blockers": [
+    "gate-ci container image stage requires CI or a repaired local apt trust environment."
+  ],
+  "createdAt": "2026-12-31T22:20:00Z",
+  "nextConsumerReason": "publish-open-pr after gate-ci and independent fixed-point verification pass."
+}
