@@ -179,3 +179,36 @@ fn missing_cadence_is_rejected() {
         })
     ));
 }
+
+#[test]
+fn missing_cadence_is_rejected_per_instrument_when_bars_are_interleaved() {
+    let data = DataSnapshot::new(
+        "bars-interleaved-gap",
+        vec![
+            MarketBar {
+                epoch_seconds: 100,
+                instrument: "BTC".to_owned(),
+                price_minor: 10_000,
+            },
+            MarketBar {
+                epoch_seconds: 100,
+                instrument: "ETH".to_owned(),
+                price_minor: 2_000,
+            },
+            MarketBar {
+                epoch_seconds: 200,
+                instrument: "BTC".to_owned(),
+                price_minor: 10_100,
+            },
+        ],
+    )
+    .with_cadence(50);
+    let experiment = input(&data);
+    assert!(matches!(
+        BacktestRunner::run(&experiment, &data, &mut BuyOnFirstBar),
+        Err(BacktestError::InvalidBar {
+            reason: "missing bar cadence",
+            ..
+        })
+    ));
+}
