@@ -519,6 +519,43 @@ fn decision_pipeline_fixture_keeps_scope_bound_grants() {
     assert_eq!(fixture.authorization.venue, fixture.command.scope.venue);
 }
 
+fn execution_audit_event(acceptance: &AuditEvent) -> AuditEvent {
+    AuditEvent {
+        schema_version: acceptance.schema_version,
+        sequence: 2,
+        event_id: format!("{}:execution", acceptance.event_id),
+        proposal_id: acceptance.proposal_id.clone(),
+        decision_id: acceptance.decision_id.clone(),
+        command_id: acceptance.command_id.clone(),
+        correlation_id: acceptance.correlation_id.clone(),
+        scope: acceptance.scope.clone(),
+        nonce: acceptance.nonce,
+        command_digest: acceptance.command_digest.clone(),
+        input_snapshot_digest: acceptance.input_snapshot_digest.clone(),
+        preceding_acceptance: Some(AcceptanceEvidence {
+            schema_version: acceptance.schema_version,
+            event_id: acceptance.event_id.clone(),
+            proposal_id: acceptance.proposal_id.clone(),
+            decision_id: acceptance.decision_id.clone(),
+            command_id: acceptance.command_id.clone(),
+            correlation_id: acceptance.correlation_id.clone(),
+            scope: acceptance.scope.clone(),
+            nonce: acceptance.nonce,
+            command_digest: acceptance.command_digest.clone(),
+            input_snapshot_digest: acceptance.input_snapshot_digest.clone(),
+        }),
+        event: Event::ExecutionCompleted {
+            schema_version: acceptance.schema_version,
+            command_id: acceptance.command_id.clone(),
+            correlation_id: acceptance.correlation_id.clone(),
+            outcome: twine_core::ExecutionOutcome {
+                filled_quantity: 1,
+                average_price_minor: Some(14_000),
+            },
+        },
+    }
+}
+
 #[test]
 fn audit_export_replays_and_rejects_tampering() {
     let fixture = pipeline_fixture();
@@ -529,7 +566,8 @@ fn audit_export_replays_and_rejects_tampering() {
         "decision-export",
     );
     let acceptance = result.audit_event("event-export");
-    let execution = AuditEvent {
+    let execution = execution_audit_event(&acceptance);
+    /* let execution = AuditEvent {
         schema_version: acceptance.schema_version,
         sequence: 2,
         event_id: "event-export:execution".to_owned(),
@@ -562,7 +600,7 @@ fn audit_export_replays_and_rejects_tampering() {
                 average_price_minor: Some(14_000),
             },
         },
-    };
+    }; */
     let export = AuditExport::new(
         "export-integration",
         result.proposal.clone(),
@@ -693,11 +731,12 @@ fn audit_export_rejects_expired_approved_decisions() {
         "decision-export-expired",
     );
     let audit = result.audit_event("event-export-expired");
+    let execution = execution_audit_event(&audit);
     let export = AuditExport::new(
         "export-expired",
         result.proposal,
         result.decision,
-        vec![audit],
+        vec![audit, execution],
     );
 
     assert_eq!(
@@ -722,11 +761,12 @@ fn audit_export_rejects_revocation_after_approval() {
         "decision-export-revoked",
     );
     let audit = result.audit_event("event-export-revoked");
+    let execution = execution_audit_event(&audit);
     let export = AuditExport::new(
         "export-revoked",
         result.proposal,
         result.decision,
-        vec![audit],
+        vec![audit, execution],
     );
 
     assert_eq!(
@@ -748,5 +788,34 @@ fn audit_export_rejects_revocation_after_approval() {
             true,
         ),
         Err(RejectionReason::Revoked)
+    );
+}
+
+#[test]
+fn audit_export_rejects_truncated_approved_history() {
+    let fixture = pipeline_fixture();
+    let result = evaluate_pipeline(
+        &fixture,
+        fixture.context(),
+        "proposal-export-truncated",
+        "decision-export-truncated",
+    );
+    let audit = result.audit_event("event-export-truncated");
+    let export = AuditExport::new(
+        "export-truncated",
+        result.proposal,
+        result.decision,
+        vec![audit],
+    );
+
+    assert_eq!(
+        export.validate(
+            SupportedVersions::CURRENT,
+            1_800_000_000,
+            &fixture.registry,
+            &export.export_digest,
+            false,
+        ),
+        Err(RejectionReason::MalformedCommand)
     );
 }

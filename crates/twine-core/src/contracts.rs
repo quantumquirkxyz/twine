@@ -1693,6 +1693,13 @@ impl AuditExport {
         if currently_revoked {
             return Err(RejectionReason::Revoked);
         }
+        let expected_event_count = match self.decision.outcome {
+            DecisionOutcome::Approved => 2,
+            DecisionOutcome::Rejected { .. } => 1,
+        };
+        if self.events.len() != expected_event_count {
+            return Err(RejectionReason::MalformedCommand);
+        }
         if matches!(self.decision.outcome, DecisionOutcome::Approved)
             && self.decision.expires_at_epoch_seconds <= now_epoch_seconds
         {
