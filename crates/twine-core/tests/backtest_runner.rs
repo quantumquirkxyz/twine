@@ -57,7 +57,7 @@ struct BuyOnFirstBar;
 
 impl Strategy for BuyOnFirstBar {
     fn on_bar(
-        &mut self,
+        &self,
         context: StrategyContext<'_>,
     ) -> Result<Box<dyn Iterator<Item = StrategyAction> + '_>, String> {
         assert_eq!(context.visible_bars.last().unwrap(), context.bar);
@@ -141,7 +141,7 @@ fn future_bars_are_not_visible_to_strategy() {
     struct VisibilityProbe;
     impl Strategy for VisibilityProbe {
         fn on_bar(
-            &mut self,
+            &self,
             context: StrategyContext<'_>,
         ) -> Result<Box<dyn Iterator<Item = StrategyAction> + '_>, String> {
             if context
