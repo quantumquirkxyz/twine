@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::fmt;
 
 use crate::contracts::{ExecutionMode, OrderSide};
@@ -340,6 +341,7 @@ impl BacktestRunner {
             return Err(BacktestError::EmptySnapshot);
         }
         let mut previous: Option<&MarketBar> = None;
+        let mut previous_by_instrument: HashMap<&str, u64> = HashMap::new();
         for (index, bar) in snapshot.bars.iter().enumerate() {
             if bar.instrument.is_empty() {
                 return Err(BacktestError::InvalidBar {
@@ -373,15 +375,20 @@ impl BacktestRunner {
                     return Err(BacktestError::DuplicateBar { bar: bar.clone() });
                 }
                 if let Some(cadence) = snapshot.cadence_seconds {
-                    if bar.instrument == previous.instrument
-                        && bar.epoch_seconds != previous.epoch_seconds.saturating_add(cadence)
+                    if let Some(previous_epoch) =
+                        previous_by_instrument.get(bar.instrument.as_str())
                     {
-                        return Err(BacktestError::InvalidBar {
-                            index,
-                            reason: "missing bar cadence",
-                        });
+                        if bar.epoch_seconds != previous_epoch.saturating_add(cadence) {
+                            return Err(BacktestError::InvalidBar {
+                                index,
+                                reason: "missing bar cadence",
+                            });
+                        }
                     }
                 }
+            }
+            if snapshot.cadence_seconds.is_some() {
+                previous_by_instrument.insert(&bar.instrument, bar.epoch_seconds);
             }
             previous = Some(bar);
         }
