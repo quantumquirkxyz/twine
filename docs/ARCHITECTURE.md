@@ -11,7 +11,9 @@ canonical assumptions without loading data or executing strategies. Runners
 It validates bounded snapshots, rejects stale, invalid, out-of-clock,
 out-of-order, duplicate, and incomplete-cadence bars, and gives strategies only
 the current prefix. Results retain provenance, clock, seed, costs, assumptions,
-and explicit leakage/order checks. The runner is backtest-only and has no
+and explicit leakage/order checks. `BacktestResult::equivalent_to` is the strict
+replay-equivalence rule: both outputs must validate and match every versioned
+field, including the canonical digest. The runner is backtest-only and has no
 venue-command or live-funds authority.
 
 ## System context
