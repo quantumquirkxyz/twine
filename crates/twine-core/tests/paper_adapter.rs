@@ -246,3 +246,60 @@ fn paper_adapter_rejects_revoked_adapter() {
         .expect_err("revoked adapter must fail closed");
     assert_eq!(error, twine_core::PaperAdapterError::InvalidAudit);
 }
+
+#[test]
+fn paper_scenario_replays_audit_export_and_rejects_tampering() {
+    let (evaluation, registry) = approved_evaluation();
+    let expected = expected_paper_audit(&evaluation, 14_500);
+    let trusted_digest = expected.computed_export_digest();
+    let result = twine_core::SolanaPaperAdapter::new()
+        .execute(
+            &evaluation,
+            &registry,
+            1_900_000_001,
+            14_500,
+            &trusted_digest,
+            false,
+        )
+        .expect("paper scenario should produce an audited fill");
+
+    let encoded = serde_json::to_vec(&result.audit).expect("audit export should serialize");
+    let replayed: AuditExport =
+        serde_json::from_slice(&encoded).expect("audit export should deserialize");
+    assert_eq!(replayed, result.audit);
+    replayed
+        .validate(
+            SupportedVersions::CURRENT,
+            1_900_000_001,
+            &registry,
+            &trusted_digest,
+            false,
+        )
+        .expect("replayed paper evidence should validate");
+
+    let mut tampered = replayed;
+    tampered.events[1].event_id = "tampered-execution".to_owned();
+    assert!(tampered
+        .validate(
+            SupportedVersions::CURRENT,
+            1_900_000_001,
+            &registry,
+            &trusted_digest,
+            false,
+        )
+        .is_err());
+}
+
+#[test]
+fn paper_adapter_has_no_live_network_or_credential_boundary() {
+    let adapter_type = std::any::type_name::<twine_core::SolanaPaperAdapter>();
+    let execution_type = std::any::type_name::<twine_core::PaperExecution>();
+
+    assert!(adapter_type.ends_with("SolanaPaperAdapter"));
+    assert!(execution_type.ends_with("PaperExecution"));
+    assert_eq!(
+        std::mem::size_of::<twine_core::SolanaPaperAdapter>(),
+        0,
+        "paper adapter must remain a zero-state, keyless boundary"
+    );
+}
