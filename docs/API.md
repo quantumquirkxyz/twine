@@ -50,6 +50,24 @@ check-then-write implementation is not a valid replay boundary.
 The initial contract supports only `backtest` and `paper` modes. It does not
 grant live-funds authority or represent a live execution command.
 
+## Deterministic experiment inputs
+
+The Rust `twine_core::experiment::ExperimentInput` contract identifies a
+research run with a data snapshot digest, configuration digest, code revision,
+adapter-fixture digest, explicit epoch clock, randomness seed, integer cost
+model, and sorted named assumptions. `ExperimentInput::new` computes the
+`input_digest` over every input field except the stored digest; consumers use
+`ExperimentInput::from_json_str` to enforce the bounded JSON input size before
+deserialization, then call `validate` to verify the schema, identities, clock
+ordering, canonical assumptions, and digest.
+
+Invalid versions, missing or oversized identities, invalid clocks, duplicate or
+unordered assumptions, and changed inputs return typed
+`ExperimentInputError` states. The contract records identity only: data loading,
+strategy execution, leakage/order gates, and result production belong to the
+backtest runner. The contract's mode is limited to the existing `backtest` and
+`paper` enum variants, so it introduces no live-funds authority.
+
 ## Wallet authentication
 
 1. Send `POST /v1/auth/challenge` with `{"wallet":"<base58-pubkey>"}`.

@@ -1,5 +1,10 @@
 # Twine
 
+Twine's Rust core includes a versioned deterministic experiment-input contract
+for reproducible backtest and paper research identities. It records provenance,
+clock, seed, integer costs, assumptions, and a digest without granting
+live-funds authority.
+
 Twine is an open-source, Rust-first runtime and control plane for building,
 testing, and deploying auditable AI-assisted trading systems.
 
