@@ -476,9 +476,17 @@ impl BacktestResult {
     }
 
     pub fn validate(&self) -> bool {
+        let fills_are_valid = self.fills.windows(2).all(|pair| {
+            (pair[0].epoch_seconds, &pair[0].instrument)
+                <= (pair[1].epoch_seconds, &pair[1].instrument)
+        }) && self
+            .fills
+            .iter()
+            .all(|fill| !fill.instrument.is_empty() && fill.quantity > 0);
         self.schema_version == BACKTEST_RESULT_SCHEMA_VERSION
             && self.bars_processed <= MAX_SNAPSHOT_BARS as u64
             && self.fills.len() <= MAX_RESULT_FILLS
+            && fills_are_valid
             && self.leakage_checks.future_bars_hidden
             && self.ordering_checks.strictly_ordered
             && self.ordering_checks.duplicate_bars_rejected
