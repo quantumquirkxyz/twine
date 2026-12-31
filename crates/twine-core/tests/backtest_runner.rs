@@ -161,6 +161,11 @@ fn invalid_input_and_schema_versions_fail_closed() {
         BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar),
         Err(BacktestError::InvalidInput(_))
     ));
+
+    let result = BacktestRunner::run(&input(&data), &data, "fixture", &mut BuyOnFirstBar).unwrap();
+    let mut changed_result = result;
+    changed_result.schema_version += 1;
+    assert!(!changed_result.validate());
 }
 
 #[test]
