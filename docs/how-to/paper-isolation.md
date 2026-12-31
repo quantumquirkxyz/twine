@@ -24,7 +24,7 @@ Any future paper runner must preserve the following profile:
 ```yaml
 services:
   paper-runner:
-    image: ${TWINE_PAPER_IMAGE:?Set TWINE_PAPER_IMAGE to a reviewed paper-runner image}
+    image: ${TWINE_PAPER_IMAGE:?Set TWINE_PAPER_IMAGE to a reviewed paper-runner image@sha256:digest}
     network_mode: "none"
     read_only: true
     cap_drop: ["ALL"]
