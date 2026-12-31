@@ -1,8 +1,8 @@
 use twine_core::{
     AcceptanceEvidence, AuditEvent, AuthorizationGrant, CapabilityGrant, Command, CommandEnvelope,
-    CommandScope, DecisionOutcome, Event, ExecutionMode, NonceRegistry, OrderSide, PolicyDecision,
-    Proposal, RiskDecision, SubmitOrder, SupportedVersions, ValidationContext,
-    CURRENT_SCHEMA_VERSION,
+    CommandScope, DecisionOutcome, DecisionPipeline, Event, ExecutionMode, NonceRegistry,
+    OrderSide, PolicyDecision, Proposal, RejectionReason, RiskDecision, SubmitOrder,
+    SupportedVersions, ValidationContext, CURRENT_SCHEMA_VERSION,
 };
 
 fn command() -> CommandEnvelope {
@@ -223,107 +223,298 @@ fn complete_policy_pipeline_replays_deterministically() {
 }
 
 #[test]
-fn rejected_policy_pipeline_produces_auditable_decision() {
-    let command = command();
-    let capability = CapabilityGrant {
-        agent_id: "agent-integration".to_owned(),
-        strategy_id: "strategy-integration".to_owned(),
-        account: "paper-account".to_owned(),
-        venue: "solana-paper".to_owned(),
-        action: "submit_order".to_owned(),
-        expires_at_epoch_seconds: 2_000_000_000,
-        revoked: false,
-    };
-    let authorization = AuthorizationGrant {
-        account: "paper-account".to_owned(),
-        venue: "solana-paper".to_owned(),
-        action: "submit_order".to_owned(),
-        expires_at_epoch_seconds: 2_000_000_000,
-        revoked: false,
-    };
-    let policy = PolicyDecision {
-        decision_id: "policy-rejected".to_owned(),
-        allowed: false,
-        command_digest: command.command_digest.clone(),
-        input_snapshot_digest: command.input_snapshot_digest.clone(),
-        scope: command.scope.clone(),
-        correlation_id: command.correlation_id.clone(),
-        expires_at_epoch_seconds: 2_000_000_000,
-        revoked: false,
-    };
-    let risk = RiskDecision {
-        decision_id: "risk-rejected".to_owned(),
-        allowed: true,
-        command_digest: command.command_digest.clone(),
-        input_snapshot_digest: command.input_snapshot_digest.clone(),
-        scope: command.scope.clone(),
-        correlation_id: command.correlation_id.clone(),
-        expires_at_epoch_seconds: 2_000_000_000,
-        revoked: false,
-    };
-    let context = ValidationContext {
-        now_epoch_seconds: 1_800_000_000,
-        expected_account: "paper-account",
-        expected_venue: "solana-paper",
-        expected_mode: ExecutionMode::Paper,
-        expected_snapshot_digest: "snapshot-digest-integration",
-        expected_command_digest: &command.command_digest,
-        nonce_seen: false,
-        revoked: false,
-        policy: Some(&policy),
-        risk: Some(&risk),
-        capability: Some(&capability),
-        authorization: Some(&authorization),
-    };
-    let registry = NonceRegistry::default();
-    let decision = command.evaluate(
-        SupportedVersions::CURRENT,
-        &context,
-        &registry,
-        "proposal-rejected",
-        "decision-rejected",
+fn decision_pipeline_derives_auditable_acceptance_from_one_input() {
+    let fixture = pipeline_fixture();
+    let result = evaluate_pipeline(
+        &fixture,
+        fixture.context(),
+        "proposal-pipeline",
+        "decision-pipeline",
     );
-    assert_eq!(
-        decision.outcome,
-        DecisionOutcome::Rejected {
-            reason: twine_core::RejectionReason::PolicyDenied
-        }
-    );
-    let proposal = Proposal {
-        schema_version: CURRENT_SCHEMA_VERSION,
-        proposal_id: "proposal-rejected".to_owned(),
-        correlation_id: command.correlation_id.clone(),
-        command,
-    };
-    let audit = AuditEvent {
-        schema_version: CURRENT_SCHEMA_VERSION,
-        sequence: 1,
-        event_id: "event-rejected".to_owned(),
-        proposal_id: proposal.proposal_id.clone(),
-        decision_id: decision.decision_id.clone(),
-        command_id: proposal.command.command_id.clone(),
-        correlation_id: proposal.correlation_id.clone(),
-        scope: proposal.command.scope.clone(),
-        nonce: proposal.command.nonce,
-        command_digest: proposal.command.command_digest.clone(),
-        input_snapshot_digest: proposal.command.input_snapshot_digest.clone(),
-        preceding_acceptance: None,
-        event: Event::CommandRejected {
-            schema_version: CURRENT_SCHEMA_VERSION,
-            command_id: proposal.command.command_id.clone(),
-            correlation_id: proposal.correlation_id.clone(),
-            reason: twine_core::RejectionReason::PolicyDenied,
-        },
-    };
+    let audit = result.audit_event("event-pipeline");
+
+    assert_eq!(result.decision.outcome, DecisionOutcome::Approved);
     assert_eq!(
         audit.validate_against(
             SupportedVersions::CURRENT,
-            &proposal,
-            &decision,
+            &result.proposal,
+            &result.decision,
             1_800_000_000,
             None,
-            &registry
+            &fixture.registry,
         ),
         Ok(())
     );
+    assert_eq!(audit.correlation_id, result.proposal.correlation_id);
+}
+
+struct PipelineFixture {
+    command: CommandEnvelope,
+    policy: PolicyDecision,
+    risk: RiskDecision,
+    capability: CapabilityGrant,
+    authorization: AuthorizationGrant,
+    registry: NonceRegistry,
+}
+
+fn pipeline_fixture() -> PipelineFixture {
+    let command = command();
+    PipelineFixture {
+        policy: PolicyDecision {
+            decision_id: "policy-pipeline".to_owned(),
+            allowed: true,
+            command_digest: command.command_digest.clone(),
+            input_snapshot_digest: command.input_snapshot_digest.clone(),
+            scope: command.scope.clone(),
+            correlation_id: command.correlation_id.clone(),
+            expires_at_epoch_seconds: 2_000_000_000,
+            revoked: false,
+        },
+        risk: RiskDecision {
+            decision_id: "risk-pipeline".to_owned(),
+            allowed: true,
+            command_digest: command.command_digest.clone(),
+            input_snapshot_digest: command.input_snapshot_digest.clone(),
+            scope: command.scope.clone(),
+            correlation_id: command.correlation_id.clone(),
+            expires_at_epoch_seconds: 2_000_000_000,
+            revoked: false,
+        },
+        capability: CapabilityGrant {
+            agent_id: "agent-integration".to_owned(),
+            strategy_id: "strategy-integration".to_owned(),
+            account: "paper-account".to_owned(),
+            venue: "solana-paper".to_owned(),
+            action: "submit_order".to_owned(),
+            expires_at_epoch_seconds: 2_000_000_000,
+            revoked: false,
+        },
+        authorization: AuthorizationGrant {
+            account: "paper-account".to_owned(),
+            venue: "solana-paper".to_owned(),
+            action: "submit_order".to_owned(),
+            expires_at_epoch_seconds: 2_000_000_000,
+            revoked: false,
+        },
+        command,
+        registry: NonceRegistry::default(),
+    }
+}
+
+impl PipelineFixture {
+    fn context(&self) -> ValidationContext<'_> {
+        ValidationContext {
+            now_epoch_seconds: 1_800_000_000,
+            expected_account: "paper-account",
+            expected_venue: "solana-paper",
+            expected_mode: ExecutionMode::Paper,
+            expected_snapshot_digest: "snapshot-digest-integration",
+            expected_command_digest: &self.command.command_digest,
+            nonce_seen: false,
+            revoked: false,
+            policy: Some(&self.policy),
+            risk: Some(&self.risk),
+            capability: Some(&self.capability),
+            authorization: Some(&self.authorization),
+        }
+    }
+}
+
+fn evaluate_pipeline(
+    fixture: &PipelineFixture,
+    context: ValidationContext<'_>,
+    proposal_id: &str,
+    decision_id: &str,
+) -> twine_core::PipelineEvaluation {
+    DecisionPipeline::new(SupportedVersions::CURRENT, context, &fixture.registry).evaluate(
+        fixture.command.clone(),
+        proposal_id,
+        decision_id,
+    )
+}
+
+fn assert_pipeline_rejection(
+    fixture: &PipelineFixture,
+    context: ValidationContext<'_>,
+    expected: RejectionReason,
+    validation_now: u64,
+) {
+    let result = evaluate_pipeline(fixture, context, "proposal-rejected", "decision-rejected");
+    let audit = result.audit_event("event-rejected");
+    assert_eq!(
+        result.decision.outcome,
+        DecisionOutcome::Rejected {
+            reason: expected.clone(),
+        }
+    );
+    assert_eq!(
+        audit.validate_against(
+            SupportedVersions::CURRENT,
+            &result.proposal,
+            &result.decision,
+            validation_now,
+            None,
+            &fixture.registry,
+        ),
+        Ok(())
+    );
+}
+
+#[test]
+fn decision_pipeline_fails_closed_for_integrity_and_authority_failures() {
+    let fixture = pipeline_fixture();
+
+    let mut context = fixture.context();
+    context.now_epoch_seconds = 1_900_000_000;
+    assert_pipeline_rejection(&fixture, context, RejectionReason::Expired, 1_900_000_000);
+
+    let mut context = fixture.context();
+    context.revoked = true;
+    assert_pipeline_rejection(&fixture, context, RejectionReason::Revoked, 1_800_000_000);
+
+    let mut context = fixture.context();
+    context.expected_snapshot_digest = "other-snapshot";
+    assert_pipeline_rejection(
+        &fixture,
+        context,
+        RejectionReason::StaleSnapshot,
+        1_800_000_000,
+    );
+
+    let mut context = fixture.context();
+    context.expected_command_digest = "other-command";
+    assert_pipeline_rejection(
+        &fixture,
+        context,
+        RejectionReason::DigestMismatch,
+        1_800_000_000,
+    );
+
+    let mut context = fixture.context();
+    context.capability = None;
+    assert_pipeline_rejection(
+        &fixture,
+        context,
+        RejectionReason::CapabilityDenied,
+        1_800_000_000,
+    );
+
+    let mut context = fixture.context();
+    context.authorization = None;
+    assert_pipeline_rejection(
+        &fixture,
+        context,
+        RejectionReason::AuthorizationDenied,
+        1_800_000_000,
+    );
+
+    let mut context = fixture.context();
+    context.expected_account = "other-account";
+    assert_pipeline_rejection(
+        &fixture,
+        context,
+        RejectionReason::InvalidScope,
+        1_800_000_000,
+    );
+}
+
+#[test]
+fn decision_pipeline_rejects_unsupported_versions_and_duplicate_nonces() {
+    let fixture = pipeline_fixture();
+    let mut unsupported = fixture.command.clone();
+    unsupported.schema_version = CURRENT_SCHEMA_VERSION + 1;
+    unsupported.command_digest = unsupported.computed_command_digest();
+    let unsupported_result = DecisionPipeline::new(
+        SupportedVersions::CURRENT,
+        fixture.context(),
+        &fixture.registry,
+    )
+    .evaluate(unsupported, "proposal-version", "decision-version");
+    assert_eq!(
+        unsupported_result.decision.outcome,
+        DecisionOutcome::Rejected {
+            reason: RejectionReason::UnsupportedVersion {
+                requested: CURRENT_SCHEMA_VERSION + 1,
+                supported_minimum: CURRENT_SCHEMA_VERSION,
+                supported_maximum: CURRENT_SCHEMA_VERSION,
+            },
+        }
+    );
+
+    let first = evaluate_pipeline(
+        &fixture,
+        fixture.context(),
+        "proposal-first",
+        "decision-first",
+    );
+    assert_eq!(first.decision.outcome, DecisionOutcome::Approved);
+    let second = evaluate_pipeline(
+        &fixture,
+        fixture.context(),
+        "proposal-second",
+        "decision-second",
+    );
+    assert_eq!(
+        second.decision.outcome,
+        DecisionOutcome::Rejected {
+            reason: RejectionReason::DuplicateNonce,
+        }
+    );
+}
+
+#[test]
+fn decision_pipeline_rejection_event_preserves_audit_correlation() {
+    let fixture = pipeline_fixture();
+    let mut context = fixture.context();
+    context.policy = None;
+    let result = evaluate_pipeline(&fixture, context, "proposal-denied", "decision-denied");
+    let audit = result.audit_event("event-denied");
+    assert_eq!(audit.correlation_id, result.proposal.correlation_id);
+    assert!(audit.preceding_acceptance.is_none());
+}
+
+#[test]
+fn rejected_policy_pipeline_produces_auditable_decision() {
+    let fixture = pipeline_fixture();
+    let mut context = fixture.context();
+    context.policy = None;
+    let result = evaluate_pipeline(&fixture, context, "proposal-rejected", "decision-rejected");
+    let audit = result.audit_event("event-rejected");
+    assert_eq!(
+        result.decision.outcome,
+        DecisionOutcome::Rejected {
+            reason: RejectionReason::PolicyDenied,
+        }
+    );
+    assert_eq!(
+        audit.validate_against(
+            SupportedVersions::CURRENT,
+            &result.proposal,
+            &result.decision,
+            1_800_000_000,
+            None,
+            &fixture.registry,
+        ),
+        Ok(())
+    );
+}
+
+#[test]
+fn decision_pipeline_fails_closed_and_derives_matching_rejection_event() {
+    let fixture = pipeline_fixture();
+    let mut context = fixture.context();
+    context.policy = None;
+    assert_pipeline_rejection(
+        &fixture,
+        context,
+        RejectionReason::PolicyDenied,
+        1_800_000_000,
+    );
+}
+
+#[test]
+fn decision_pipeline_fixture_keeps_scope_bound_grants() {
+    let fixture = pipeline_fixture();
+    assert_eq!(fixture.capability.account, fixture.command.scope.account);
+    assert_eq!(fixture.authorization.venue, fixture.command.scope.venue);
 }
