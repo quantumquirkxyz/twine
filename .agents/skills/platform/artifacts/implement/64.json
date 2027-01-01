@@ -1,5 +1,5 @@
 {
-  "status": "partial",
+  "status": "completed",
   "changes": [
     "Added RehearsalResult for bounded, passing readiness scenarios.",
     "Added paper and shadow rehearsal validation requiring all eight evidence categories.",
@@ -11,23 +11,19 @@
       "cargo fmt --all -- --check",
       "cargo test -p twine-core --test readiness",
       "cargo test -p twine-core",
-      "cargo test --workspace (blocked by missing DATABASE_URL in apps/twine-api/tests/shared_state.rs)"
+    "cargo test --workspace with disposable PostgreSQL 16"
     ],
-    "skipped": [
-      "Full workspace test completion: shared_state integration test requires DATABASE_URL and no disposable database was configured."
-    ],
-    "notes": "Focused and twine-core suites pass. Workspace validation is partial because an unrelated integration test cannot start without DATABASE_URL. No live-funds authority, credentials, deployment operation, or venue command was added."
+    "skipped": [],
+    "notes": "Focused, twine-core, and full workspace suites pass against a disposable PostgreSQL 16 database. No live-funds authority, credentials, deployment operation, or venue command was added."
   },
-  "commitSha": "639899080c50e59c20d4d2f5cf2609eebb634cc9",
+  "commitSha": "5b579fadff7b7f5b17a3da1a9fa67a46cbdf65ac",
   "branch": "feat/issue-64-rehearse-controlled-readiness-evidence",
   "nextConsumer": "publish-open-pr",
-  "blockedBy": [
-    "Disposable DATABASE_URL is required to complete the workspace integration suite."
-  ],
-  "riskRemaining": "gate-ci is not fully verified in this environment; workspace integration coverage remains pending.",
+  "blockedBy": [],
+  "riskRemaining": "None identified within the reviewed scope.",
   "qualityGateResults": {
     "gateIde": "pass",
     "gatePreCommit": "pass",
-    "gateCi": "skipped"
+    "gateCi": "pass"
   }
 }
