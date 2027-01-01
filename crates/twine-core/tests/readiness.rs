@@ -168,6 +168,16 @@ fn readiness_gate_rejects_unbounded_evidence_category() {
     );
 }
 
+#[test]
+fn readiness_gate_requires_one_scoped_strategy_account_and_venue() {
+    let package = package();
+
+    assert_eq!(package.scope.strategy_id, "strategy-1");
+    assert_eq!(package.scope.account, "paper-account");
+    assert_eq!(package.scope.venue, "solana-paper");
+    assert!(ReadinessGate::evaluate(&package, 1_000).is_ok());
+}
+
 fn rehearsals(mode: ReadinessMode) -> Vec<RehearsalResult> {
     [
         "deployment_rollback",
