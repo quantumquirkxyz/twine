@@ -223,6 +223,16 @@ fn complete_policy_pipeline_replays_deterministically() {
 }
 
 #[test]
+fn fixed_contract_fixture_is_reproducible_across_json_round_trips() {
+    let original = command();
+    let encoded = serde_json::to_string(&original).expect("command serializes");
+    let decoded: CommandEnvelope = serde_json::from_str(&encoded).expect("command deserializes");
+
+    assert_eq!(decoded, original);
+    assert_eq!(decoded.computed_command_digest(), original.command_digest);
+}
+
+#[test]
 fn decision_pipeline_derives_auditable_acceptance_from_one_input() {
     let fixture = pipeline_fixture();
     let result = evaluate_pipeline(
