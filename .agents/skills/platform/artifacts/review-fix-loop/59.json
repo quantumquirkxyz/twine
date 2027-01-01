@@ -1,0 +1,19 @@
+{
+  "status": "completed",
+  "loopId": "review-fix-loop-pr75-issue59",
+  "operationId": "review-fix-loop-75-ac52d5c",
+  "fixedPoint": "b67b27364192952b4f33de522860a56af61b90bc",
+  "revisionFence": "ac52d5c7f1dff088202fd2990de1ea55ab3bb54f",
+  "prNumber": 75,
+  "branch": "feat/issue-59-capability-lifecycle-risk-controls",
+  "standardsFindings": 0,
+  "specFindings": 0,
+  "validation": {
+    "cargoFmt": "pass",
+    "lifecycleTests": "15 passed",
+    "workspaceTests": "pass before final audit-only fix",
+    "remoteCi": "pending at final local checkpoint"
+  },
+  "nextConsumer": "ship-subissue",
+  "recoveryPolicy": "fixed-point fenced; no unresolved findings"
+}
