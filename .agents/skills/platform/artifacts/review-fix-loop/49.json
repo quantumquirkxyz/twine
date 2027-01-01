@@ -4,7 +4,7 @@
   "operationId": "review-fix-loop-49-pr-77",
   "ledgerRef": "https://github.com/quantumquirkxyz/twine/pull/77",
   "fixedPoint": "276f517f58da21c9fdeb9701bf58ca7428237695",
-  "revisionFence": "3bf2833d05b021efee2d17da4d7af82c635c1f5c",
+  "revisionFence": "a51f90b16209dc743614bd4f1f2e19db0813642c",
   "budget": {
     "maxPasses": 3,
     "passesUsed": 2
@@ -12,7 +12,8 @@
   "progressEvidence": [
     "Review pass 1 published at https://github.com/quantumquirkxyz/twine/pull/77#issuecomment-8274774507",
     "Review fix plan published at https://github.com/quantumquirkxyz/twine/pull/77#issuecomment-8274785299",
-    "Review pass 2 published at https://github.com/quantumquirkxyz/twine/pull/77#issuecomment-8274799259"
+    "Review pass 2 published at https://github.com/quantumquirkxyz/twine/pull/77#issuecomment-8274799259",
+    "Review pass 3 published at https://github.com/quantumquirkxyz/twine/pull/77#issuecomment-8274981054"
   ],
   "validation": {
     "commands": [
@@ -28,7 +29,7 @@
     "CI disposable PostgreSQL evidence is required before merge."
   ],
   "specFindingsRemaining": [
-    "Issue #49 broader authorization/risk/audit-store acceptance criteria remain outside this PR's diff."
+    "Durable audit persistence and complete end-to-end operational evidence remain outside this PR's diff."
   ],
   "changedFiles": [
     "apps/twine-api/tests/shared_state.rs",
