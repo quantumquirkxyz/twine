@@ -47,6 +47,7 @@ readiness.
 | --- | --- |
 | crates/twine-core | Chain-agnostic SKU, product, store, inventory, and report domain |
 | crates/twine-chain | Solana RPC adapter, PDA derivation, and Anchor account decoding |
+| crates/twine-ethereum | Read-only Ethereum Sepolia JSON-RPC and market-data reference adapter |
 | apps/twine-cli | Wallet-backed transaction CLI |
 | apps/twine-api | Axum wallet challenge/JWT authentication, live inventory, reports, and indexed movement history |
 | apps/twine-indexer | Confirmed Solana event poller, event decoder, and PostgreSQL history projection |
@@ -135,6 +136,9 @@ anchor test
 ```
 
 ## Documentation
+
+The `examples/python_client` directory contains a dependency-free external
+client for the versioned adapter HTTP/JSON contract.
 
 - [Repository context](CONTEXT.md)
 - [Engineering audit and modernization plan](docs/AUDIT.md)
