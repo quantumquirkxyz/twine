@@ -391,6 +391,13 @@ impl CapabilityLifecycle {
             || !lifecycle_id_bounded(&action.action)
             || action.expires_at_epoch_seconds == 0
             || !action.approvals.is_empty()
+            || !action.scope.is_bounded()
+            || action.approval_requirement.allowed_roles.len() > 16
+            || action
+                .approval_requirement
+                .allowed_roles
+                .iter()
+                .any(|role| !lifecycle_id_bounded(role))
         {
             return Err(LifecycleReason::InvalidScope);
         }
@@ -558,7 +565,8 @@ impl CapabilityLifecycle {
         }
         self.authorize_internal(
             action_id,
-            &format!("{action_id}:{attempt_id}"),
+            &serde_json::to_string(&(action_id, attempt_id))
+                .map_err(|_| LifecycleReason::InvalidScope)?,
             grant_id,
             now,
             slippage_basis_points,
@@ -658,6 +666,16 @@ impl CapabilityLifecycle {
         {
             return Self::reject(&mut state, action_id, reason);
         }
+        let next_active = state
+            .active_actions
+            .get(action_id)
+            .copied()
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or(LifecycleReason::InvalidScope)?;
+        state
+            .active_actions
+            .insert(action_id.to_owned(), next_active);
         let sequence = Self::next_sequence(&mut state)?;
         state.events.push(LifecycleEvent::ActionAuthorized {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
@@ -665,11 +683,6 @@ impl CapabilityLifecycle {
             action_id: action_id.to_owned(),
         });
         state.consumed_actions.insert(replay_key.to_owned());
-        let active = state
-            .active_actions
-            .entry(action_id.to_owned())
-            .or_insert(0);
-        *active = active.checked_add(1).ok_or(LifecycleReason::InvalidScope)?;
         state
             .exposure_by_account
             .insert(action_account, new_exposure);
@@ -840,7 +853,7 @@ impl CapabilityLifecycle {
             .state
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
-        if !state.trusted_operators.contains(operator)
+        if operator != self.root_operator && !state.trusted_operators.contains(operator)
             || state.events.len() > MAX_LIFECYCLE_EXPORT_EVENTS
         {
             return Err(LifecycleReason::OperatorNotTrusted);
