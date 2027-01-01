@@ -243,6 +243,7 @@ impl CapabilityLifecycle {
 
     pub fn issue(
         &self,
+        operator: &str,
         grant_id: impl Into<String>,
         grant: CapabilityGrant,
         reason: impl Into<String>,
@@ -252,7 +253,8 @@ impl CapabilityLifecycle {
         if !lifecycle_id_bounded(&reason) {
             return Err(LifecycleReason::InvalidScope);
         }
-        if !lifecycle_id_bounded(&grant_id)
+        if !lifecycle_id_bounded(operator)
+            || !lifecycle_id_bounded(&grant_id)
             || !lifecycle_id_bounded(&reason)
             || !grant.is_bounded()
             || grant.expires_at_epoch_seconds == 0
@@ -264,6 +266,9 @@ impl CapabilityLifecycle {
             .state
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
+        if operator != self.root_operator && !state.trusted_operators.contains(operator) {
+            return Err(LifecycleReason::OperatorNotTrusted);
+        }
         if state.grants.contains_key(&grant_id) {
             return Err(LifecycleReason::CapabilityAlreadyExists);
         }
@@ -280,6 +285,7 @@ impl CapabilityLifecycle {
 
     pub fn delegate(
         &self,
+        operator: &str,
         parent_grant_id: &str,
         grant_id: impl Into<String>,
         grant: CapabilityGrant,
@@ -288,7 +294,8 @@ impl CapabilityLifecycle {
     ) -> Result<(), LifecycleReason> {
         let grant_id = grant_id.into();
         let reason = reason.into();
-        if !lifecycle_id_bounded(parent_grant_id)
+        if !lifecycle_id_bounded(operator)
+            || !lifecycle_id_bounded(parent_grant_id)
             || !lifecycle_id_bounded(&grant_id)
             || !lifecycle_id_bounded(&reason)
         {
@@ -298,6 +305,9 @@ impl CapabilityLifecycle {
             .state
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
+        if operator != self.root_operator && !state.trusted_operators.contains(operator) {
+            return Err(LifecycleReason::OperatorNotTrusted);
+        }
         let parent = state
             .grants
             .get(parent_grant_id)
@@ -391,8 +401,13 @@ impl CapabilityLifecycle {
         Ok(())
     }
 
-    pub fn register_action(&self, action: RiskAction) -> Result<(), LifecycleReason> {
-        if !lifecycle_id_bounded(&action.action_id)
+    pub fn register_action(
+        &self,
+        operator: &str,
+        action: RiskAction,
+    ) -> Result<(), LifecycleReason> {
+        if !lifecycle_id_bounded(operator)
+            || !lifecycle_id_bounded(&action.action_id)
             || !lifecycle_id_bounded(&action.action)
             || action.expires_at_epoch_seconds == 0
             || !action.approvals.is_empty()
@@ -410,6 +425,9 @@ impl CapabilityLifecycle {
             .state
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
+        if operator != self.root_operator && !state.trusted_operators.contains(operator) {
+            return Err(LifecycleReason::OperatorNotTrusted);
+        }
         if state.actions.contains_key(&action.action_id) {
             return Err(LifecycleReason::ActionAlreadyExists);
         }
