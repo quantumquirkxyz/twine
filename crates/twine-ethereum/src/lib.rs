@@ -254,6 +254,7 @@ impl<T> EthereumSepoliaAdapter<T> {
     where
         T: RpcTransport,
     {
+        self.last_failure = None;
         let request = RpcRequest::new(self.request_id, method, params);
         self.request_id = self.request_id.saturating_add(1);
         let bytes = self

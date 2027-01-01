@@ -178,6 +178,9 @@ class TwineClient:
         except ClientError as error:
             self._record_audit(request, error.code, getattr(error, "http_status", None), started)
             raise
+        except Exception as error:
+            self._record_audit(request, "transport_error", None, started)
+            raise ClientError("transport_error", "HTTP transport failed", retryable=True) from error
 
     @staticmethod
     def _decode_json(raw_response: bytes) -> Any:
