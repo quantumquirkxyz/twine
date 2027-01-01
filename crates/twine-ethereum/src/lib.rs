@@ -173,10 +173,20 @@ impl<T> EthereumSepoliaAdapter<T> {
         T: RpcTransport,
     {
         let result = self.call("eth_chainId", Vec::new())?;
-        let chain_id = parse_quantity(&result)?;
+        let chain_id = parse_quantity(&result).map_err(|error| {
+            self.last_failure = Some(FailureAudit {
+                method: "eth_chainId".to_owned(),
+                code: "invalid_quantity".to_owned(),
+            });
+            error
+        })?;
         let chain_id =
             u64::try_from(chain_id).map_err(|_| AdapterError::InvalidHex(chain_id.to_string()))?;
         if chain_id != SEPOLIA_CHAIN_ID {
+            self.last_failure = Some(FailureAudit {
+                method: "eth_chainId".to_owned(),
+                code: "wrong_chain".to_owned(),
+            });
             return Err(AdapterError::WrongChain {
                 expected: SEPOLIA_CHAIN_ID,
                 actual: chain_id,
@@ -189,7 +199,14 @@ impl<T> EthereumSepoliaAdapter<T> {
     where
         T: RpcTransport,
     {
-        let block_number = parse_quantity(&self.call("eth_blockNumber", Vec::new())?)?;
+        let block_number =
+            parse_quantity(&self.call("eth_blockNumber", Vec::new())?).map_err(|error| {
+                self.last_failure = Some(FailureAudit {
+                    method: "eth_blockNumber".to_owned(),
+                    code: "invalid_quantity".to_owned(),
+                });
+                error
+            })?;
         u64::try_from(block_number).map_err(|_| AdapterError::InvalidHex(block_number.to_string()))
     }
 
@@ -211,8 +228,20 @@ impl<T> EthereumSepoliaAdapter<T> {
     where
         T: RpcTransport,
     {
-        validate_hex_data(address, "address")?;
-        validate_hex_data(data, "calldata")?;
+        validate_hex_data(address, "address").map_err(|error| {
+            self.last_failure = Some(FailureAudit {
+                method: "eth_call".to_owned(),
+                code: "invalid_address".to_owned(),
+            });
+            error
+        })?;
+        validate_hex_data(data, "calldata").map_err(|error| {
+            self.last_failure = Some(FailureAudit {
+                method: "eth_call".to_owned(),
+                code: "invalid_calldata".to_owned(),
+            });
+            error
+        })?;
         let result = self.call(
             "eth_call",
             vec![
@@ -223,7 +252,13 @@ impl<T> EthereumSepoliaAdapter<T> {
         let value = result.as_str().map(str::to_owned).ok_or_else(|| {
             AdapterError::MalformedResponse("eth_call result must be a string".to_owned())
         })?;
-        validate_hex_data(&value, "market-data value")?;
+        validate_hex_data(&value, "market-data value").map_err(|error| {
+            self.last_failure = Some(FailureAudit {
+                method: "eth_call".to_owned(),
+                code: "invalid_market_data".to_owned(),
+            });
+            error
+        })?;
         Ok(value)
     }
 
@@ -237,6 +272,10 @@ impl<T> EthereumSepoliaAdapter<T> {
         T: RpcTransport,
     {
         if instrument.trim().is_empty() {
+            self.last_failure = Some(FailureAudit {
+                method: "market_data".to_owned(),
+                code: "invalid_instrument".to_owned(),
+            });
             return Err(AdapterError::MalformedResponse(
                 "market-data instrument must not be empty".to_owned(),
             ));
