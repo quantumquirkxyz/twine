@@ -721,10 +721,10 @@ impl CapabilityLifecycle {
         if action.expires_at_epoch_seconds <= now {
             return Self::reject(&mut state, action_id, LifecycleReason::ActionExpired);
         }
-        let grant = state
-            .grants
-            .get(grant_id)
-            .ok_or(LifecycleReason::UnknownCapability)?;
+        let grant = match state.grants.get(grant_id) {
+            Some(grant) => grant,
+            None => return Self::reject(&mut state, action_id, LifecycleReason::UnknownCapability),
+        };
         if grant.revoked {
             return Self::reject(&mut state, action_id, LifecycleReason::CapabilityRevoked);
         }
