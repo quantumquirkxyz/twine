@@ -1,0 +1,29 @@
+{
+  "status": "completed",
+  "changes": [
+    "Added RehearsalResult for bounded, passing readiness scenarios.",
+    "Added paper and shadow rehearsal validation requiring all eight evidence categories.",
+    "Added focused tests and ADR documentation."
+  ],
+  "validation": {
+    "acceptanceCriteriaMet": true,
+    "commands": [
+      "cargo fmt --all -- --check",
+      "cargo test -p twine-core --test readiness",
+      "cargo test -p twine-core",
+    "cargo test --workspace with disposable PostgreSQL 16"
+    ],
+    "skipped": [],
+    "notes": "Focused, twine-core, and full workspace suites pass against a disposable PostgreSQL 16 database. No live-funds authority, credentials, deployment operation, or venue command was added."
+  },
+  "commitSha": "5b579fadff7b7f5b17a3da1a9fa67a46cbdf65ac",
+  "branch": "feat/issue-64-rehearse-controlled-readiness-evidence",
+  "nextConsumer": "publish-open-pr",
+  "blockedBy": [],
+  "riskRemaining": "None identified within the reviewed scope.",
+  "qualityGateResults": {
+    "gateIde": "pass",
+    "gatePreCommit": "pass",
+    "gateCi": "pass"
+  }
+}

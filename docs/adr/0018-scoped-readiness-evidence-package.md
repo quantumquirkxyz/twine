@@ -26,6 +26,11 @@ The gate requires:
   `security_reviewer` roles; and
 - a valid package digest.
 
+Controlled rehearsals are represented by `RehearsalResult`. The core gate accepts
+complete, passing sets for the non-live `paper` and `shadow` modes only. Every
+required failure-path category must be present, bounded, and linked to an
+evidence identifier; failed or incomplete rehearsals are rejected closed.
+
 Any invalid, incomplete, expired, or tampered input is rejected. The module
 does not define a live execution mode, credentials, deployment operation, or
 venue command.

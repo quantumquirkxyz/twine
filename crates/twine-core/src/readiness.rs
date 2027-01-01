@@ -42,6 +42,7 @@ pub enum ReadinessReason {
 #[serde(rename_all = "snake_case")]
 pub enum ReadinessMode {
     Paper,
+    Shadow,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize)]
@@ -111,6 +112,23 @@ pub struct EvidenceRecord {
     pub independently_reviewed: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RehearsalResult {
+    pub category: String,
+    pub mode: ReadinessMode,
+    pub passed: bool,
+    pub evidence_id: String,
+}
+
+impl RehearsalResult {
+    fn validate(&self) -> bool {
+        bounded(&self.category)
+            && bounded(&self.evidence_id)
+            && REQUIRED_EVIDENCE.contains(&self.category.as_str())
+            && self.passed
+    }
+}
+
 impl EvidenceChecklist {
     fn category_complete(&self, category: &str) -> bool {
         match category {
@@ -155,6 +173,7 @@ pub struct ReadinessEvidencePackage {
     pub created_at_epoch_seconds: u64,
     pub expires_at_epoch_seconds: u64,
     pub approvals: Vec<ApprovalRecord>,
+    pub rehearsals: Vec<RehearsalResult>,
     pub package_digest: String,
 }
 
@@ -181,6 +200,7 @@ impl ReadinessEvidencePackage {
             created_at_epoch_seconds,
             expires_at_epoch_seconds,
             approvals: Vec::new(),
+            rehearsals: Vec::new(),
             package_digest: String::new(),
         };
         package.package_digest = package.computed_digest();
@@ -202,6 +222,11 @@ impl ReadinessEvidencePackage {
         self.package_digest = self.computed_digest();
     }
 
+    pub fn set_rehearsals(&mut self, rehearsals: Vec<RehearsalResult>) {
+        self.rehearsals = rehearsals;
+        self.refresh_digest();
+    }
+
     pub fn validate(&self, trusted_digest: Option<&str>, now: u64) -> Result<(), ReadinessReason> {
         if self.package_digest != self.computed_digest()
             || trusted_digest.is_some_and(|digest| digest != self.package_digest)
@@ -215,6 +240,49 @@ impl ReadinessEvidencePackage {
 pub struct ReadinessGate;
 
 impl ReadinessGate {
+    pub fn validate_rehearsals(package: &ReadinessEvidencePackage) -> Result<(), ReadinessReason> {
+        let rehearsals = &package.rehearsals;
+        if rehearsals.is_empty() || rehearsals.iter().any(|rehearsal| !rehearsal.validate()) {
+            return Err(ReadinessReason::EvidenceIncomplete);
+        }
+
+        let mode = &rehearsals[0].mode;
+        if rehearsals.iter().any(|rehearsal| rehearsal.mode != *mode) {
+            return Err(ReadinessReason::InvalidScope);
+        }
+        let categories = rehearsals
+            .iter()
+            .map(|rehearsal| rehearsal.category.as_str())
+            .collect::<BTreeSet<_>>();
+        if REQUIRED_EVIDENCE
+            .iter()
+            .any(|category| !categories.contains(category))
+        {
+            return Err(ReadinessReason::EvidenceIncomplete);
+        }
+
+        let evidence_ids = rehearsals
+            .iter()
+            .map(|rehearsal| rehearsal.evidence_id.as_str())
+            .collect::<BTreeSet<_>>();
+        if evidence_ids.len() != rehearsals.len()
+            || rehearsals.iter().any(|rehearsal| {
+                !package.linked_evidence.iter().any(|record| {
+                    record.evidence_id == rehearsal.evidence_id
+                        && record.category == rehearsal.category
+                        && bounded(&record.reviewer_id)
+                        && bounded(&record.review_artifact_digest)
+                        && record.reviewed_at_epoch_seconds > 0
+                        && record.independently_reviewed
+                })
+            })
+        {
+            return Err(ReadinessReason::EvidenceIncomplete);
+        }
+
+        Ok(())
+    }
+
     pub fn release_decision(
         package: &ReadinessEvidencePackage,
         now: u64,
@@ -226,6 +294,9 @@ impl ReadinessGate {
         package.scope.validate()?;
         if package.package_digest != package.computed_digest() {
             return Err(ReadinessReason::EvidenceIntegrityFailure);
+        }
+        if Self::validate_rehearsals(package).is_err() {
+            return Err(ReadinessReason::EvidenceIncomplete);
         }
         if package.schema_version != READINESS_SCHEMA_VERSION
             || !bounded(&package.package_id)
