@@ -176,6 +176,7 @@ impl LifecycleEvent {
 #[derive(Default)]
 struct LifecycleState {
     grants: BTreeMap<String, CapabilityGrant>,
+    parent_grants: BTreeMap<String, String>,
     actions: BTreeMap<String, RiskAction>,
     kill_switches: BTreeSet<String>,
     events: Vec<LifecycleEvent>,
@@ -273,6 +274,9 @@ impl CapabilityLifecycle {
             return Err(LifecycleReason::CapabilityAlreadyExists);
         }
         state.grants.insert(grant_id.clone(), grant);
+        state
+            .parent_grants
+            .insert(grant_id.clone(), parent_grant_id.to_owned());
         let sequence = Self::next_sequence(&mut state);
         state.events.push(LifecycleEvent::CapabilityDelegated {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
@@ -298,6 +302,26 @@ impl CapabilityLifecycle {
             .get_mut(grant_id)
             .ok_or(LifecycleReason::UnknownCapability)?;
         grant.revoked = true;
+        let mut cascade: Vec<String> = state
+            .parent_grants
+            .iter()
+            .filter(|(_, parent)| **parent == grant_id)
+            .map(|(child, _)| child.clone())
+            .collect();
+        while let Some(child) = cascade.pop() {
+            if let Some(child_grant) = state.grants.get_mut(&child) {
+                if !child_grant.revoked {
+                    child_grant.revoked = true;
+                    cascade.extend(
+                        state
+                            .parent_grants
+                            .iter()
+                            .filter(|(_, parent)| **parent == child)
+                            .map(|(grandchild, _)| grandchild.clone()),
+                    );
+                }
+            }
+        }
         let sequence = Self::next_sequence(&mut state);
         state.events.push(LifecycleEvent::CapabilityRevoked {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
