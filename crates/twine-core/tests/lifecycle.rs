@@ -277,7 +277,7 @@ fn slippage_at_or_below_limit_is_allowed() {
         lifecycle.authorize("action-1", "grant-1", 1_000, Some(50), None, None, None),
         Ok(())
     );
-    lifecycle.complete_action("action-1").unwrap();
+    lifecycle.complete_action("root", "action-1").unwrap();
 }
 
 #[test]
@@ -339,7 +339,9 @@ fn exposure_at_limit_is_denied() {
         .unwrap();
     lifecycle.register_trusted_role("root", "trader").unwrap();
     // Fill exposure to the limit.
-    lifecycle.update_exposure("paper-account", 10_000).unwrap();
+    lifecycle
+        .update_exposure("root", "paper-account", 10_000)
+        .unwrap();
     assert_eq!(
         lifecycle.authorize_attempt(
             "action-1",
@@ -376,7 +378,7 @@ fn concurrency_limit_is_per_action() {
         lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
         Err(LifecycleReason::ActionConsumed)
     );
-    lifecycle.complete_action("action-1").unwrap();
+    lifecycle.complete_action("root", "action-1").unwrap();
 }
 
 #[test]
@@ -448,7 +450,7 @@ fn kill_switch_blocks_retry_after_activation() {
         lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
         Ok(())
     );
-    lifecycle.complete_action("action-1").unwrap();
+    lifecycle.complete_action("root", "action-1").unwrap();
     // Activate kill switch; subsequent authorization fails closed.
     lifecycle
         .activate_kill_switch("operator-1", "global", "emergency-stop")

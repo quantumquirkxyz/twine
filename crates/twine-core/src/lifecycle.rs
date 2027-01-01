@@ -713,14 +713,17 @@ impl CapabilityLifecycle {
     }
 
     /// Completes an in-flight action, releasing its concurrency slot.
-    pub fn complete_action(&self, action_id: &str) -> Result<(), LifecycleReason> {
-        if !lifecycle_id_bounded(action_id) {
+    pub fn complete_action(&self, operator: &str, action_id: &str) -> Result<(), LifecycleReason> {
+        if !lifecycle_id_bounded(operator) || !lifecycle_id_bounded(action_id) {
             return Err(LifecycleReason::InvalidScope);
         }
         let mut state = self
             .state
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
+        if operator != self.root_operator && !state.trusted_operators.contains(operator) {
+            return Err(LifecycleReason::OperatorNotTrusted);
+        }
         let count = state.active_actions.get(action_id).copied().unwrap_or(0);
         if count == 0 {
             return Err(LifecycleReason::UnknownAction);
@@ -733,14 +736,22 @@ impl CapabilityLifecycle {
         Ok(())
     }
 
-    pub fn update_exposure(&self, account: &str, delta: i64) -> Result<(), LifecycleReason> {
-        if !lifecycle_id_bounded(account) {
+    pub fn update_exposure(
+        &self,
+        operator: &str,
+        account: &str,
+        delta: i64,
+    ) -> Result<(), LifecycleReason> {
+        if !lifecycle_id_bounded(operator) || !lifecycle_id_bounded(account) {
             return Err(LifecycleReason::InvalidScope);
         }
         let mut state = self
             .state
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
+        if operator != self.root_operator && !state.trusted_operators.contains(operator) {
+            return Err(LifecycleReason::OperatorNotTrusted);
+        }
         let current = state.exposure_by_account.get(account).copied().unwrap_or(0);
         let new_value = current
             .checked_add_signed(delta)
