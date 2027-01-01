@@ -301,4 +301,50 @@ mod tests {
             .expect_err("invalid quantity must fail");
         assert!(matches!(error, AdapterError::InvalidHex(_)));
     }
+
+    #[test]
+    fn rpc_error_is_not_treated_as_market_data() {
+        let mut adapter = EthereumSepoliaAdapter::new(
+            FixtureTransport::new(&[
+                r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"upstream failed"}}"#,
+            ]),
+            500,
+        );
+        let error = adapter
+            .latest_block_number()
+            .expect_err("RPC errors must fail closed");
+        assert_eq!(
+            error,
+            AdapterError::Rpc {
+                code: -32000,
+                message: "upstream failed".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn transport_timeout_preserves_timeout_budget() {
+        struct TimeoutTransport;
+
+        impl RpcTransport for TimeoutTransport {
+            fn call(
+                &mut self,
+                _request: &RpcRequest,
+                timeout_millis: u64,
+            ) -> Result<Vec<u8>, TransportError> {
+                Err(TransportError::Timeout { timeout_millis })
+            }
+        }
+
+        let mut adapter = EthereumSepoliaAdapter::new(TimeoutTransport, 275);
+        let error = adapter
+            .latest_block_number()
+            .expect_err("timeout must be visible");
+        assert_eq!(
+            error,
+            AdapterError::Transport(TransportError::Timeout {
+                timeout_millis: 275
+            })
+        );
+    }
 }
