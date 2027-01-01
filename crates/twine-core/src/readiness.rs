@@ -13,6 +13,17 @@ pub const READINESS_SCHEMA_VERSION: u16 = 1;
 pub const MAX_READINESS_ID_BYTES: usize = 128;
 pub const READINESS_DEPLOYMENT_TARGET: &str = "kubernetes/linux/self-hosted";
 
+const REQUIRED_EVIDENCE: [&str; 8] = [
+    "deployment_rollback",
+    "key_compromise",
+    "partial_fill",
+    "duplicate_submission",
+    "chain_reorganization",
+    "emergency_shutdown",
+    "observability",
+    "incident_response",
+];
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadinessReason {
@@ -25,6 +36,19 @@ pub enum ReadinessReason {
     IndependentReviewRequired,
     ResidualRiskExpired,
     LiveAuthorityDenied,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadinessMode {
+    Paper,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadinessRole {
+    ProjectOwner,
+    SecurityReviewer,
 }
 
 impl fmt::Display for ReadinessReason {
@@ -41,13 +65,12 @@ pub struct ReadinessScope {
     pub account: String,
     pub venue: String,
     pub max_order_notional_minor: u64,
-    pub live_enabled: bool,
+    pub mode: ReadinessMode,
 }
 
 impl ReadinessScope {
     fn validate(&self) -> Result<(), ReadinessReason> {
-        if self.live_enabled
-            || self.max_order_notional_minor == 0
+        if self.max_order_notional_minor == 0
             || self.deployment_target != READINESS_DEPLOYMENT_TARGET
             || [
                 &self.deployment_target,
@@ -58,11 +81,7 @@ impl ReadinessScope {
             .iter()
             .any(|value| !bounded(value))
         {
-            return Err(if self.live_enabled {
-                ReadinessReason::LiveAuthorityDenied
-            } else {
-                ReadinessReason::InvalidScope
-            });
+            return Err(ReadinessReason::InvalidScope);
         }
         Ok(())
     }
@@ -78,6 +97,15 @@ pub struct EvidenceChecklist {
     pub emergency_shutdown: bool,
     pub observability: bool,
     pub incident_response: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EvidenceRecord {
+    pub evidence_id: String,
+    pub category: String,
+    pub artifact_digest: String,
+    pub source: String,
+    pub independently_reviewed: bool,
 }
 
 impl EvidenceChecklist {
@@ -104,7 +132,8 @@ pub struct ResidualRisk {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApprovalRecord {
     pub approver_id: String,
-    pub role: String,
+    pub role: ReadinessRole,
+    pub package_digest: String,
     pub expires_at_epoch_seconds: u64,
 }
 
@@ -114,6 +143,7 @@ pub struct ReadinessEvidencePackage {
     pub package_id: String,
     pub scope: ReadinessScope,
     pub evidence: EvidenceChecklist,
+    pub linked_evidence: Vec<EvidenceRecord>,
     pub residual_risks: Vec<ResidualRisk>,
     pub owner_id: String,
     pub created_at_epoch_seconds: u64,
@@ -128,7 +158,9 @@ impl ReadinessEvidencePackage {
         package_id: impl Into<String>,
         scope: ReadinessScope,
         evidence: EvidenceChecklist,
+        linked_evidence: Vec<EvidenceRecord>,
         residual_risks: Vec<ResidualRisk>,
+        owner_id: impl Into<String>,
         created_at_epoch_seconds: u64,
         expires_at_epoch_seconds: u64,
     ) -> Self {
@@ -137,8 +169,9 @@ impl ReadinessEvidencePackage {
             package_id: package_id.into(),
             scope,
             evidence,
+            linked_evidence,
             residual_risks,
-            owner_id: "project-owner".to_owned(),
+            owner_id: owner_id.into(),
             created_at_epoch_seconds,
             expires_at_epoch_seconds,
             approvals: Vec::new(),
@@ -152,6 +185,9 @@ impl ReadinessEvidencePackage {
     pub fn computed_digest(&self) -> String {
         let mut canonical = self.clone();
         canonical.package_digest.clear();
+        for approval in &mut canonical.approvals {
+            approval.package_digest.clear();
+        }
         let bytes = serde_json::to_vec(&canonical).expect("readiness package is serializable");
         format!("{:x}", Sha256::digest(bytes))
     }
@@ -175,19 +211,25 @@ pub struct ReadinessGate;
 impl ReadinessGate {
     pub fn evaluate(package: &ReadinessEvidencePackage, now: u64) -> Result<(), ReadinessReason> {
         package.scope.validate()?;
+        if package.package_digest != package.computed_digest() {
+            return Err(ReadinessReason::EvidenceIntegrityFailure);
+        }
         if package.schema_version != READINESS_SCHEMA_VERSION
             || !bounded(&package.package_id)
             || !bounded(&package.owner_id)
             || package.created_at_epoch_seconds > package.expires_at_epoch_seconds
             || package.expires_at_epoch_seconds <= now
             || !package.evidence.is_complete()
+            || !has_required_evidence(package)
             || package.residual_risks.is_empty()
         {
-            return Err(if !package.evidence.is_complete() {
-                ReadinessReason::EvidenceIncomplete
-            } else {
-                ReadinessReason::InvalidScope
-            });
+            return Err(
+                if !package.evidence.is_complete() || !has_required_evidence(package) {
+                    ReadinessReason::EvidenceIncomplete
+                } else {
+                    ReadinessReason::InvalidScope
+                },
+            );
         }
 
         for risk in &package.residual_risks {
@@ -206,11 +248,17 @@ impl ReadinessGate {
         let mut approvers = BTreeSet::new();
         let mut roles = BTreeSet::new();
         for approval in &package.approvals {
-            if !bounded(&approval.approver_id) || !bounded(&approval.role) {
+            if !bounded(&approval.approver_id) || approval.package_digest != package.package_digest
+            {
                 return Err(ReadinessReason::InvalidScope);
             }
             if approval.expires_at_epoch_seconds <= now {
                 return Err(ReadinessReason::ApprovalExpired);
+            }
+            if approval.role == ReadinessRole::ProjectOwner
+                && approval.approver_id != package.owner_id
+            {
+                return Err(ReadinessReason::ApprovalRoleDenied);
             }
             approvers.insert(&approval.approver_id);
             roles.insert(approval.role.clone());
@@ -218,11 +266,25 @@ impl ReadinessGate {
         if approvers.len() < 2 {
             return Err(ReadinessReason::IndependentReviewRequired);
         }
-        if !roles.contains("project_owner") || !roles.contains("security_reviewer") {
+        if !roles.contains(&ReadinessRole::ProjectOwner)
+            || !roles.contains(&ReadinessRole::SecurityReviewer)
+        {
             return Err(ReadinessReason::ApprovalRoleDenied);
         }
         Ok(())
     }
+}
+
+fn has_required_evidence(package: &ReadinessEvidencePackage) -> bool {
+    REQUIRED_EVIDENCE.iter().all(|category| {
+        package.linked_evidence.iter().any(|record| {
+            record.category == *category
+                && bounded(&record.evidence_id)
+                && bounded(&record.artifact_digest)
+                && bounded(&record.source)
+                && record.independently_reviewed
+        })
+    })
 }
 
 fn bounded(value: &str) -> bool {
