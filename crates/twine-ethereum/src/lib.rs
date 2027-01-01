@@ -1,0 +1,304 @@
+//! Read-only Ethereum Sepolia JSON-RPC reference adapter.
+//!
+//! This crate deliberately exposes no transaction, signer, or private-key
+//! operation. The transport is injected so contract and failure behavior can
+//! be tested without contacting a live RPC endpoint.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::{error::Error, fmt};
+use twine_core::ApiVersion;
+
+pub const SEPOLIA_CHAIN_ID: u64 = 11_155_111;
+pub const ADAPTER_VERSION: ApiVersion = ApiVersion { major: 1, minor: 0 };
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadOnlyCapabilities {
+    pub supports_market_data: bool,
+    pub supports_live_funds: bool,
+}
+
+impl ReadOnlyCapabilities {
+    pub const SEPOLIA: Self = Self {
+        supports_market_data: true,
+        supports_live_funds: false,
+    };
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RpcRequest {
+    pub jsonrpc: &'static str,
+    pub id: u64,
+    pub method: String,
+    pub params: Vec<Value>,
+}
+
+impl RpcRequest {
+    fn new(id: u64, method: &str, params: Vec<Value>) -> Self {
+        Self {
+            jsonrpc: "2.0",
+            id,
+            method: method.to_owned(),
+            params,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RpcResponse {
+    pub jsonrpc: String,
+    pub id: u64,
+    pub result: Option<Value>,
+    pub error: Option<RpcError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RpcError {
+    pub code: i64,
+    pub message: String,
+}
+
+pub trait RpcTransport {
+    fn call(
+        &mut self,
+        request: &RpcRequest,
+        timeout_millis: u64,
+    ) -> Result<Vec<u8>, TransportError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TransportError {
+    Timeout { timeout_millis: u64 },
+    Unavailable(String),
+}
+
+impl fmt::Display for TransportError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Timeout { timeout_millis } => {
+                write!(formatter, "RPC timeout after {timeout_millis}ms")
+            }
+            Self::Unavailable(message) => write!(formatter, "RPC unavailable: {message}"),
+        }
+    }
+}
+
+impl Error for TransportError {}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AdapterError {
+    Transport(TransportError),
+    MalformedResponse(String),
+    Rpc { code: i64, message: String },
+    WrongChain { expected: u64, actual: u64 },
+    InvalidHex(String),
+}
+
+impl fmt::Display for AdapterError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Transport(error) => error.fmt(formatter),
+            Self::MalformedResponse(message) => {
+                write!(formatter, "malformed RPC response: {message}")
+            }
+            Self::Rpc { code, message } => {
+                write!(formatter, "Ethereum RPC error {code}: {message}")
+            }
+            Self::WrongChain { expected, actual } => {
+                write!(formatter, "wrong chain: expected {expected}, got {actual}")
+            }
+            Self::InvalidHex(value) => write!(formatter, "invalid hexadecimal quantity: {value}"),
+        }
+    }
+}
+
+impl Error for AdapterError {}
+
+pub struct EthereumSepoliaAdapter<T> {
+    transport: T,
+    timeout_millis: u64,
+    request_id: u64,
+}
+
+impl<T> EthereumSepoliaAdapter<T> {
+    pub const fn new(transport: T, timeout_millis: u64) -> Self {
+        Self {
+            transport,
+            timeout_millis,
+            request_id: 1,
+        }
+    }
+
+    pub const fn capabilities(&self) -> ReadOnlyCapabilities {
+        ReadOnlyCapabilities::SEPOLIA
+    }
+
+    pub const fn supported_version(&self) -> ApiVersion {
+        ADAPTER_VERSION
+    }
+
+    pub const fn timeout_millis(&self) -> u64 {
+        self.timeout_millis
+    }
+
+    pub fn chain_id(&mut self) -> Result<u64, AdapterError>
+    where
+        T: RpcTransport,
+    {
+        let result = self.call("eth_chainId", Vec::new())?;
+        let chain_id = parse_quantity(&result)?;
+        let chain_id =
+            u64::try_from(chain_id).map_err(|_| AdapterError::InvalidHex(chain_id.to_string()))?;
+        if chain_id != SEPOLIA_CHAIN_ID {
+            return Err(AdapterError::WrongChain {
+                expected: SEPOLIA_CHAIN_ID,
+                actual: chain_id,
+            });
+        }
+        Ok(chain_id)
+    }
+
+    pub fn latest_block_number(&mut self) -> Result<u64, AdapterError>
+    where
+        T: RpcTransport,
+    {
+        let block_number = parse_quantity(&self.call("eth_blockNumber", Vec::new())?)?;
+        u64::try_from(block_number).map_err(|_| AdapterError::InvalidHex(block_number.to_string()))
+    }
+
+    pub fn native_balance(&mut self, address: &str) -> Result<u128, AdapterError>
+    where
+        T: RpcTransport,
+    {
+        parse_quantity(&self.call(
+            "eth_getBalance",
+            vec![
+                Value::String(address.to_owned()),
+                Value::String("latest".to_owned()),
+            ],
+        )?)
+    }
+
+    /// Reads a contract method without permitting transaction submission.
+    pub fn contract_call(&mut self, address: &str, data: &str) -> Result<String, AdapterError>
+    where
+        T: RpcTransport,
+    {
+        let result = self.call(
+            "eth_call",
+            vec![
+                serde_json::json!({ "to": address, "data": data }),
+                Value::String("latest".to_owned()),
+            ],
+        )?;
+        result.as_str().map(str::to_owned).ok_or_else(|| {
+            AdapterError::MalformedResponse("eth_call result must be a string".to_owned())
+        })
+    }
+
+    fn call(&mut self, method: &str, params: Vec<Value>) -> Result<Value, AdapterError>
+    where
+        T: RpcTransport,
+    {
+        let request = RpcRequest::new(self.request_id, method, params);
+        self.request_id = self.request_id.saturating_add(1);
+        let bytes = self
+            .transport
+            .call(&request, self.timeout_millis)
+            .map_err(AdapterError::Transport)?;
+        let response: RpcResponse = serde_json::from_slice(&bytes)
+            .map_err(|error| AdapterError::MalformedResponse(error.to_string()))?;
+        if response.jsonrpc != "2.0" || response.id != request.id {
+            return Err(AdapterError::MalformedResponse(
+                "JSON-RPC version or request id mismatch".to_owned(),
+            ));
+        }
+        if let Some(error) = response.error {
+            return Err(AdapterError::Rpc {
+                code: error.code,
+                message: error.message,
+            });
+        }
+        response.result.ok_or_else(|| {
+            AdapterError::MalformedResponse("response has neither result nor error".to_owned())
+        })
+    }
+}
+
+fn parse_quantity(value: &Value) -> Result<u128, AdapterError> {
+    let value = value.as_str().ok_or_else(|| {
+        AdapterError::MalformedResponse("quantity result must be a string".to_owned())
+    })?;
+    let digits = value
+        .strip_prefix("0x")
+        .ok_or_else(|| AdapterError::InvalidHex(value.to_owned()))?;
+    u128::from_str_radix(digits, 16).map_err(|_| AdapterError::InvalidHex(value.to_owned()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::VecDeque;
+
+    struct FixtureTransport {
+        responses: VecDeque<Vec<u8>>,
+        timeout: Option<u64>,
+        requests: Vec<RpcRequest>,
+    }
+
+    impl FixtureTransport {
+        fn new(responses: &[&str]) -> Self {
+            Self {
+                responses: responses
+                    .iter()
+                    .map(|response| response.as_bytes().to_vec())
+                    .collect(),
+                timeout: None,
+                requests: Vec::new(),
+            }
+        }
+    }
+
+    impl RpcTransport for FixtureTransport {
+        fn call(
+            &mut self,
+            request: &RpcRequest,
+            timeout_millis: u64,
+        ) -> Result<Vec<u8>, TransportError> {
+            self.requests.push(request.clone());
+            self.timeout = Some(timeout_millis);
+            self.responses
+                .pop_front()
+                .ok_or_else(|| TransportError::Unavailable("fixture exhausted".to_owned()))
+        }
+    }
+
+    #[test]
+    fn capability_boundary_has_no_live_funds_authority() {
+        let adapter = EthereumSepoliaAdapter::new(FixtureTransport::new(&[]), 500);
+        assert!(adapter.capabilities().supports_market_data);
+        assert!(!adapter.capabilities().supports_live_funds);
+        assert_eq!(adapter.supported_version(), ADAPTER_VERSION);
+    }
+
+    #[test]
+    fn malformed_json_is_reported_as_auditable_failure() {
+        let mut adapter = EthereumSepoliaAdapter::new(FixtureTransport::new(&["not-json"]), 500);
+        let error = adapter
+            .latest_block_number()
+            .expect_err("malformed JSON must fail");
+        assert!(matches!(error, AdapterError::MalformedResponse(_)));
+    }
+
+    #[test]
+    fn invalid_quantity_is_rejected() {
+        let mut adapter = EthereumSepoliaAdapter::new(
+            FixtureTransport::new(&[r#"{"jsonrpc":"2.0","id":1,"result":"not-hex"}"#]),
+            500,
+        );
+        let error = adapter
+            .latest_block_number()
+            .expect_err("invalid quantity must fail");
+        assert!(matches!(error, AdapterError::InvalidHex(_)));
+    }
+}

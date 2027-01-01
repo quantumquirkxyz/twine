@@ -1,0 +1,16 @@
+[package]
+name = "twine-ethereum"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Read-only Ethereum Sepolia reference adapter"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+twine-core = { path = "../twine-core" }
+
+[lints]
+workspace = true

@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/twine-core",
     "crates/twine-chain",
+    "crates/twine-ethereum",
     "apps/twine-cli",
     "apps/twine-api",
     "apps/twine-indexer",
