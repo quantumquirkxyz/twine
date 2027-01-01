@@ -199,6 +199,7 @@ impl<T> EthereumSepoliaAdapter<T> {
     where
         T: RpcTransport,
     {
+        self.chain_id()?;
         let block_number =
             parse_quantity(&self.call("eth_blockNumber", Vec::new())?).map_err(|error| {
                 self.last_failure = Some(FailureAudit {
@@ -214,6 +215,7 @@ impl<T> EthereumSepoliaAdapter<T> {
     where
         T: RpcTransport,
     {
+        self.chain_id()?;
         parse_quantity(&self.call(
             "eth_getBalance",
             vec![
@@ -221,6 +223,13 @@ impl<T> EthereumSepoliaAdapter<T> {
                 Value::String("latest".to_owned()),
             ],
         )?)
+        .map_err(|error| {
+            self.last_failure = Some(FailureAudit {
+                method: "eth_getBalance".to_owned(),
+                code: "invalid_quantity".to_owned(),
+            });
+            error
+        })
     }
 
     /// Reads a contract method without permitting transaction submission.
@@ -280,8 +289,9 @@ impl<T> EthereumSepoliaAdapter<T> {
                 "market-data instrument must not be empty".to_owned(),
             ));
         }
-        let value = self.contract_call(address, data)?;
+        self.chain_id()?;
         let observed_block = self.latest_block_number()?;
+        let value = self.contract_call(address, data)?;
         Ok(MarketData {
             instrument: instrument.to_owned(),
             value,

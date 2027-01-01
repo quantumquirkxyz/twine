@@ -170,7 +170,10 @@ class TwineClient:
                 self._raise_wire_error(status, payload)
             if not isinstance(payload, dict) or "api_version" not in payload or "event" not in payload:
                 raise ClientError("malformed_response", "success response is missing api_version or event")
-            response_version = ApiVersion(**payload["api_version"])
+            try:
+                response_version = ApiVersion(**payload["api_version"])
+            except (TypeError, KeyError) as error:
+                raise ClientError("malformed_response", "response api_version is invalid") from error
             if not self._supported_versions.supports(response_version):
                 raise ClientError("unsupported_version", "server returned an incompatible API version")
             self._record_audit(request, "success", status, started)
