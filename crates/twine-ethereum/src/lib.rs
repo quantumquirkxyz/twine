@@ -346,12 +346,14 @@ impl<T> EthereumSepoliaAdapter<T> {
         T: RpcTransport,
     {
         if !self.supported_versions().supports(request.api_version) {
+            self.record_failure("request", "unsupported_version");
             return Err(AdapterError::UnsupportedVersion {
                 requested: request.api_version,
                 supported: self.supported_versions(),
             });
         }
         if request.capability != MARKET_DATA_CAPABILITY {
+            self.record_failure("request", "capability_mismatch");
             return Err(AdapterError::CapabilityMismatch {
                 capability: request.capability.clone(),
             });
@@ -608,7 +610,12 @@ mod tests {
             .expect_err("unsupported versions must fail before transport");
 
         assert!(matches!(error, AdapterError::UnsupportedVersion { .. }));
-        assert!(adapter.last_failure_audit().is_none());
+        assert_eq!(
+            adapter
+                .last_failure_audit()
+                .map(|audit| audit.code.as_str()),
+            Some("unsupported_version")
+        );
     }
 
     #[test]
@@ -630,7 +637,12 @@ mod tests {
                 capability: "live_execution".to_owned()
             }
         );
-        assert!(adapter.last_failure_audit().is_none());
+        assert_eq!(
+            adapter
+                .last_failure_audit()
+                .map(|audit| audit.code.as_str()),
+            Some("capability_mismatch")
+        );
     }
 
     #[test]
