@@ -1,0 +1,373 @@
+//! Operational lifecycle for risk-bearing capabilities and actions.
+//!
+//! This module owns the small, stateful seam between a decision pipeline and
+//! an execution adapter. It never creates an execution command and deliberately
+//! has no live-funds mode.
+
+use crate::{CapabilityGrant, CommandScope};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::sync::Mutex;
+
+/// A stable reason code for lifecycle failures and observable rejections.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LifecycleReason {
+    UnknownCapability,
+    CapabilityAlreadyExists,
+    ActionAlreadyExists,
+    CapabilityRevoked,
+    CapabilityExpired,
+    InvalidDelegation,
+    UnknownAction,
+    ActionExpired,
+    KillSwitchActive,
+    ApprovalRequired,
+    ApprovalExpired,
+    ApprovalRoleDenied,
+    ApprovalAlreadyRecorded,
+    ApprovalQuorumNotMet,
+    IndependentReviewRequired,
+    InvalidScope,
+}
+
+impl fmt::Display for LifecycleReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let value = serde_json::to_string(self).expect("lifecycle reason is serializable");
+        f.write_str(value.trim_matches('"'))
+    }
+}
+
+/// Approval requirements attached to a registered action.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovalRequirement {
+    pub quorum: u16,
+    pub allowed_roles: BTreeSet<String>,
+    pub independent_review_required: bool,
+}
+
+impl ApprovalRequirement {
+    pub fn none() -> Self {
+        Self {
+            quorum: 0,
+            allowed_roles: BTreeSet::new(),
+            independent_review_required: false,
+        }
+    }
+
+    fn is_satisfied_by(&self, approvals: &[Approval], now: u64) -> Result<(), LifecycleReason> {
+        if self.quorum == 0 {
+            return Ok(());
+        }
+        let valid: Vec<_> = approvals
+            .iter()
+            .filter(|approval| approval.expires_at_epoch_seconds > now)
+            .collect();
+        if valid.len() < approvals.len() {
+            return Err(LifecycleReason::ApprovalExpired);
+        }
+        if valid
+            .iter()
+            .any(|approval| !self.allowed_roles.contains(&approval.role))
+        {
+            return Err(LifecycleReason::ApprovalRoleDenied);
+        }
+        if self.independent_review_required && valid.len() < 2 {
+            return Err(LifecycleReason::IndependentReviewRequired);
+        }
+        if valid.len() < usize::from(self.quorum) {
+            return Err(LifecycleReason::ApprovalQuorumNotMet);
+        }
+        Ok(())
+    }
+}
+
+/// A named approval bound to one action and one approver role.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Approval {
+    pub approval_id: String,
+    pub action_id: String,
+    pub approver_id: String,
+    pub role: String,
+    pub expires_at_epoch_seconds: u64,
+}
+
+/// A risk-bearing action registered before authorization.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RiskAction {
+    pub action_id: String,
+    pub scope: CommandScope,
+    pub action: String,
+    pub expires_at_epoch_seconds: u64,
+    pub approval_requirement: ApprovalRequirement,
+    pub approvals: Vec<Approval>,
+}
+
+/// Lifecycle events are the operational evidence for every state transition.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LifecycleEvent {
+    CapabilityIssued {
+        sequence: u64,
+        grant_id: String,
+        reason: String,
+    },
+    CapabilityDelegated {
+        sequence: u64,
+        grant_id: String,
+        parent_grant_id: String,
+        reason: String,
+    },
+    CapabilityRevoked {
+        sequence: u64,
+        grant_id: String,
+        reason: String,
+    },
+    ApprovalRecorded {
+        sequence: u64,
+        action_id: String,
+        approval_id: String,
+        reason: String,
+    },
+    KillSwitchActivated {
+        sequence: u64,
+        switch_id: String,
+        reason: String,
+    },
+    ActionAuthorized {
+        sequence: u64,
+        action_id: String,
+    },
+    ActionRejected {
+        sequence: u64,
+        action_id: String,
+        reason: LifecycleReason,
+    },
+}
+
+#[derive(Default)]
+struct LifecycleState {
+    grants: BTreeMap<String, CapabilityGrant>,
+    actions: BTreeMap<String, RiskAction>,
+    kill_switches: BTreeSet<String>,
+    events: Vec<LifecycleEvent>,
+    next_sequence: u64,
+}
+
+/// In-process lifecycle registry. Production callers should place the same
+/// transitions behind their durable transaction/event store.
+#[derive(Default)]
+pub struct CapabilityLifecycle {
+    state: Mutex<LifecycleState>,
+}
+
+impl CapabilityLifecycle {
+    fn next_sequence(state: &mut LifecycleState) -> u64 {
+        state.next_sequence += 1;
+        state.next_sequence
+    }
+
+    pub fn issue(
+        &self,
+        grant_id: impl Into<String>,
+        grant: CapabilityGrant,
+        reason: impl Into<String>,
+    ) -> Result<(), LifecycleReason> {
+        if !grant.is_bounded() || grant.expires_at_epoch_seconds == 0 || grant.revoked {
+            return Err(LifecycleReason::InvalidScope);
+        }
+        let grant_id = grant_id.into();
+        let reason = reason.into();
+        let mut state = self.state.lock().map_err(|_| LifecycleReason::InvalidScope)?;
+        if state.grants.contains_key(&grant_id) {
+            return Err(LifecycleReason::CapabilityAlreadyExists);
+        }
+        state.grants.insert(grant_id.clone(), grant);
+        let sequence = Self::next_sequence(&mut state);
+        state.events.push(LifecycleEvent::CapabilityIssued {
+            sequence,
+            grant_id,
+            reason,
+        });
+        Ok(())
+    }
+
+    pub fn delegate(
+        &self,
+        parent_grant_id: &str,
+        grant_id: impl Into<String>,
+        grant: CapabilityGrant,
+        now: u64,
+        reason: impl Into<String>,
+    ) -> Result<(), LifecycleReason> {
+        let grant_id = grant_id.into();
+        let reason = reason.into();
+        let mut state = self.state.lock().map_err(|_| LifecycleReason::InvalidScope)?;
+        let parent = state
+            .grants
+            .get(parent_grant_id)
+            .ok_or(LifecycleReason::UnknownCapability)?;
+        if parent.revoked || parent.expires_at_epoch_seconds <= now {
+            return Err(LifecycleReason::CapabilityExpired);
+        }
+        if grant.agent_id != parent.agent_id
+            || grant.strategy_id != parent.strategy_id
+            || grant.account != parent.account
+            || grant.venue != parent.venue
+            || grant.action != parent.action
+            || grant.expires_at_epoch_seconds > parent.expires_at_epoch_seconds
+        {
+            return Err(LifecycleReason::InvalidDelegation);
+        }
+        if state.grants.contains_key(&grant_id) {
+            return Err(LifecycleReason::CapabilityAlreadyExists);
+        }
+        state.grants.insert(grant_id.clone(), grant);
+        let sequence = Self::next_sequence(&mut state);
+        state.events.push(LifecycleEvent::CapabilityDelegated {
+            sequence,
+            grant_id,
+            parent_grant_id: parent_grant_id.to_owned(),
+            reason,
+        });
+        Ok(())
+    }
+
+    pub fn revoke(
+        &self,
+        grant_id: &str,
+        reason: impl Into<String>,
+    ) -> Result<(), LifecycleReason> {
+        let mut state = self.state.lock().map_err(|_| LifecycleReason::InvalidScope)?;
+        let grant = state
+            .grants
+            .get_mut(grant_id)
+            .ok_or(LifecycleReason::UnknownCapability)?;
+        grant.revoked = true;
+        let sequence = Self::next_sequence(&mut state);
+        state.events.push(LifecycleEvent::CapabilityRevoked {
+            sequence,
+            grant_id: grant_id.to_owned(),
+            reason: reason.into(),
+        });
+        Ok(())
+    }
+
+    pub fn register_action(&self, action: RiskAction) -> Result<(), LifecycleReason> {
+        if action.action_id.is_empty() {
+            return Err(LifecycleReason::InvalidScope);
+        }
+        let mut state = self.state.lock().map_err(|_| LifecycleReason::InvalidScope)?;
+        if state.actions.contains_key(&action.action_id) {
+            return Err(LifecycleReason::ActionAlreadyExists);
+        }
+        state.actions.insert(action.action_id.clone(), action);
+        Ok(())
+    }
+
+    pub fn approve(&self, approval: Approval, reason: impl Into<String>) -> Result<(), LifecycleReason> {
+        let mut state = self.state.lock().map_err(|_| LifecycleReason::InvalidScope)?;
+        let action = state
+            .actions
+            .get_mut(&approval.action_id)
+            .ok_or(LifecycleReason::UnknownAction)?;
+        if action
+            .approvals
+            .iter()
+            .any(|existing| existing.approver_id == approval.approver_id)
+        {
+            return Err(LifecycleReason::ApprovalAlreadyRecorded);
+        }
+        action.approvals.push(approval.clone());
+        let sequence = Self::next_sequence(&mut state);
+        state.events.push(LifecycleEvent::ApprovalRecorded {
+            sequence,
+            action_id: approval.action_id,
+            approval_id: approval.approval_id,
+            reason: reason.into(),
+        });
+        Ok(())
+    }
+
+    pub fn activate_kill_switch(
+        &self,
+        switch_id: impl Into<String>,
+        reason: impl Into<String>,
+    ) -> Result<(), LifecycleReason> {
+        let switch_id = switch_id.into();
+        let mut state = self.state.lock().map_err(|_| LifecycleReason::InvalidScope)?;
+        state.kill_switches.insert(switch_id.clone());
+        let sequence = Self::next_sequence(&mut state);
+        state.events.push(LifecycleEvent::KillSwitchActivated {
+            sequence,
+            switch_id,
+            reason: reason.into(),
+        });
+        Ok(())
+    }
+
+    pub fn authorize(
+        &self,
+        action_id: &str,
+        grant_id: &str,
+        now: u64,
+    ) -> Result<(), LifecycleReason> {
+        let mut state = self.state.lock().map_err(|_| LifecycleReason::InvalidScope)?;
+        let action = state
+            .actions
+            .get(action_id)
+            .ok_or(LifecycleReason::UnknownAction)?;
+        if state.kill_switches.iter().any(|switch| {
+            switch == "global" || switch == &action.scope.account || switch == &action.scope.venue
+        }) {
+            return Self::reject(&mut state, action_id, LifecycleReason::KillSwitchActive);
+        }
+        if action.expires_at_epoch_seconds <= now {
+            return Self::reject(&mut state, action_id, LifecycleReason::ActionExpired);
+        }
+        let grant = state
+            .grants
+            .get(grant_id)
+            .ok_or(LifecycleReason::UnknownCapability)?;
+        if grant.revoked {
+            return Self::reject(&mut state, action_id, LifecycleReason::CapabilityRevoked);
+        }
+        if grant.expires_at_epoch_seconds <= now {
+            return Self::reject(&mut state, action_id, LifecycleReason::CapabilityExpired);
+        }
+        if !grant.allows(&action.scope, &action.action, now) {
+            return Self::reject(&mut state, action_id, LifecycleReason::InvalidScope);
+        }
+        if let Err(reason) = action.approval_requirement.is_satisfied_by(&action.approvals, now) {
+            return Self::reject(&mut state, action_id, reason);
+        }
+        let sequence = Self::next_sequence(&mut state);
+        state.events.push(LifecycleEvent::ActionAuthorized {
+            sequence,
+            action_id: action_id.to_owned(),
+        });
+        Ok(())
+    }
+
+    fn reject(
+        state: &mut LifecycleState,
+        action_id: &str,
+        reason: LifecycleReason,
+    ) -> Result<(), LifecycleReason> {
+        let sequence = Self::next_sequence(state);
+        state.events.push(LifecycleEvent::ActionRejected {
+            sequence,
+            action_id: action_id.to_owned(),
+            reason: reason.clone(),
+        });
+        Err(reason)
+    }
+
+    pub fn events(&self) -> Result<Vec<LifecycleEvent>, LifecycleReason> {
+        self.state
+            .lock()
+            .map(|state| state.events.clone())
+            .map_err(|_| LifecycleReason::InvalidScope)
+    }
+}

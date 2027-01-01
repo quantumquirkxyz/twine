@@ -6,6 +6,7 @@ pub mod buyer;
 pub mod contracts;
 pub mod experiment;
 pub mod inventory;
+pub mod lifecycle;
 pub mod paper;
 pub mod product;
 pub mod report;
@@ -31,6 +32,10 @@ pub use experiment::{
     ExperimentProvenance, EXPERIMENT_SCHEMA_VERSION, MAX_INPUT_JSON_BYTES,
 };
 pub use inventory::{Inventory, InventoryError, InventoryItem};
+pub use lifecycle::{
+    Approval, ApprovalRequirement, CapabilityLifecycle, LifecycleEvent, LifecycleReason,
+    RiskAction,
+};
 pub use paper::{
     PaperAdapterError, PaperExecution, PaperSimulationInput, SolanaPaperAdapter, SOLANA_PAPER_VENUE,
 };
