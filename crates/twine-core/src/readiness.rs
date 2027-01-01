@@ -42,6 +42,7 @@ pub enum ReadinessReason {
 #[serde(rename_all = "snake_case")]
 pub enum ReadinessMode {
     Paper,
+    Shadow,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize)]
@@ -109,6 +110,23 @@ pub struct EvidenceRecord {
     pub review_artifact_digest: String,
     pub reviewed_at_epoch_seconds: u64,
     pub independently_reviewed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RehearsalResult {
+    pub category: String,
+    pub mode: ReadinessMode,
+    pub passed: bool,
+    pub evidence_id: String,
+}
+
+impl RehearsalResult {
+    fn validate(&self) -> bool {
+        bounded(&self.category)
+            && bounded(&self.evidence_id)
+            && REQUIRED_EVIDENCE.contains(&self.category.as_str())
+            && self.passed
+    }
 }
 
 impl EvidenceChecklist {
@@ -215,6 +233,25 @@ impl ReadinessEvidencePackage {
 pub struct ReadinessGate;
 
 impl ReadinessGate {
+    pub fn validate_rehearsals(rehearsals: &[RehearsalResult]) -> Result<(), ReadinessReason> {
+        if rehearsals.is_empty() || rehearsals.iter().any(|rehearsal| !rehearsal.validate()) {
+            return Err(ReadinessReason::EvidenceIncomplete);
+        }
+
+        let categories = rehearsals
+            .iter()
+            .map(|rehearsal| rehearsal.category.as_str())
+            .collect::<BTreeSet<_>>();
+        if REQUIRED_EVIDENCE
+            .iter()
+            .any(|category| !categories.contains(category))
+        {
+            return Err(ReadinessReason::EvidenceIncomplete);
+        }
+
+        Ok(())
+    }
+
     pub fn release_decision(
         package: &ReadinessEvidencePackage,
         now: u64,
