@@ -170,6 +170,103 @@ pub trait Adapter {
     ) -> Result<AdapterResponse, AdapterError>;
 }
 
+/// HTTP methods used by the external client contract.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HttpMethod {
+    Post,
+    Get,
+}
+
+/// Endpoint mapping for the adapter submit operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AdapterEndpoint {
+    pub method: HttpMethod,
+    pub path: &'static str,
+}
+
+/// The submit endpoint advertised by version 1 of the contract.
+pub const SUBMIT_ENDPOINT: AdapterEndpoint = AdapterEndpoint {
+    method: HttpMethod::Post,
+    path: "/v1/adapters/submit",
+};
+
+/// JSON wire error envelope returned to external clients.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WireError {
+    pub error: String,
+    pub code: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry_after_millis: Option<u64>,
+}
+
+impl WireError {
+    pub fn from_adapter_error(error: &AdapterError) -> Self {
+        match error {
+            AdapterError::InvalidRequest { code, message } => WireError {
+                error: message.clone(),
+                code: code.clone(),
+                retry_after_millis: None,
+            },
+            AdapterError::UnsupportedVersion { .. } => WireError {
+                error: "unsupported API version".to_owned(),
+                code: "unsupported_version".to_owned(),
+                retry_after_millis: None,
+            },
+            AdapterError::Unauthorized => WireError {
+                error: "unauthorized".to_owned(),
+                code: "unauthorized".to_owned(),
+                retry_after_millis: None,
+            },
+            AdapterError::NotFound => WireError {
+                error: "not found".to_owned(),
+                code: "not_found".to_owned(),
+                retry_after_millis: None,
+            },
+            AdapterError::Conflict { .. } => WireError {
+                error: "conflict".to_owned(),
+                code: "conflict".to_owned(),
+                retry_after_millis: None,
+            },
+            AdapterError::RateLimited { retry_after_millis } => WireError {
+                error: "rate limited".to_owned(),
+                code: "rate_limited".to_owned(),
+                retry_after_millis: Some(*retry_after_millis),
+            },
+            AdapterError::Unavailable => WireError {
+                error: "service unavailable".to_owned(),
+                code: "unavailable".to_owned(),
+                retry_after_millis: None,
+            },
+        }
+    }
+}
+
+/// Contract-level content negotiation for the HTTP/JSON client.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ContentNegotiation {
+    pub accept: &'static str,
+    pub content_type: &'static str,
+    pub api_version_header: &'static str,
+}
+
+impl ContentNegotiation {
+    pub const V1: Self = Self {
+        accept: "application/json",
+        content_type: "application/json",
+        api_version_header: "X-Twine-Api-Version",
+    };
+}
+
+/// Minimal transport client interface implemented by callers.
+pub trait HttpClient {
+    fn submit_json(
+        &self,
+        endpoint: AdapterEndpoint,
+        body: &[u8],
+        credentials: Option<&Credentials>,
+    ) -> Result<Vec<u8>, AdapterError>;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -247,5 +344,35 @@ mod tests {
             },
         };
         assert_eq!(request.retry_policy.max_attempts, 3);
+    }
+
+    #[test]
+    fn submit_endpoint_is_post_to_v1_adapters_submit() {
+        assert_eq!(SUBMIT_ENDPOINT.method, HttpMethod::Post);
+        assert_eq!(SUBMIT_ENDPOINT.path, "/v1/adapters/submit");
+    }
+
+    #[test]
+    fn wire_error_from_adapter_error_preserves_retry_after() {
+        let rate_limited = AdapterError::RateLimited {
+            retry_after_millis: 500,
+        };
+        let wire = WireError::from_adapter_error(&rate_limited);
+        assert_eq!(wire.code, "rate_limited");
+        assert_eq!(wire.retry_after_millis, Some(500));
+
+        let unauthorized = WireError::from_adapter_error(&AdapterError::Unauthorized);
+        assert_eq!(unauthorized.code, "unauthorized");
+        assert_eq!(unauthorized.retry_after_millis, None);
+    }
+
+    #[test]
+    fn content_negotiation_v1_uses_json() {
+        assert_eq!(ContentNegotiation::V1.accept, "application/json");
+        assert_eq!(ContentNegotiation::V1.content_type, "application/json");
+        assert_eq!(
+            ContentNegotiation::V1.api_version_header,
+            "X-Twine-Api-Version"
+        );
     }
 }
