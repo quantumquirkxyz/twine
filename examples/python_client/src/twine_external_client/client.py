@@ -82,7 +82,10 @@ class UrllibTransport:
                     raise ClientError("response_too_large", "HTTP response exceeds size limit")
                 return response.status, body
         except HTTPError as error:
-            return error.code, error.read()
+            body = error.read(MAX_RESPONSE_BYTES + 1)
+            if len(body) > MAX_RESPONSE_BYTES:
+                raise ClientError("response_too_large", "HTTP error response exceeds size limit")
+            return error.code, body
         except TimeoutError as error:
             raise ClientError("timeout", "HTTP request timed out", retryable=True) from error
         except URLError as error:
@@ -151,6 +154,8 @@ class TwineClient:
                     status, raw_response = self._transport.post(
                         SUBMIT_PATH, body, headers, self._timeout_seconds
                     )
+                    if status in {429, 503} and attempt + 1 < attempts:
+                        self._raise_wire_error(status, self._decode_json(raw_response))
                     break
                 except ClientError as error:
                     if not error.retryable or attempt + 1 == attempts:
