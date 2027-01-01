@@ -174,6 +174,7 @@ pub struct ReadinessEvidencePackage {
     pub expires_at_epoch_seconds: u64,
     pub approvals: Vec<ApprovalRecord>,
     pub rehearsals: Vec<RehearsalResult>,
+    pub release_approval: Option<ApprovalRecord>,
     pub package_digest: String,
 }
 
@@ -201,6 +202,7 @@ impl ReadinessEvidencePackage {
             expires_at_epoch_seconds,
             approvals: Vec::new(),
             rehearsals: Vec::new(),
+            release_approval: None,
             package_digest: String::new(),
         };
         package.package_digest = package.computed_digest();
@@ -214,6 +216,9 @@ impl ReadinessEvidencePackage {
         for approval in &mut canonical.approvals {
             approval.package_digest.clear();
         }
+        if let Some(approval) = &mut canonical.release_approval {
+            approval.package_digest.clear();
+        }
         let bytes = serde_json::to_vec(&canonical).expect("readiness package is serializable");
         format!("{:x}", Sha256::digest(bytes))
     }
@@ -225,6 +230,15 @@ impl ReadinessEvidencePackage {
     pub fn set_rehearsals(&mut self, rehearsals: Vec<RehearsalResult>) {
         self.rehearsals = rehearsals;
         self.refresh_digest();
+    }
+
+    pub fn set_release_approval(&mut self, mut approval: ApprovalRecord) {
+        approval.package_digest.clear();
+        self.release_approval = Some(approval);
+        self.refresh_digest();
+        if let Some(approval) = &mut self.release_approval {
+            approval.package_digest = self.package_digest.clone();
+        }
     }
 
     pub fn validate(&self, trusted_digest: Option<&str>, now: u64) -> Result<(), ReadinessReason> {
@@ -247,7 +261,8 @@ impl ReadinessGate {
         }
 
         let mode = &rehearsals[0].mode;
-        if rehearsals.iter().any(|rehearsal| rehearsal.mode != *mode) {
+        if *mode != package.scope.mode || rehearsals.iter().any(|rehearsal| rehearsal.mode != *mode)
+        {
             return Err(ReadinessReason::InvalidScope);
         }
         let categories = rehearsals
@@ -270,6 +285,8 @@ impl ReadinessGate {
                 !package.linked_evidence.iter().any(|record| {
                     record.evidence_id == rehearsal.evidence_id
                         && record.category == rehearsal.category
+                        && bounded(&record.artifact_digest)
+                        && bounded(&record.source)
                         && bounded(&record.reviewer_id)
                         && bounded(&record.review_artifact_digest)
                         && record.reviewed_at_epoch_seconds > 0
@@ -287,7 +304,18 @@ impl ReadinessGate {
         package: &ReadinessEvidencePackage,
         now: u64,
     ) -> Result<(), ReadinessReason> {
-        Self::evaluate(package, now)
+        Self::evaluate(package, now)?;
+        let approval = package
+            .release_approval
+            .as_ref()
+            .ok_or(ReadinessReason::ApprovalQuorumNotMet)?;
+        if !bounded(&approval.approver_id)
+            || approval.package_digest != package.package_digest
+            || approval.expires_at_epoch_seconds <= now
+        {
+            return Err(ReadinessReason::ApprovalExpired);
+        }
+        Ok(())
     }
 
     pub fn evaluate(package: &ReadinessEvidencePackage, now: u64) -> Result<(), ReadinessReason> {
