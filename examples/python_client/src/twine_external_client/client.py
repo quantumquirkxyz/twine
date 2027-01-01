@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 SUBMIT_PATH = "/v1/adapters/submit"
 MAX_RESPONSE_BYTES = 1_048_576
 MAX_RETRY_ATTEMPTS = 100
+MAX_BACKOFF_MILLIS = 60_000
 
 
 @dataclass(frozen=True)
@@ -163,6 +164,7 @@ class TwineClient:
                 request.retry_policy.max_attempts < 1
                 or request.retry_policy.max_attempts > MAX_RETRY_ATTEMPTS
                 or request.retry_policy.backoff_millis < 0
+                or request.retry_policy.backoff_millis > MAX_BACKOFF_MILLIS
             ):
                 raise ClientError(
                     "invalid_retry_policy",

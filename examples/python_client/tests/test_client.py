@@ -52,6 +52,22 @@ class TwineClientTests(unittest.TestCase):
         self.assertEqual(transport.calls, [])
         self.assertEqual(client.audit_log[0]["outcome"], "invalid_request")
 
+    def test_retry_backoff_is_bounded_before_transport(self):
+        transport = FixtureTransport()
+        client = TwineClient(transport)
+
+        with self.assertRaisesRegex(ClientError, "invalid_retry_policy"):
+            client.submit(
+                AdapterRequest(
+                    api_version=ApiVersion(1, 0),
+                    idempotency_key="order-1",
+                    command={},
+                    retry_policy=RetryPolicy(max_attempts=1, backoff_millis=60_001),
+                )
+            )
+
+        self.assertEqual(transport.calls, [])
+
     def test_invalid_retry_policy_is_rejected_before_transport(self):
         transport = FixtureTransport()
         client = TwineClient(transport)
