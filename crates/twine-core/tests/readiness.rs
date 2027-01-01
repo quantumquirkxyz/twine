@@ -92,6 +92,13 @@ fn readiness_gate_fails_closed_for_incomplete_or_live_scopes() {
         ReadinessGate::evaluate(&live_scope, 1_000),
         Err(ReadinessReason::LiveAuthorityDenied)
     );
+
+    let mut wrong_target = package();
+    wrong_target.scope.deployment_target = "production".to_owned();
+    assert_eq!(
+        ReadinessGate::evaluate(&wrong_target, 1_000),
+        Err(ReadinessReason::InvalidScope)
+    );
 }
 
 #[test]
