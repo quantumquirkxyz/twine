@@ -4,14 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[tokio::test]
 async fn shared_challenges_are_single_use_and_rate_limits_are_atomic(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let database_url = match std::env::var("DATABASE_URL") {
-        Ok(database_url) => database_url,
-        Err(std::env::VarError::NotPresent) => {
-            eprintln!("skipping shared-state integration test: DATABASE_URL is not configured");
-            return Ok(());
-        }
-        Err(error) => return Err(error.into()),
-    };
+    let database_url = std::env::var("DATABASE_URL")?;
     let pool = PgPool::connect(&database_url).await?;
     sqlx::migrate!("../twine-indexer/migrations")
         .run(&pool)
