@@ -234,6 +234,9 @@ fn lifecycle_export_validates_digest_and_schema_version() {
     lifecycle
         .issue("root", "grant-1", grant(), "operator-issued")
         .unwrap();
+    lifecycle
+        .register_action("root", action(ApprovalRequirement::none()))
+        .unwrap();
     let events = lifecycle.events("root").unwrap();
     let export = LifecycleAuditExport::new("export-1", events.clone());
 
@@ -280,6 +283,44 @@ fn lifecycle_export_requires_trusted_operator_and_bounded_export_id() {
 
     let export = lifecycle.export_events("root", "export-1").unwrap();
     assert_eq!(export.validate(Some(&export.export_digest)), Ok(()));
+}
+
+#[test]
+fn lifecycle_failure_injection_rejects_tampered_retry_and_records_telemetry() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle
+        .issue("root", "grant-1", grant(), "operator-issued")
+        .unwrap();
+    lifecycle
+        .register_action("root", action(ApprovalRequirement::none()))
+        .unwrap();
+    let events = lifecycle.events("root").unwrap();
+    let mut injected_failure = LifecycleAuditExport::new("failure-injection", events);
+    injected_failure.events.reverse();
+
+    assert_eq!(
+        injected_failure.validate(None),
+        Err(LifecycleReason::InvalidScope)
+    );
+
+    lifecycle.register_trusted_role("root", "trader").unwrap();
+    lifecycle
+        .register_trusted_operator("root", "operator-1")
+        .unwrap();
+    lifecycle
+        .activate_kill_switch("operator-1", "global", "retry-failure")
+        .unwrap();
+    assert_eq!(
+        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
+        Err(LifecycleReason::KillSwitchActive)
+    );
+    assert!(matches!(
+        lifecycle.events("root").unwrap().last(),
+        Some(LifecycleEvent::ActionRejected {
+            reason: LifecycleReason::KillSwitchActive,
+            ..
+        })
+    ));
 }
 
 #[test]
