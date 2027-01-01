@@ -1,0 +1,33 @@
+{
+  "status": "partial",
+  "changes": [
+    "Added RehearsalResult for bounded, passing readiness scenarios.",
+    "Added paper and shadow rehearsal validation requiring all eight evidence categories.",
+    "Added focused tests and ADR documentation."
+  ],
+  "validation": {
+    "acceptanceCriteriaMet": true,
+    "commands": [
+      "cargo fmt --all -- --check",
+      "cargo test -p twine-core --test readiness",
+      "cargo test -p twine-core",
+      "cargo test --workspace (blocked by missing DATABASE_URL in apps/twine-api/tests/shared_state.rs)"
+    ],
+    "skipped": [
+      "Full workspace test completion: shared_state integration test requires DATABASE_URL and no disposable database was configured."
+    ],
+    "notes": "Focused and twine-core suites pass. Workspace validation is partial because an unrelated integration test cannot start without DATABASE_URL. No live-funds authority, credentials, deployment operation, or venue command was added."
+  },
+  "commitSha": "639899080c50e59c20d4d2f5cf2609eebb634cc9",
+  "branch": "feat/issue-64-rehearse-controlled-readiness-evidence",
+  "nextConsumer": "publish-open-pr",
+  "blockedBy": [
+    "Disposable DATABASE_URL is required to complete the workspace integration suite."
+  ],
+  "riskRemaining": "gate-ci is not fully verified in this environment; workspace integration coverage remains pending.",
+  "qualityGateResults": {
+    "gateIde": "pass",
+    "gatePreCommit": "pass",
+    "gateCi": "skipped"
+  }
+}
