@@ -1,0 +1,29 @@
+{
+  "status": "completed",
+  "loopId": "review-fix-loop-pr-87",
+  "ledgerRef": "pr-87-review-fix-loop",
+  "fixedPoint": "main",
+  "revisionFence": "8a5ac0cc",
+  "branch": "feat/issue-41-reproducible-strategy-backtesting-loop",
+  "pr": 87,
+  "progressEvidence": {
+    "reviewPasses": 8,
+    "standardsFindings": 0,
+    "specFindings": 0,
+    "focusedTests": "cargo test -p twine-core --test backtest_runner --locked: 14 passed"
+  },
+  "validation": {
+    "commands": [
+      "cargo test -p twine-core --test backtest_runner --test experiment_contract",
+      "cargo test -p twine-core",
+      "cargo fmt --all -- --check",
+      "git diff --check"
+    ],
+    "status": "passed"
+  },
+  "deferredFindings": [],
+  "nextConsumer": "ship-subissue",
+  "recoveryPolicy": "bounded; stop after three repeated blockers",
+  "operationId": "review-fix-loop-pr-87-8a5ac0cc",
+  "dryRun": false
+}
