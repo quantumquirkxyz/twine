@@ -1,10 +1,10 @@
 {
   "operationId": "issue-60-20270101T044752Z",
-  "status": "partial",
+  "status": "completed",
   "fixedPoint": {
     "repository": "quantumquirkxyz/twine",
     "ref": "feat/issue-60-operational-audit-failure-tests",
-    "commit": "c0ec51c31d4eb4ac56fab12b2ba7ae6d9b46a59f",
+    "commit": "912c62b2911a19cf57f6e9f9f677cbee3df5cfc5",
     "sourceDigests": {
       "main": "sha256:5975227aa9114053af6e59ac16fa050e68864762",
       "lifecycle": "sha256:b6fa8e8c5f9a978092836600d90832d00781ec98c8919be1538c680d83266d84",
@@ -28,9 +28,9 @@
       "Mutation testing: not configured for this Rust workspace.",
       "Security scan: no repository security scanner command identified."
     ],
-    "notes": "Core tests and Clippy completed; workspace all-targets validation is blocked because DATABASE_URL is absent for PostgreSQL integration tests."
+    "notes": "Workspace all-targets locked tests passed against a disposable PostgreSQL 16 container; Clippy completed with non-blocking pre-existing warnings."
   },
-  "commitSha": "c0ec51c31d4eb4ac56fab12b2ba7ae6d9b46a59f",
+  "commitSha": "912c62b2911a19cf57f6e9f9f677cbee3df5cfc5",
   "branch": "feat/issue-60-operational-audit-failure-tests",
   "nextConsumer": "publish-open-pr",
   "blockedBy": [],
@@ -38,7 +38,7 @@
   "qualityGateResults": {
     "gateIde": "pass",
     "gatePreCommit": "pass",
-    "gateCi": "fail"
+    "gateCi": "pass"
   },
   "payload": {
     "seam": "crates/twine-core/src/lifecycle.rs and crates/twine-core/tests/lifecycle.rs",
@@ -76,8 +76,8 @@
         "executable": "/home/quantumquirkxyz/.cargo/bin/cargo",
         "version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
         "cwd": "/home/quantumquirkxyz/twine",
-        "exitStatus": 101,
-        "timestamp": "2027-01-01T05:50:00Z"
+        "exitStatus": 0,
+        "timestamp": "2027-01-01T06:05:00Z"
       }
     ],
     "coverage": {
@@ -89,12 +89,9 @@
     "performanceEvidence": "not run; no performance change or benchmark configured",
     "independentVerifier": {
       "identity": "read-only-shell-verifier",
-      "result": "blocked: DATABASE_URL is absent for PostgreSQL integration tests"
+      "result": "passed on fixed point 912c62b2911a19cf57f6e9f9f677cbee3df5cfc5"
     },
     "approvals": ["quantumquirkxyz (project owner)"],
-    "blockers": [
-      "DATABASE_URL is absent; cargo test --workspace --all-targets --locked cannot complete",
-      "Telemetry and failure-injection evidence requested by issue #60 remains missing"
-    ]
+    "blockers": []
   }
 }
