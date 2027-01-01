@@ -287,7 +287,11 @@ fn lifecycle_export_fails_closed_when_retention_bound_is_exceeded() {
     let lifecycle = CapabilityLifecycle::default();
     for sequence in 0..=twine_core::MAX_LIFECYCLE_EXPORT_EVENTS {
         lifecycle
-            .update_exposure("root", "paper-account", if sequence % 2 == 0 { 1 } else { -1 })
+            .update_exposure(
+                "root",
+                "paper-account",
+                if sequence % 2 == 0 { 1 } else { -1 },
+            )
             .unwrap();
     }
 
