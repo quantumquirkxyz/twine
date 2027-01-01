@@ -236,6 +236,9 @@ impl ReadinessEvidencePackage {
         approval.package_digest.clear();
         self.release_approval = Some(approval);
         self.refresh_digest();
+        for approval in &mut self.approvals {
+            approval.package_digest = self.package_digest.clone();
+        }
         if let Some(approval) = &mut self.release_approval {
             approval.package_digest = self.package_digest.clone();
         }
