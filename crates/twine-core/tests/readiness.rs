@@ -15,7 +15,7 @@ fn scope() -> ReadinessScope {
 }
 
 fn package() -> ReadinessEvidencePackage {
-    ReadinessEvidencePackage::new(
+    let mut package = ReadinessEvidencePackage::new(
         "package-1",
         scope(),
         EvidenceChecklist {
@@ -36,12 +36,26 @@ fn package() -> ReadinessEvidencePackage {
         }],
         1_000,
         1_500,
-    )
+    );
+    package.approvals = vec![
+        ApprovalRecord {
+            approver_id: "owner".to_owned(),
+            role: "project_owner".to_owned(),
+            expires_at_epoch_seconds: 1_400,
+        },
+        ApprovalRecord {
+            approver_id: "security".to_owned(),
+            role: "security_reviewer".to_owned(),
+            expires_at_epoch_seconds: 1_400,
+        },
+    ];
+    package
 }
 
 #[test]
 fn readiness_gate_requires_scoped_evidence_and_two_person_quorum() {
     let mut package = package();
+    package.approvals.clear();
     assert_eq!(
         ReadinessGate::evaluate(&package, 1_000),
         Err(ReadinessReason::ApprovalQuorumNotMet)
