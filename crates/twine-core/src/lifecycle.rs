@@ -338,7 +338,7 @@ impl CapabilityLifecycle {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
             grant_id: grant_id.to_owned(),
-            reason: reason.into(),
+            reason,
         });
         Ok(())
     }
@@ -412,7 +412,7 @@ impl CapabilityLifecycle {
             sequence,
             action_id: approval.action_id,
             approval_id: approval.approval_id,
-            reason: reason.into(),
+            reason,
         });
         Ok(())
     }
@@ -437,7 +437,7 @@ impl CapabilityLifecycle {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
             switch_id,
-            reason: reason.into(),
+            reason,
         });
         Ok(())
     }
@@ -580,7 +580,7 @@ impl LifecycleAuditExport {
     fn compute_digest(export_id: &str, events: &[LifecycleEvent]) -> String {
         let mut hasher = Sha256::new();
         hasher.update(export_id.as_bytes());
-        hasher.update(&(events.len() as u64).to_le_bytes());
+        hasher.update((events.len() as u64).to_le_bytes());
         for event in events {
             let encoded = serde_json::to_vec(event).expect("lifecycle event is serializable");
             hasher.update(&encoded);
@@ -609,7 +609,7 @@ impl LifecycleAuditExport {
             return Err(LifecycleReason::InvalidScope);
         }
         if let Some(trusted) = trusted_digest {
-            if trusted != &self.export_digest {
+            if trusted != self.export_digest {
                 return Err(LifecycleReason::InvalidScope);
             }
         }
