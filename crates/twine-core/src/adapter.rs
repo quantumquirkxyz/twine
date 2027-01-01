@@ -25,6 +25,22 @@ pub struct VersionRange {
     pub maximum: ApiVersion,
 }
 
+/// Capabilities advertised by an adapter implementation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdapterCapabilities {
+    pub supports_paper: bool,
+    pub supports_backtest: bool,
+    pub supports_live_funds: bool,
+}
+
+impl AdapterCapabilities {
+    pub const PAPER_ONLY: Self = Self {
+        supports_paper: true,
+        supports_backtest: false,
+        supports_live_funds: false,
+    };
+}
+
 impl VersionRange {
     pub const CURRENT: Self = Self {
         minimum: ApiVersion::CURRENT,
@@ -165,6 +181,7 @@ pub enum CompatibilityError {
 
 /// The narrow adapter seam implemented by paper/backtest adapters.
 pub trait Adapter {
+    fn capabilities(&self) -> AdapterCapabilities;
     fn supported_versions(&self) -> VersionRange;
     fn submit(
         &self,
@@ -287,6 +304,10 @@ impl Default for PaperAdapter {
 }
 
 impl Adapter for PaperAdapter {
+    fn capabilities(&self) -> AdapterCapabilities {
+        AdapterCapabilities::PAPER_ONLY
+    }
+
     fn supported_versions(&self) -> VersionRange {
         VersionRange::CURRENT
     }

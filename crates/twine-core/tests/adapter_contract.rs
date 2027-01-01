@@ -78,6 +78,10 @@ fn paper_request() -> twine_core::AdapterRequest {
 #[test]
 fn paper_adapter_reports_current_versions() {
     let adapter = PaperAdapter::new();
+    assert_eq!(
+        adapter.capabilities(),
+        twine_core::AdapterCapabilities::PAPER_ONLY
+    );
     assert!(adapter.supported_versions().supports(ApiVersion::CURRENT));
     assert!(!adapter
         .supported_versions()

@@ -15,9 +15,10 @@ pub mod sku;
 pub mod store;
 
 pub use adapter::{
-    negotiate_api_version, Adapter, AdapterEndpoint, AdapterError, AdapterRequest, AdapterResponse,
-    ApiVersion, CompatibilityError, ContentNegotiation, Credentials, HttpClient, HttpMethod,
-    IdempotencyKey, PaperAdapter, RetryPolicy, VersionRange, WireError, SUBMIT_ENDPOINT,
+    negotiate_api_version, Adapter, AdapterCapabilities, AdapterEndpoint, AdapterError,
+    AdapterRequest, AdapterResponse, ApiVersion, CompatibilityError, ContentNegotiation,
+    Credentials, HttpClient, HttpMethod, IdempotencyKey, PaperAdapter, RetryPolicy, VersionRange,
+    WireError, SUBMIT_ENDPOINT,
 };
 pub use backtest::{
     BacktestError, BacktestFill, BacktestResult, BacktestRunner, DataSnapshot, LeakageChecks,
