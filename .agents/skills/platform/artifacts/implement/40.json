@@ -17,13 +17,13 @@
     ],
     "notes": "Core tests passed. Workspace tests were partial because apps/twine-api/tests/shared_state.rs requires DATABASE_URL. cargo clippy --workspace --all-targets -D warnings is blocked by pre-existing warnings across the workspace."
   },
-  "commitSha": "314f2d79eaafbf249d15ae648ef31b7688d04489",
+  "commitSha": "584f6d43e6b81332f4dfe5c7b1d50f0584e87e0b",
   "branch": "feat/issue-40-foundation-auditable-event-policy-runtime",
   "nextConsumer": "publish-open-pr",
   "blockedBy": [
     "Independent verifier and CI gate evidence are required before publication."
   ],
-  "riskRemaining": "The implementation fixed point is validated at the twine-core seam, but full workspace integration and strict clippy gates remain unresolved.",
+  "riskRemaining": "Strict workspace clippy and independent verification evidence remain unresolved.",
   "qualityGateResults": {
     "gateIde": "pass",
     "gatePreCommit": "pass",
