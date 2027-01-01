@@ -1,0 +1,32 @@
+{
+  "status": "partial",
+  "changes": [
+    "Removed a duplicate readiness evidence validation condition.",
+    "Added a regression test pinning one strategy, one account, and one venue.",
+    "Added and indexed the controlled live-trading readiness runbook."
+  ],
+  "validation": {
+    "acceptanceCriteriaMet": true,
+    "commands": [
+      "cargo fmt --all -- --check",
+      "cargo test -p twine-core --test readiness",
+      "cargo test --workspace --exclude twine-api"
+    ],
+    "skipped": [
+      "cargo test --workspace: PostgreSQL integration tests require DATABASE_URL and no disposable database was available."
+    ],
+    "notes": "The readiness contract remains deny-by-default and does not enable live funds. Workspace unit and non-PostgreSQL integration tests passed; full CI is partial because twine-api and twine-indexer PostgreSQL integration tests could not start."
+  },
+  "commitSha": "b43389ad6b6ce2ebcd0a1a40f30ac72de56a2cfb",
+  "branch": "feat/issue-51-controlled-live-trading-readiness",
+  "nextConsumer": "publish-open-pr",
+  "blockedBy": [
+    "Disposable PostgreSQL test database / DATABASE_URL is required for the complete workspace integration suite."
+  ],
+  "riskRemaining": "Full gate-ci cannot be marked passed until PostgreSQL integration tests run.",
+  "qualityGateResults": {
+    "gateIde": "pass",
+    "gatePreCommit": "pass",
+    "gateCi": "skipped"
+  }
+}
