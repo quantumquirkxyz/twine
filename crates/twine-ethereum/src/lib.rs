@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{error::Error, fmt};
-use twine_core::ApiVersion;
+use twine_core::{ApiVersion, VersionRange};
 
 pub const SEPOLIA_CHAIN_ID: u64 = 11_155_111;
 pub const ADAPTER_VERSION: ApiVersion = ApiVersion { major: 1, minor: 0 };
@@ -143,6 +143,13 @@ impl<T> EthereumSepoliaAdapter<T> {
 
     pub const fn supported_version(&self) -> ApiVersion {
         ADAPTER_VERSION
+    }
+
+    pub const fn supported_versions(&self) -> VersionRange {
+        VersionRange {
+            minimum: ADAPTER_VERSION,
+            maximum: ADAPTER_VERSION,
+        }
     }
 
     pub const fn timeout_millis(&self) -> u64 {
