@@ -106,6 +106,12 @@ pub struct RiskAction {
     pub expires_at_epoch_seconds: u64,
     pub approval_requirement: ApprovalRequirement,
     pub approvals: Vec<Approval>,
+    pub max_exposure_minor: u64,
+    pub max_slippage_basis_points: u64,
+    pub max_leverage_ratio_basis_points: u64,
+    pub max_loss_minor: u64,
+    pub max_concurrent_actions: u64,
+    pub stale_data_max_age_seconds: u64,
 }
 
 /// Schema version for lifecycle events.
@@ -182,6 +188,7 @@ struct LifecycleState {
     consumed_actions: BTreeSet<String>,
     kill_switches: BTreeSet<String>,
     trusted_roles: BTreeSet<String>,
+    exposure_by_account: BTreeMap<String, u64>,
     events: Vec<LifecycleEvent>,
     next_sequence: u64,
 }
@@ -451,8 +458,20 @@ impl CapabilityLifecycle {
             .actions
             .get(action_id)
             .ok_or(LifecycleReason::UnknownAction)?;
+        let action_account = action.scope.account.clone();
         if state.consumed_actions.contains(action_id) {
             return Self::reject(&mut state, action_id, LifecycleReason::ActionConsumed);
+        }
+        if state.consumed_actions.len() >= action.max_concurrent_actions as usize {
+            return Self::reject(&mut state, action_id, LifecycleReason::ActionExpired);
+        }
+        let current_exposure = state
+            .exposure_by_account
+            .get(&action.scope.account)
+            .copied()
+            .unwrap_or(0);
+        if current_exposure >= action.max_exposure_minor {
+            return Self::reject(&mut state, action_id, LifecycleReason::ActionExpired);
         }
         if state.kill_switches.iter().any(|switch| {
             switch == "global" || switch == &action.scope.account || switch == &action.scope.venue
@@ -488,6 +507,24 @@ impl CapabilityLifecycle {
             action_id: action_id.to_owned(),
         });
         state.consumed_actions.insert(action_id.to_owned());
+        *state
+            .exposure_by_account
+            .entry(action_account)
+            .or_insert(0) += 1;
+        Ok(())
+    }
+
+    pub fn update_exposure(&self, account: &str, delta: i64) -> Result<(), LifecycleReason> {
+        if !lifecycle_id_bounded(account) {
+            return Err(LifecycleReason::InvalidScope);
+        }
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?;
+        let current = state.exposure_by_account.get(account).copied().unwrap_or(0);
+        let new_value = current.checked_add_signed(delta).ok_or(LifecycleReason::InvalidScope)?;
+        state.exposure_by_account.insert(account.to_owned(), new_value);
         Ok(())
     }
 
