@@ -92,6 +92,23 @@ check-then-write implementation is not a valid replay boundary.
 The initial contract supports only `backtest` and `paper` modes. It does not
 grant live-funds authority or represent a live execution command.
 
+The foundation boundary is intentionally split into these non-authoritative
+roles:
+
+| Boundary | Responsibility | Authority |
+| --- | --- | --- |
+| Agent | Produce a typed proposal from observed context | No funds, keys, or execution access |
+| Strategy | Turn market context into a deterministic or model-assisted proposal | No policy or execution authority |
+| Policy and risk | Evaluate the requested command against rules and exposure limits | May allow or reject, never execute |
+| Authorization | Check scoped capabilities and revocation state | May authorize a previously approved command, never widen scope |
+| Execution adapter | Simulate an approved paper/backtest command | No live-funds authority in this contract |
+| Audit store | Retain correlated proposals, decisions, commands, events, and outcomes | Authoritative for retained evidence only |
+
+Backtest and paper consumers use the same envelope and correlation fields, but
+their execution adapters remain separate operational paths. A live mode cannot
+be selected by deserializing or editing this contract; it requires a later,
+independently approved contract.
+
 ## Capability lifecycle and operational controls
 
 `twine_core::CapabilityLifecycle` is the stateful operational seam for
