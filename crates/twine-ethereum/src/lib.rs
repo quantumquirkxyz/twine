@@ -30,6 +30,8 @@ pub struct MarketData {
 pub struct FailureAudit {
     pub method: String,
     pub code: String,
+    pub request_id: u64,
+    pub timeout_millis: u64,
 }
 
 impl ReadOnlyCapabilities {
@@ -168,25 +170,28 @@ impl<T> EthereumSepoliaAdapter<T> {
         self.last_failure.as_ref()
     }
 
+    fn record_failure(&mut self, method: &str, code: &str) {
+        self.last_failure = Some(FailureAudit {
+            method: method.to_owned(),
+            code: code.to_owned(),
+            request_id: self.request_id.saturating_sub(1),
+            timeout_millis: self.timeout_millis,
+        });
+    }
+
     pub fn chain_id(&mut self) -> Result<u64, AdapterError>
     where
         T: RpcTransport,
     {
         let result = self.call("eth_chainId", Vec::new())?;
         let chain_id = parse_quantity(&result).map_err(|error| {
-            self.last_failure = Some(FailureAudit {
-                method: "eth_chainId".to_owned(),
-                code: "invalid_quantity".to_owned(),
-            });
+            self.record_failure("eth_chainId", "invalid_quantity");
             error
         })?;
         let chain_id =
             u64::try_from(chain_id).map_err(|_| AdapterError::InvalidHex(chain_id.to_string()))?;
         if chain_id != SEPOLIA_CHAIN_ID {
-            self.last_failure = Some(FailureAudit {
-                method: "eth_chainId".to_owned(),
-                code: "wrong_chain".to_owned(),
-            });
+            self.record_failure("eth_chainId", "wrong_chain");
             return Err(AdapterError::WrongChain {
                 expected: SEPOLIA_CHAIN_ID,
                 actual: chain_id,
@@ -202,10 +207,7 @@ impl<T> EthereumSepoliaAdapter<T> {
         self.chain_id()?;
         let block_number =
             parse_quantity(&self.call("eth_blockNumber", Vec::new())?).map_err(|error| {
-                self.last_failure = Some(FailureAudit {
-                    method: "eth_blockNumber".to_owned(),
-                    code: "invalid_quantity".to_owned(),
-                });
+                self.record_failure("eth_blockNumber", "invalid_quantity");
                 error
             })?;
         u64::try_from(block_number).map_err(|_| AdapterError::InvalidHex(block_number.to_string()))
@@ -224,10 +226,7 @@ impl<T> EthereumSepoliaAdapter<T> {
             ],
         )?)
         .map_err(|error| {
-            self.last_failure = Some(FailureAudit {
-                method: "eth_getBalance".to_owned(),
-                code: "invalid_quantity".to_owned(),
-            });
+            self.record_failure("eth_getBalance", "invalid_quantity");
             error
         })
     }
@@ -238,17 +237,11 @@ impl<T> EthereumSepoliaAdapter<T> {
         T: RpcTransport,
     {
         validate_hex_data(address, "address").map_err(|error| {
-            self.last_failure = Some(FailureAudit {
-                method: "eth_call".to_owned(),
-                code: "invalid_address".to_owned(),
-            });
+            self.record_failure("eth_call", "invalid_address");
             error
         })?;
         validate_hex_data(data, "calldata").map_err(|error| {
-            self.last_failure = Some(FailureAudit {
-                method: "eth_call".to_owned(),
-                code: "invalid_calldata".to_owned(),
-            });
+            self.record_failure("eth_call", "invalid_calldata");
             error
         })?;
         self.contract_call_at(address, data, "latest")
@@ -274,10 +267,7 @@ impl<T> EthereumSepoliaAdapter<T> {
             AdapterError::MalformedResponse("eth_call result must be a string".to_owned())
         })?;
         validate_hex_data(&value, "market-data value").map_err(|error| {
-            self.last_failure = Some(FailureAudit {
-                method: "eth_call".to_owned(),
-                code: "invalid_market_data".to_owned(),
-            });
+            self.record_failure("eth_call", "invalid_market_data");
             error
         })?;
         Ok(value)
@@ -293,10 +283,7 @@ impl<T> EthereumSepoliaAdapter<T> {
         T: RpcTransport,
     {
         if instrument.trim().is_empty() {
-            self.last_failure = Some(FailureAudit {
-                method: "market_data".to_owned(),
-                code: "invalid_instrument".to_owned(),
-            });
+            self.record_failure("market_data", "invalid_instrument");
             return Err(AdapterError::MalformedResponse(
                 "market-data instrument must not be empty".to_owned(),
             ));
@@ -327,52 +314,34 @@ impl<T> EthereumSepoliaAdapter<T> {
             .transport
             .call(&request, self.timeout_millis)
             .map_err(|error| {
-                self.last_failure = Some(FailureAudit {
-                    method: method.to_owned(),
-                    code: "transport".to_owned(),
-                });
+                self.record_failure(method, "transport");
                 AdapterError::Transport(error)
             })?;
         if bytes.len() > MAX_RPC_RESPONSE_BYTES {
-            self.last_failure = Some(FailureAudit {
-                method: method.to_owned(),
-                code: "response_too_large".to_owned(),
-            });
+            self.record_failure(method, "response_too_large");
             return Err(AdapterError::MalformedResponse(
                 "RPC response exceeds size limit".to_owned(),
             ));
         }
         let response: RpcResponse = serde_json::from_slice(&bytes).map_err(|error| {
-            self.last_failure = Some(FailureAudit {
-                method: method.to_owned(),
-                code: "malformed_response".to_owned(),
-            });
+            self.record_failure(method, "malformed_response");
             AdapterError::MalformedResponse(error.to_string())
         })?;
         if response.jsonrpc != "2.0" || response.id != request.id {
-            self.last_failure = Some(FailureAudit {
-                method: method.to_owned(),
-                code: "response_identity_mismatch".to_owned(),
-            });
+            self.record_failure(method, "response_identity_mismatch");
             return Err(AdapterError::MalformedResponse(
                 "JSON-RPC version or request id mismatch".to_owned(),
             ));
         }
         if let Some(error) = response.error {
-            self.last_failure = Some(FailureAudit {
-                method: method.to_owned(),
-                code: "rpc_error".to_owned(),
-            });
+            self.record_failure(method, "rpc_error");
             return Err(AdapterError::Rpc {
                 code: error.code,
                 message: error.message,
             });
         }
         response.result.ok_or_else(|| {
-            self.last_failure = Some(FailureAudit {
-                method: method.to_owned(),
-                code: "missing_result".to_owned(),
-            });
+            self.record_failure(method, "missing_result");
             AdapterError::MalformedResponse("response has neither result nor error".to_owned())
         })
     }
@@ -509,6 +478,43 @@ mod tests {
             error,
             AdapterError::Transport(TransportError::Timeout {
                 timeout_millis: 275
+            })
+        );
+        assert_eq!(
+            adapter.last_failure_audit(),
+            Some(&FailureAudit {
+                method: "eth_chainId".to_owned(),
+                code: "transport".to_owned(),
+                request_id: 1,
+                timeout_millis: 275,
+            })
+        );
+    }
+
+    #[test]
+    fn malformed_market_data_result_is_audited() {
+        let mut adapter = EthereumSepoliaAdapter::new(
+            FixtureTransport::new(&[
+                r#"{"jsonrpc":"2.0","id":1,"result":"0xaa36a7"}"#,
+                r#"{"jsonrpc":"2.0","id":2,"result":"0xaa36a7"}"#,
+                r#"{"jsonrpc":"2.0","id":3,"result":"0x10"}"#,
+                r#"{"jsonrpc":"2.0","id":4,"result":"0xzz"}"#,
+            ]),
+            500,
+        );
+
+        let error = adapter
+            .read_market_data("ETH/USD", "0x1234", "0xab")
+            .expect_err("non-numeric market data must fail");
+
+        assert!(matches!(error, AdapterError::MalformedResponse(_)));
+        assert_eq!(
+            adapter.last_failure_audit(),
+            Some(&FailureAudit {
+                method: "eth_call".to_owned(),
+                code: "invalid_market_data".to_owned(),
+                request_id: 4,
+                timeout_millis: 500,
             })
         );
     }
