@@ -137,6 +137,28 @@ mod tests {
             .snapshot()
             .map_err(|error| anyhow::anyhow!(error))?
             .is_empty());
+        sqlx::query(
+            "DO $$ BEGIN
+                IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'twine_audit_unprivileged')
+                THEN CREATE ROLE twine_audit_unprivileged;
+                END IF;
+             END $$",
+        )
+        .execute(&pool)
+        .await?;
+        sqlx::query("SET ROLE twine_audit_unprivileged")
+            .execute(&pool)
+            .await?;
+        let direct = sqlx::query("SELECT COUNT(*) FROM lifecycle_audit_events")
+            .execute(&pool)
+            .await;
+        assert!(direct.is_err(), "direct table access must fail closed");
+        sqlx::query("RESET ROLE").execute(&pool).await?;
+        let exported: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM export_lifecycle_audit($1)")
+            .bind(adapter.anchor_id.clone())
+            .fetch_one(&pool)
+            .await?;
+        assert_eq!(exported, 1);
         pool.close().await;
         Ok(())
     }
