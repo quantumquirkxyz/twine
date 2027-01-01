@@ -61,9 +61,10 @@ fn scoped_lifecycle_requires_approval_and_records_reasoned_rejection() {
         }))
         .unwrap();
     lifecycle.register_trusted_role("trader").unwrap();
+    lifecycle.register_trusted_operator("operator-1").unwrap();
 
     assert_eq!(
-        lifecycle.authorize("action-1", "grant-1", 1_000),
+        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
         Err(LifecycleReason::IndependentReviewRequired)
     );
     lifecycle
@@ -90,7 +91,7 @@ fn scoped_lifecycle_requires_approval_and_records_reasoned_rejection() {
             "independent-review",
         )
         .unwrap();
-    assert_eq!(lifecycle.authorize("action-1", "grant-1", 1_000), Ok(()));
+    assert_eq!(lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None), Ok(()));
     assert!(lifecycle.events().unwrap().iter().any(|event| matches!(
         event,
         LifecycleEvent::ActionRejected {
@@ -109,18 +110,19 @@ fn revocation_and_kill_switch_block_retries_and_emit_evidence() {
     lifecycle
         .register_action(action(ApprovalRequirement::none()))
         .unwrap();
-    lifecycle.revoke("grant-1", "incident-revocation").unwrap();
+    lifecycle.register_trusted_operator("operator-1").unwrap();
+    lifecycle.revoke("operator-1", "grant-1", "incident-revocation").unwrap();
     assert_eq!(
-        lifecycle.authorize("action-1", "grant-1", 1_000),
+        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
         Err(LifecycleReason::CapabilityRevoked)
     );
 
     lifecycle.issue("grant-2", grant(), "replacement").unwrap();
     lifecycle
-        .activate_kill_switch("global", "emergency-stop")
+        .activate_kill_switch("operator-1", "global", "emergency-stop")
         .unwrap();
     assert_eq!(
-        lifecycle.authorize("action-1", "grant-2", 1_000),
+        lifecycle.authorize("action-1", "grant-2", 1_000, None, None, None, None),
         Err(LifecycleReason::KillSwitchActive)
     );
     assert!(lifecycle.events().unwrap().iter().any(|event| matches!(
@@ -149,7 +151,7 @@ fn delegation_cannot_expand_scope_or_lifetime() {
         .delegate("parent", "child", expired, 1_000, "delegated")
         .unwrap();
     assert_eq!(
-        lifecycle.authorize("missing-action", "child", 1_000),
+        lifecycle.authorize("missing-action", "child", 1_000, None, None, None, None),
         Err(LifecycleReason::UnknownAction)
     );
 }
@@ -205,4 +207,144 @@ fn lifecycle_export_validates_digest_and_schema_version() {
 fn lifecycle_export_rejects_empty_events() {
     let export = LifecycleAuditExport::new("export-empty", vec![]);
     assert_eq!(export.validate(None), Err(LifecycleReason::InvalidScope));
+}
+
+#[test]
+fn slippage_above_limit_is_denied() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .register_action(action(ApprovalRequirement::none()))
+        .unwrap();
+    lifecycle.register_trusted_role("trader").unwrap();
+    assert_eq!(
+        lifecycle.authorize("action-1", "grant-1", 1_000, Some(75), None, None, None),
+        Err(LifecycleReason::SlippageDenied)
+    );
+}
+
+#[test]
+fn slippage_at_or_below_limit_is_allowed() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .register_action(action(ApprovalRequirement::none()))
+        .unwrap();
+    lifecycle.register_trusted_role("trader").unwrap();
+    assert_eq!(
+        lifecycle.authorize("action-1", "grant-1", 1_000, Some(50), None, None, None),
+        Ok(())
+    );
+    lifecycle.complete_action("action-1").unwrap();
+}
+
+#[test]
+fn leverage_above_limit_is_denied() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .register_action(action(ApprovalRequirement::none()))
+        .unwrap();
+    lifecycle.register_trusted_role("trader").unwrap();
+    assert_eq!(
+        lifecycle.authorize("action-1", "grant-1", 1_000, None, Some(150), None, None),
+        Err(LifecycleReason::LeverageDenied)
+    );
+}
+
+#[test]
+fn loss_above_limit_is_denied() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .register_action(action(ApprovalRequirement::none()))
+        .unwrap();
+    lifecycle.register_trusted_role("trader").unwrap();
+    assert_eq!(
+        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, Some(1_500), None),
+        Err(LifecycleReason::LossLimitDenied)
+    );
+}
+
+#[test]
+fn stale_data_above_max_age_is_denied() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .register_action(action(ApprovalRequirement::none()))
+        .unwrap();
+    lifecycle.register_trusted_role("trader").unwrap();
+    assert_eq!(
+        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, Some(400)),
+        Err(LifecycleReason::StaleDataDenied)
+    );
+}
+
+#[test]
+fn exposure_at_limit_is_denied() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .register_action(action(ApprovalRequirement::none()))
+        .unwrap();
+    lifecycle.register_trusted_role("trader").unwrap();
+    // Fill exposure to the limit.
+    lifecycle
+        .update_exposure("paper-account", 10_000)
+        .unwrap();
+    assert_eq!(
+        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
+        Err(LifecycleReason::ExposureDenied)
+    );
+}
+
+#[test]
+fn concurrency_limit_is_per_action() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .register_action(action(ApprovalRequirement::none()))
+        .unwrap();
+    lifecycle.register_trusted_role("trader").unwrap();
+
+    // First authorization succeeds.
+    assert_eq!(
+        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
+        Ok(())
+    );
+    // Same action_id already consumed; replay is denied.
+    assert_eq!(
+        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
+        Err(LifecycleReason::ActionConsumed)
+    );
+    lifecycle.complete_action("action-1").unwrap();
+}
+
+#[test]
+fn kill_switch_blocks_retry_after_activation() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .register_action(action(ApprovalRequirement::none()))
+        .unwrap();
+    lifecycle.register_trusted_role("trader").unwrap();
+    lifecycle.register_trusted_operator("operator-1").unwrap();
+    // Authorize before kill switch.
+    assert_eq!(
+        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
+        Ok(())
+    );
+    lifecycle.complete_action("action-1").unwrap();
+    // Activate kill switch; subsequent authorization fails closed.
+    lifecycle
+        .activate_kill_switch("operator-1", "global", "emergency-stop")
+        .unwrap();
+    // A new action under the same account is blocked by the kill switch.
+    let mut action2 = action(ApprovalRequirement::none());
+    action2.action_id = "action-2".to_owned();
+    lifecycle.register_action(action2).unwrap();
+    assert_eq!(
+        lifecycle.authorize("action-2", "grant-1", 1_000, None, None, None, None),
+        Err(LifecycleReason::KillSwitchActive)
+    );
 }

@@ -27,6 +27,11 @@ pub enum LifecycleReason {
     UnknownAction,
     ActionExpired,
     ActionConsumed,
+    ExposureDenied,
+    SlippageDenied,
+    LeverageDenied,
+    LossLimitDenied,
+    StaleDataDenied,
     KillSwitchActive,
     ApprovalRequired,
     ApprovalExpired,
@@ -187,8 +192,10 @@ struct LifecycleState {
     parent_grants: BTreeMap<String, String>,
     actions: BTreeMap<String, RiskAction>,
     consumed_actions: BTreeSet<String>,
+    active_actions: BTreeMap<String, u64>,
     kill_switches: BTreeSet<String>,
     trusted_roles: BTreeSet<String>,
+    trusted_operators: BTreeSet<String>,
     exposure_by_account: BTreeMap<String, u64>,
     events: Vec<LifecycleEvent>,
     next_sequence: u64,
@@ -299,15 +306,26 @@ impl CapabilityLifecycle {
         Ok(())
     }
 
-    pub fn revoke(&self, grant_id: &str, reason: impl Into<String>) -> Result<(), LifecycleReason> {
+    pub fn revoke(
+        &self,
+        operator: &str,
+        grant_id: &str,
+        reason: impl Into<String>,
+    ) -> Result<(), LifecycleReason> {
         let reason = reason.into();
-        if !lifecycle_id_bounded(grant_id) || !lifecycle_id_bounded(&reason) {
+        if !lifecycle_id_bounded(operator)
+            || !lifecycle_id_bounded(grant_id)
+            || !lifecycle_id_bounded(&reason)
+        {
             return Err(LifecycleReason::InvalidScope);
         }
         let mut state = self
             .state
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
+        if !state.trusted_operators.contains(operator) {
+            return Err(LifecycleReason::InvalidScope);
+        }
         let grant = state
             .grants
             .get_mut(grant_id)
@@ -373,6 +391,18 @@ impl CapabilityLifecycle {
         Ok(())
     }
 
+    pub fn register_trusted_operator(&self, operator: &str) -> Result<(), LifecycleReason> {
+        if !lifecycle_id_bounded(operator) {
+            return Err(LifecycleReason::InvalidScope);
+        }
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?;
+        state.trusted_operators.insert(operator.to_owned());
+        Ok(())
+    }
+
     pub fn approve(
         &self,
         approval: Approval,
@@ -419,18 +449,25 @@ impl CapabilityLifecycle {
 
     pub fn activate_kill_switch(
         &self,
+        operator: &str,
         switch_id: impl Into<String>,
         reason: impl Into<String>,
     ) -> Result<(), LifecycleReason> {
         let switch_id = switch_id.into();
         let reason = reason.into();
-        if !lifecycle_id_bounded(&switch_id) || !lifecycle_id_bounded(&reason) {
+        if !lifecycle_id_bounded(operator)
+            || !lifecycle_id_bounded(&switch_id)
+            || !lifecycle_id_bounded(&reason)
+        {
             return Err(LifecycleReason::InvalidScope);
         }
         let mut state = self
             .state
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
+        if !state.trusted_operators.contains(operator) {
+            return Err(LifecycleReason::InvalidScope);
+        }
         state.kill_switches.insert(switch_id.clone());
         let sequence = Self::next_sequence(&mut state);
         state.events.push(LifecycleEvent::KillSwitchActivated {
@@ -447,6 +484,10 @@ impl CapabilityLifecycle {
         action_id: &str,
         grant_id: &str,
         now: u64,
+        slippage_basis_points: Option<u64>,
+        leverage_ratio_basis_points: Option<u64>,
+        loss_minor: Option<u64>,
+        data_age_seconds: Option<u64>,
     ) -> Result<(), LifecycleReason> {
         if !lifecycle_id_bounded(action_id) || !lifecycle_id_bounded(grant_id) {
             return Err(LifecycleReason::InvalidScope);
@@ -463,8 +504,10 @@ impl CapabilityLifecycle {
         if state.consumed_actions.contains(action_id) {
             return Self::reject(&mut state, action_id, LifecycleReason::ActionConsumed);
         }
-        if state.consumed_actions.len() >= action.max_concurrent_actions as usize {
-            return Self::reject(&mut state, action_id, LifecycleReason::ActionExpired);
+        let active_count = state.active_actions.get(action_id).copied().unwrap_or(0);
+        if action.max_concurrent_actions > 0 && active_count >= action.max_concurrent_actions
+        {
+            return Self::reject(&mut state, action_id, LifecycleReason::ExposureDenied);
         }
         let current_exposure = state
             .exposure_by_account
@@ -472,7 +515,28 @@ impl CapabilityLifecycle {
             .copied()
             .unwrap_or(0);
         if current_exposure >= action.max_exposure_minor {
-            return Self::reject(&mut state, action_id, LifecycleReason::ActionExpired);
+            return Self::reject(&mut state, action_id, LifecycleReason::ExposureDenied);
+        }
+        if let Some(slippage) = slippage_basis_points {
+            if action.max_slippage_basis_points > 0 && slippage > action.max_slippage_basis_points {
+                return Self::reject(&mut state, action_id, LifecycleReason::SlippageDenied);
+            }
+        }
+        if let Some(leverage) = leverage_ratio_basis_points {
+            if action.max_leverage_ratio_basis_points > 0 && leverage > action.max_leverage_ratio_basis_points
+            {
+                return Self::reject(&mut state, action_id, LifecycleReason::LeverageDenied);
+            }
+        }
+        if let Some(loss) = loss_minor {
+            if action.max_loss_minor > 0 && loss > action.max_loss_minor {
+                return Self::reject(&mut state, action_id, LifecycleReason::LossLimitDenied);
+            }
+        }
+        if let Some(age) = data_age_seconds {
+            if action.stale_data_max_age_seconds > 0 && age > action.stale_data_max_age_seconds {
+                return Self::reject(&mut state, action_id, LifecycleReason::StaleDataDenied);
+            }
         }
         if state.kill_switches.iter().any(|switch| {
             switch == "global" || switch == &action.scope.account || switch == &action.scope.venue
@@ -508,7 +572,32 @@ impl CapabilityLifecycle {
             action_id: action_id.to_owned(),
         });
         state.consumed_actions.insert(action_id.to_owned());
-        *state.exposure_by_account.entry(action_account).or_insert(0) += 1;
+        *state.active_actions.entry(action_id.to_owned()).or_insert(0) += 1;
+        let new_exposure = current_exposure
+            .checked_add(1)
+            .ok_or(LifecycleReason::InvalidScope)?;
+        state.exposure_by_account.insert(action_account, new_exposure);
+        Ok(())
+    }
+
+    /// Completes an in-flight action, releasing its concurrency slot.
+    pub fn complete_action(&self, action_id: &str) -> Result<(), LifecycleReason> {
+        if !lifecycle_id_bounded(action_id) {
+            return Err(LifecycleReason::InvalidScope);
+        }
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?;
+        let count = state.active_actions.get(action_id).copied().unwrap_or(0);
+        if count == 0 {
+            return Err(LifecycleReason::UnknownAction);
+        }
+        if count == 1 {
+            state.active_actions.remove(action_id);
+        } else {
+            *state.active_actions.get_mut(action_id).unwrap() -= 1;
+        }
         Ok(())
     }
 
