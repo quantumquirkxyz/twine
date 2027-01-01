@@ -25,6 +25,7 @@ pub enum LifecycleReason {
     InvalidDelegation,
     UnknownAction,
     ActionExpired,
+    ActionConsumed,
     KillSwitchActive,
     ApprovalRequired,
     ApprovalExpired,
@@ -178,6 +179,7 @@ struct LifecycleState {
     grants: BTreeMap<String, CapabilityGrant>,
     parent_grants: BTreeMap<String, String>,
     actions: BTreeMap<String, RiskAction>,
+    consumed_actions: BTreeSet<String>,
     kill_switches: BTreeSet<String>,
     events: Vec<LifecycleEvent>,
     next_sequence: u64,
@@ -433,6 +435,9 @@ impl CapabilityLifecycle {
             .actions
             .get(action_id)
             .ok_or(LifecycleReason::UnknownAction)?;
+        if state.consumed_actions.contains(action_id) {
+            return Self::reject(&mut state, action_id, LifecycleReason::ActionConsumed);
+        }
         if state.kill_switches.iter().any(|switch| {
             switch == "global" || switch == &action.scope.account || switch == &action.scope.venue
         }) {
@@ -466,6 +471,7 @@ impl CapabilityLifecycle {
             sequence,
             action_id: action_id.to_owned(),
         });
+        state.consumed_actions.insert(action_id.to_owned());
         Ok(())
     }
 
