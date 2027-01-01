@@ -5,8 +5,9 @@ All request and response bodies use JSON unless a report is explicitly requested
 ## Foundation command/event contracts
 
 The `twine-ethereum` reference adapter exposes bounded, read-only Sepolia
-market-data reads as `{ instrument, value, observed_block }`. `value` is the
-validated hexadecimal result of an injected contract read; the adapter never
+market-data reads as `{ instrument, value_minor, observed_block }`. `value_minor`
+is the validated integer result of an injected contract read at the recorded
+block; the adapter never
 interprets it as an order or submits a transaction.
 
 The Rust `twine-core::contracts` module defines the versioned control-plane

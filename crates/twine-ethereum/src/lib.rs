@@ -22,7 +22,7 @@ pub struct ReadOnlyCapabilities {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MarketData {
     pub instrument: String,
-    pub value: String,
+    pub value_minor: u128,
     pub observed_block: u64,
 }
 
@@ -251,11 +251,23 @@ impl<T> EthereumSepoliaAdapter<T> {
             });
             error
         })?;
+        self.contract_call_at(address, data, "latest")
+    }
+
+    fn contract_call_at(
+        &mut self,
+        address: &str,
+        data: &str,
+        block_tag: &str,
+    ) -> Result<String, AdapterError>
+    where
+        T: RpcTransport,
+    {
         let result = self.call(
             "eth_call",
             vec![
                 serde_json::json!({ "to": address, "data": data }),
-                Value::String("latest".to_owned()),
+                Value::String(block_tag.to_owned()),
             ],
         )?;
         let value = result.as_str().map(str::to_owned).ok_or_else(|| {
@@ -291,10 +303,15 @@ impl<T> EthereumSepoliaAdapter<T> {
         }
         self.chain_id()?;
         let observed_block = self.latest_block_number()?;
-        let value = self.contract_call(address, data)?;
+        let block_tag = format!("0x{observed_block:x}");
+        let value = self.contract_call_at(address, data, &block_tag)?;
+        let value_minor =
+            u128::from_str_radix(value.trim_start_matches("0x"), 16).map_err(|_| {
+                AdapterError::MalformedResponse("market-data value is not numeric".to_owned())
+            })?;
         Ok(MarketData {
             instrument: instrument.to_owned(),
-            value,
+            value_minor,
             observed_block,
         })
     }
