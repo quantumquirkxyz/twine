@@ -102,6 +102,7 @@ impl fmt::Debug for Credentials {
 pub struct AdapterRequest {
     pub api_version: ApiVersion,
     pub idempotency_key: IdempotencyKey,
+    pub retry_policy: RetryPolicy,
     pub command: CommandEnvelope,
 }
 
@@ -127,10 +128,20 @@ pub enum AdapterError {
     Conflict {
         idempotency_key: IdempotencyKey,
     },
+    /// Transport may retry after `retry_after_millis`.
     RateLimited {
         retry_after_millis: u64,
     },
+    /// Transport may retry the request.
     Unavailable,
+}
+
+impl AdapterError {
+    /// Returns true when the error describes a transient condition that a
+    /// client may retry, subject to its [`RetryPolicy`].
+    pub fn is_retryable(&self) -> bool {
+        matches!(self, AdapterError::RateLimited { .. } | AdapterError::Unavailable)
+    }
 }
 
 impl fmt::Display for AdapterError {
@@ -187,5 +198,54 @@ mod tests {
     #[test]
     fn retry_policy_defaults_to_single_attempt() {
         assert_eq!(RetryPolicy::NO_RETRY.max_attempts, 1);
+    }
+
+    #[test]
+    fn rate_limited_and_unavailable_are_retryable() {
+        assert!(AdapterError::RateLimited {
+            retry_after_millis: 100,
+        }
+        .is_retryable());
+        assert!(AdapterError::Unavailable.is_retryable());
+        assert!(!AdapterError::Unauthorized.is_retryable());
+        assert!(!AdapterError::NotFound.is_retryable());
+    }
+
+    #[test]
+    fn adapter_request_carries_retry_policy() {
+        let request = AdapterRequest {
+            api_version: ApiVersion::CURRENT,
+            idempotency_key: IdempotencyKey("order-1".to_owned()),
+            retry_policy: RetryPolicy {
+                max_attempts: 3,
+                backoff_millis: 100,
+            },
+            command: CommandEnvelope {
+                schema_version: 1,
+                command_id: "cmd-1".to_owned(),
+                correlation_id: "corr-1".to_owned(),
+                scope: crate::contracts::CommandScope {
+                    agent_id: "agent".to_owned(),
+                    strategy_id: "strategy".to_owned(),
+                    account: "account".to_owned(),
+                    venue: "venue".to_owned(),
+                    mode: crate::contracts::ExecutionMode::Paper,
+                    snapshot_id: "snap".to_owned(),
+                },
+                command_digest: "digest".to_owned(),
+                input_snapshot_digest: "snap-digest".to_owned(),
+                nonce: 1,
+                expires_at_epoch_seconds: u64::MAX,
+                command: crate::contracts::Command::SubmitOrder(
+                    crate::contracts::SubmitOrder {
+                        instrument: "INSTR".to_owned(),
+                        side: crate::contracts::OrderSide::Buy,
+                        quantity: 1,
+                        limit_price_minor: None,
+                    },
+                ),
+            },
+        };
+        assert_eq!(request.retry_policy.max_attempts, 3);
     }
 }
