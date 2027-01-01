@@ -68,6 +68,14 @@ stop, authorization, and rejection. The in-memory registry is a deterministic
 fixture; production consumers must persist these transitions atomically in
 their authoritative audit store.
 
+`LifecycleAuditExport` packages lifecycle events into a deterministic,
+tamper-evident export bound to an export ID and a SHA-256 digest. Consumers
+should retain the export digest in their audit store and pass it to
+`LifecycleAuditExport::validate` as the trusted digest; a digest mismatch,
+schema-version mismatch, empty event list, or tampered record fails closed.
+Event persistence, access control, retention, redaction, and export integrity
+remain responsibilities of the consuming audit store.
+
 ## Deterministic experiment inputs
 
 The Rust `twine_core::experiment::ExperimentInput` contract identifies a
