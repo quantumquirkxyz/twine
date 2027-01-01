@@ -30,6 +30,7 @@ pub enum LifecycleReason {
     ActionConsumed,
     OperatorNotTrusted,
     ExposureDenied,
+    ConcurrencyLimitDenied,
     SlippageDenied,
     LeverageDenied,
     LossLimitDenied,
@@ -666,7 +667,11 @@ impl CapabilityLifecycle {
         }
         let active_count = state.active_actions.get(action_id).copied().unwrap_or(0);
         if action.max_concurrent_actions > 0 && active_count >= action.max_concurrent_actions {
-            return Self::reject(&mut state, action_id, LifecycleReason::ExposureDenied);
+            return Self::reject(
+                &mut state,
+                action_id,
+                LifecycleReason::ConcurrencyLimitDenied,
+            );
         }
         let current_exposure = state
             .exposure_by_account
