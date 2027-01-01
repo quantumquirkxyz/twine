@@ -25,7 +25,7 @@ impl PostgresLifecycleAuditStore {
             .cloned()
             .context("lifecycle event has no variant")?;
         let sequence = find_sequence(&payload).context("lifecycle event has no sequence")?;
-        let digest = sha256_hex(&serde_json::to_vec(event)?);
+        let digest = sha256_hex(&serde_json::to_vec(&payload)?);
         let mut tx = self.pool.begin().await?;
         sqlx::query(
             "INSERT INTO lifecycle_audit_events
