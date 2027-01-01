@@ -120,6 +120,22 @@ fn stale_snapshot_is_rejected_before_strategy_execution() {
 }
 
 #[test]
+fn unavailable_snapshot_fails_explicitly_before_strategy_execution() {
+    let data = snapshot();
+    let experiment = input(&data);
+
+    assert!(matches!(
+        BacktestRunner::run(
+            &experiment,
+            &DataSnapshot::unavailable("bars-unavailable"),
+            "fixture",
+            &BuyOnFirstBar
+        ),
+        Err(BacktestError::DataUnavailable)
+    ));
+}
+
+#[test]
 fn mismatched_adapter_fixture_is_rejected() {
     let data = snapshot();
     let experiment = input(&data);

@@ -30,6 +30,19 @@ pub struct DataSnapshot {
 }
 
 impl DataSnapshot {
+    /// Represent a source that could not provide a fixed snapshot.
+    ///
+    /// The empty digest is an explicit unavailable-data marker and cannot
+    /// collide with a validated snapshot digest.
+    pub fn unavailable(snapshot_id: impl Into<String>) -> Self {
+        Self {
+            snapshot_id: snapshot_id.into(),
+            snapshot_digest: String::new(),
+            bars: Vec::new(),
+            cadence_seconds: 0,
+        }
+    }
+
     pub fn new(snapshot_id: impl Into<String>, bars: Vec<MarketBar>, cadence_seconds: u64) -> Self {
         let bar_count = bars.len();
         let mut snapshot = Self {
@@ -163,6 +176,7 @@ pub enum BacktestError {
         expected_digest: String,
         actual_digest: String,
     },
+    DataUnavailable,
     EmptySnapshot,
     InvalidBar {
         index: usize,
@@ -206,6 +220,7 @@ impl fmt::Display for BacktestError {
         match self {
             Self::InvalidInput(message) => write!(formatter, "invalid experiment input: {message}"),
             Self::StaleSnapshot { .. } => write!(formatter, "data snapshot is stale"),
+            Self::DataUnavailable => write!(formatter, "data snapshot is unavailable"),
             Self::EmptySnapshot => write!(formatter, "data snapshot is empty"),
             Self::InvalidBar { index, reason } => {
                 write!(formatter, "invalid bar {index}: {reason}")
@@ -258,6 +273,9 @@ impl BacktestRunner {
                 expected: input.provenance.adapter_fixture_digest.clone(),
                 actual: fixture_digest.to_owned(),
             });
+        }
+        if snapshot.snapshot_digest.is_empty() {
+            return Err(BacktestError::DataUnavailable);
         }
         if snapshot.bars.len() > MAX_SNAPSHOT_BARS {
             return Err(BacktestError::ResourceLimitExceeded {
