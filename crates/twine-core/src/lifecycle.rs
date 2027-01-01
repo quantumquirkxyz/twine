@@ -76,8 +76,7 @@ impl LifecycleAuditStore {
             return Err(LifecycleReason::InvalidScope);
         }
         state.events.push(event);
-        let export = LifecycleAuditExport::new("authoritative", state.events.clone());
-        state.trusted_digest = Some(export.export_digest);
+        state.trusted_digest = Some(LifecycleAuditExport::events_digest(&state.events));
         Ok(())
     }
 
@@ -95,12 +94,12 @@ impl LifecycleAuditStore {
             return Err(LifecycleReason::OperatorNotTrusted);
         }
         let export = LifecycleAuditExport::new(export_id, state.events.clone());
-        // The store has already validated the authoritative event log while
-        // appending/replaying it. The requested export id is transport
-        // metadata, so its deterministic digest is intentionally distinct
-        // from the retained authoritative anchor.
-        let _ = state.trusted_digest.as_deref();
         export.validate(None)?;
+        if state.trusted_digest.as_deref()
+            != Some(LifecycleAuditExport::events_digest(&export.events).as_str())
+        {
+            return Err(LifecycleReason::InvalidScope);
+        }
         match salt {
             Some(salt) => export.redacted(salt),
             None => Ok(export),
@@ -1047,6 +1046,20 @@ impl LifecycleAuditExport {
     fn compute_digest(export_id: &str, events: &[LifecycleEvent]) -> String {
         let mut hasher = Sha256::new();
         hasher.update(export_id.as_bytes());
+        hasher.update((events.len() as u64).to_le_bytes());
+        for event in events {
+            let encoded = serde_json::to_vec(event).expect("lifecycle event is serializable");
+            hasher.update(&encoded);
+        }
+        hasher
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
+    fn events_digest(events: &[LifecycleEvent]) -> String {
+        let mut hasher = Sha256::new();
         hasher.update((events.len() as u64).to_le_bytes());
         for event in events {
             let encoded = serde_json::to_vec(event).expect("lifecycle event is serializable");

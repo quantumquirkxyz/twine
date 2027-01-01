@@ -30,6 +30,18 @@ fn audit_store_replays_authoritative_order_and_redacts_at_export_boundary() {
 }
 
 #[test]
+fn audit_store_rejects_export_when_authoritative_events_are_tampered() {
+    let store = LifecycleAuditStore::new(10).unwrap();
+    store.grant_export_access("auditor").unwrap();
+    store.append(event(1)).unwrap();
+    let snapshot = store.snapshot().unwrap();
+    let mut events: Vec<LifecycleEvent> = serde_json::from_slice(&snapshot).unwrap();
+    events[0] = event(2);
+    let tampered = serde_json::to_vec(&events).unwrap();
+    assert!(store.replay(&tampered).is_err());
+}
+
+#[test]
 fn audit_store_fails_closed_for_unauthorized_and_out_of_order_writes() {
     let store = LifecycleAuditStore::new(1).unwrap();
     assert!(store.export("intruder", "export-1", None).is_err());
