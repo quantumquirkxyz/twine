@@ -18,7 +18,7 @@
     ],
     "notes": "Focused adapter tests and the full workspace suite pass with DATABASE_URL pointing to the disposable local Postgres test database."
   },
-  "commitSha": "02f1918f3d10690f9b1a2894ebf8a6b9c69a04a5",
+  "commitSha": "013a3bacfff15d4ffe1af82ea3dba3abffd464a7",
   "branch": "feat/issue-61-adapter-client-compatibility",
   "nextConsumer": "publish-open-pr",
   "blockedBy": [],
