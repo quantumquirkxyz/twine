@@ -36,6 +36,7 @@ fn action(requirement: ApprovalRequirement) -> RiskAction {
         expires_at_epoch_seconds: 1_500,
         approval_requirement: requirement,
         approvals: vec![],
+        exposure_minor: 1,
         max_exposure_minor: 10_000,
         max_slippage_basis_points: 50,
         max_leverage_ratio_basis_points: 100,

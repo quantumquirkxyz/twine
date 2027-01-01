@@ -113,6 +113,7 @@ pub struct RiskAction {
     pub expires_at_epoch_seconds: u64,
     pub approval_requirement: ApprovalRequirement,
     pub approvals: Vec<Approval>,
+    pub exposure_minor: u64,
     pub max_exposure_minor: u64,
     pub max_slippage_basis_points: u64,
     pub max_leverage_ratio_basis_points: u64,
@@ -541,7 +542,10 @@ impl CapabilityLifecycle {
             .get(&action.scope.account)
             .copied()
             .unwrap_or(0);
-        if current_exposure >= action.max_exposure_minor {
+        let new_exposure = current_exposure
+            .checked_add(action.exposure_minor)
+            .ok_or(LifecycleReason::ExposureDenied)?;
+        if new_exposure > action.max_exposure_minor {
             return Self::reject(&mut state, action_id, LifecycleReason::ExposureDenied);
         }
         if let Some(slippage) = slippage_basis_points {
@@ -593,9 +597,6 @@ impl CapabilityLifecycle {
         {
             return Self::reject(&mut state, action_id, reason);
         }
-        let new_exposure = current_exposure
-            .checked_add(1)
-            .ok_or(LifecycleReason::InvalidScope)?;
         let sequence = Self::next_sequence(&mut state);
         state.events.push(LifecycleEvent::ActionAuthorized {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
