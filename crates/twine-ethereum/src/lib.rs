@@ -267,6 +267,10 @@ impl<T> EthereumSepoliaAdapter<T> {
                 AdapterError::Transport(error)
             })?;
         if bytes.len() > MAX_RPC_RESPONSE_BYTES {
+            self.last_failure = Some(FailureAudit {
+                method: method.to_owned(),
+                code: "response_too_large".to_owned(),
+            });
             return Err(AdapterError::MalformedResponse(
                 "RPC response exceeds size limit".to_owned(),
             ));
@@ -279,6 +283,10 @@ impl<T> EthereumSepoliaAdapter<T> {
             AdapterError::MalformedResponse(error.to_string())
         })?;
         if response.jsonrpc != "2.0" || response.id != request.id {
+            self.last_failure = Some(FailureAudit {
+                method: method.to_owned(),
+                code: "response_identity_mismatch".to_owned(),
+            });
             return Err(AdapterError::MalformedResponse(
                 "JSON-RPC version or request id mismatch".to_owned(),
             ));
@@ -294,6 +302,10 @@ impl<T> EthereumSepoliaAdapter<T> {
             });
         }
         response.result.ok_or_else(|| {
+            self.last_failure = Some(FailureAudit {
+                method: method.to_owned(),
+                code: "missing_result".to_owned(),
+            });
             AdapterError::MalformedResponse("response has neither result nor error".to_owned())
         })
     }

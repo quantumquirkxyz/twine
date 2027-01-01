@@ -148,6 +148,8 @@ class TwineClient:
             headers["Authorization"] = f"Bearer {self._bearer_token}"
 
         try:
+            if not self._supported_versions.supports(request.api_version):
+                raise ClientError("unsupported_version", "request API version is not supported")
             attempts = max(1, request.retry_policy.max_attempts)
             for attempt in range(attempts):
                 try:
