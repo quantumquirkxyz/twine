@@ -1,0 +1,79 @@
+{
+  "status": "completed",
+  "operationId": "review-fix-loop-pr-79",
+  "loopId": "review-fix-loop-pr-79-rev1",
+  "ledgerRef": ".agents/skills/platform/artifacts/review-fix-loop/79.json",
+  "prNumber": 79,
+  "branch": "feat/issue-61-adapter-client-compatibility",
+  "fixedPoint": "origin/main",
+  "headCommit": "9c5688bc75d6cc190e2cdb808031e9e0d8f2d68b",
+  "reviewPassCount": 2,
+  "lastPlanPosted": true,
+  "lastImplementationCompleted": true,
+  "standardsFindings": [
+    {
+      "id": "S1",
+      "file": "crates/twine-core/src/adapter.rs",
+      "line": 69,
+      "rule": "CONTRIBUTING.md §4 security boundary; Primitive Obsession",
+      "resolution": "Made Credentials an opaque type with private token field, constructor, and token() accessor.",
+      "commit": "2f5296f"
+    },
+    {
+      "id": "S2",
+      "rule": "CONTRIBUTING.md local verification / PR checklist",
+      "resolution": "Full workspace validation passes locally with DATABASE_URL; CI rerun pending on pushed branch.",
+      "commit": "b094338"
+    }
+  ],
+  "specFindings": [
+    {
+      "id": "Sp1",
+      "file": "crates/twine-core/src/adapter.rs",
+      "line": 173,
+      "rule": "Issue #61 Outcome: HTTP/JSON client contract",
+      "resolution": "Added HttpMethod, AdapterEndpoint, SUBMIT_ENDPOINT, WireError, ContentNegotiation, HttpClient contract types.",
+      "commit": "56374c1"
+    },
+    {
+      "id": "Sp2",
+      "file": "crates/twine-core/src/adapter.rs",
+      "line": 192,
+      "rule": "Issue #61 Acceptance Criteria: independently demonstrable, integration tests",
+      "resolution": "Implemented PaperAdapter implementing Adapter trait; added 7 seam integration tests.",
+      "commit": "cb9b5634"
+    },
+    {
+      "id": "Sp3",
+      "file": "crates/twine-core/src/adapter.rs",
+      "line": 61,
+      "rule": "Issue #61 Outcome: idempotency, retries",
+      "resolution": "Wired RetryPolicy into AdapterRequest; added AdapterError::is_retryable() for RateLimited and Unavailable.",
+      "commit": "5314a1b"
+    },
+    {
+      "id": "Sp4",
+      "file": ".agents/skills/platform/artifacts/implement/61.json",
+      "line": 21,
+      "rule": "Issue #61 Validation: record command/evidence artifact",
+      "resolution": "Pinned implement artifact commitSha to PR head commit.",
+      "commit": "b094338"
+    }
+  ],
+  "validationCommands": [
+    "cargo fmt --all -- --check: pass",
+    "cargo test -p twine-core adapter: pass (8 tests)",
+    "cargo test -p twine-core --test adapter_contract: pass (7 tests)",
+    "cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic: pass (pre-existing warnings only)",
+    "DATABASE_URL=... cargo test --workspace --all-targets --locked: pass"
+  ],
+  "skippedValidations": [
+    "GitHub Actions CI rerun: pending at time of artifact creation",
+    "Mutation testing: not available in repository harness",
+    "Independent verifier: not available in repository harness"
+  ],
+  "deferredFindings": [],
+  "blockers": [],
+  "nextConsumer": "review-pr",
+  "nextStep": "Re-run review-pr against PR #79 after CI completes; if clean, hand off to ship-subissue."
+}
