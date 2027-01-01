@@ -11,7 +11,7 @@ concurrency:
   group: twine-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# CI verifies repository state with Kiri as the only container runtime.
+# CI verifies repository state; it never commits generated files or pushes to branches.
 permissions:
   contents: read
 
@@ -22,25 +22,23 @@ jobs:
     timeout-minutes: 25
     env:
       DATABASE_URL: postgres://twine:twine@localhost:5432/twine
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: twine
+          POSTGRES_PASSWORD: twine
+          POSTGRES_DB: twine
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U twine -d twine"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-
-      - name: Install Kiri
-        run: curl -fsSL https://runkiri.com/install.sh | bash
-
-      - name: Start PostgreSQL with Kiri
-        run: |
-          kiri run -d --name twine-ci-postgres \
-            -e POSTGRES_USER=twine \
-            -e POSTGRES_PASSWORD=twine \
-            -e POSTGRES_DB=twine \
-            -p 5432:5432 postgres:16-alpine
-          for attempt in $(seq 1 30); do
-            kiri exec twine-ci-postgres pg_isready -U twine -d twine && break
-            test "$attempt" -lt 30 || exit 1
-            sleep 2
-          done
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -66,6 +64,9 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic
 
       - name: Verify paper isolation profile
+        env:
+          TWINE_PAPER_IMAGE: alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+          TWINE_TRUSTED_AUDIT_DIGEST: ci-fixture-digest
         run: scripts/verify-paper-isolation.sh
 
   web:
@@ -90,3 +91,20 @@ jobs:
       - name: Type-check and build
         run: npm run build
         working-directory: apps/twine-web
+
+  containers:
+    name: Build application containers
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Build API image
+        run: docker build --file Dockerfile --tag twine-api:ci .
+
+      - name: Build indexer image
+        run: docker build --file apps/twine-indexer/Dockerfile --tag twine-indexer:ci .
+
+      - name: Build web image
+        run: docker build --file apps/twine-web/Dockerfile --tag twine-web:ci .

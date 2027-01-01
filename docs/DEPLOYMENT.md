@@ -1,28 +1,17 @@
 # Deployment
 
-## Local API with Kiri and host processes
+## Local API with Docker
 
 1. Copy `.env.example` to `.env`.
 2. Set `JWT_SECRET` to a cryptographically random secret of at least 32 bytes.
 3. Set `TWINE_RPC_URL` and `TWINE_PROGRAM_ID` for the target Solana cluster.
-4. Start PostgreSQL with Kiri:
+4. Run:
 
-```bash
-kiri run -d --name twine-db \
-  -e POSTGRES_DB=twine \
-  -e POSTGRES_USER=twine \
-  -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
-  -p 5432:5432 postgres:16-alpine
+```sh
+docker compose up --build
 ```
 
-5. Run the API and indexer as host processes:
-
-```bash
-cargo run -p twine-indexer &
-cargo run -p twine-api
-```
-
-The API listens on host port 3000. Kiri is used only for the disposable PostgreSQL service; application binaries run directly on the host.
+The API listens on port 3000 inside the container. The default compose mapping exposes it on host port 3000; override `TWINE_API_PORT` if needed.
 
 ## Deployment topology
 
@@ -86,7 +75,7 @@ signature; that can permanently skip history.
 - Monitor RPC latency, request failures, rate-limit responses, and API availability.
 - Use a dedicated Solana RPC provider with appropriate availability and rate limits.
 - Deploy a program ID and IDL generated from the exact reviewed program source.
-- Apply least-privilege network policies to any Kiri-managed service.
+- Apply least-privilege network policies and run containers as non-root (the supplied image does).
 - Back up operational configuration and document incident response.
 
 The supplied container configuration is a starting point, not a complete production security baseline.

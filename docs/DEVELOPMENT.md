@@ -43,16 +43,15 @@ export TWINE_KEYPAIR=~/.config/solana/id.json
 
 The checked-in program ID is a development placeholder. Generate and deploy a program keypair before expecting transactions to succeed.
 
-## Local API and indexer processes
+## Local API and indexer stack
 
 Set `JWT_SECRET` (at least 32 random bytes) and `POSTGRES_PASSWORD`, start a Solana local validator with the Twine program deployed, then run:
 
 ```sh
-cargo run -p twine-indexer &
-cargo run -p twine-api
+docker compose up --build
 ```
 
-Start PostgreSQL with Kiri (or use a managed PostgreSQL instance), then run the indexer and API as host processes. The indexer and API apply the same versioned SQL migrations. Configure `TWINE_RPC_URL`, `TWINE_PROGRAM_ID`, `TWINE_CLUSTER`, and optionally `TWINE_INDEXER_START_SLOT` in the environment. The checked-in program address is only a Localnet placeholder; deploy the program locally before sending transactions.
+Compose starts PostgreSQL, the confirmed-event indexer, and the API. The indexer and API apply the same versioned SQL migrations. Configure `TWINE_RPC_URL`, `TWINE_PROGRAM_ID`, `TWINE_CLUSTER`, and optionally `TWINE_INDEXER_START_SLOT` in the environment. The checked-in program address is only a Localnet placeholder; deploy the program locally before sending transactions.
 
 The indexer currently reconciles the full filtered Product PDA set every 60 seconds and records event-versus-account stock mismatches. It is a single-active-instance service: cursor and event writes are transactional and replay-safe, but multi-instance leader election and provider-specific pagination for large account sets remain unimplemented.
 

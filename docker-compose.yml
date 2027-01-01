@@ -1,0 +1,75 @@
+services:
+  twine-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-twine}
+      POSTGRES_USER: ${POSTGRES_USER:-twine}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - twine-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-twine} -d ${POSTGRES_DB:-twine}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  twine-indexer:
+    build:
+      context: .
+      dockerfile: apps/twine-indexer/Dockerfile
+    image: twine-indexer:local
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-twine}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@twine-db:5432/${POSTGRES_DB:-twine}
+      TWINE_RPC_URL: ${TWINE_RPC_URL:-http://host.docker.internal:8899}
+      TWINE_PROGRAM_ID: ${TWINE_PROGRAM_ID:-Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b}
+      TWINE_CLUSTER: ${TWINE_CLUSTER:-localnet}
+      TWINE_INDEXER_START_SLOT: ${TWINE_INDEXER_START_SLOT:-0}
+      RUST_LOG: ${RUST_LOG:-twine_indexer=info,warn}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      twine-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  twine-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: twine-api:local
+    ports:
+      - "${TWINE_API_PORT:-3000}:3000"
+    environment:
+      TWINE_API_ADDR: 0.0.0.0:3000
+      TWINE_RPC_URL: ${TWINE_RPC_URL:-http://host.docker.internal:8899}
+      TWINE_PROGRAM_ID: ${TWINE_PROGRAM_ID:-Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in your environment}
+      DATABASE_URL: postgres://${POSTGRES_USER:-twine}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@twine-db:5432/${POSTGRES_DB:-twine}
+      TWINE_CLUSTER: ${TWINE_CLUSTER:-localnet}
+      TWINE_WEB_ORIGIN: ${TWINE_WEB_ORIGIN:-http://localhost:5173}
+    depends_on:
+      twine-db:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  twine-web:
+    build:
+      context: .
+      dockerfile: apps/twine-web/Dockerfile
+      args:
+        VITE_SOLANA_RPC_URL: ${VITE_SOLANA_RPC_URL:-http://localhost:8899}
+        VITE_TWINE_PROGRAM_ID: ${TWINE_PROGRAM_ID:-Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b}
+        VITE_TWINE_API_URL: ${VITE_TWINE_API_URL:-http://localhost:3000}
+    image: twine-web:local
+    ports:
+      - "${TWINE_WEB_PORT:-5173}:80"
+    depends_on:
+      twine-api:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  twine-postgres-data:

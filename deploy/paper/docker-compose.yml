@@ -1,0 +1,18 @@
+# Deployment profile for a paper scenario.
+#
+# The image is supplied by the reviewed paper-runner release. This profile is
+# intentionally not part of the live inventory compose deployment.
+services:
+  paper-runner:
+    image: ${TWINE_PAPER_IMAGE:?Set TWINE_PAPER_IMAGE to a reviewed paper-runner image@sha256:digest}
+    network_mode: "none"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports: []
+    extra_hosts: []
+    environment:
+      TWINE_EXECUTION_MODE: paper
+      TWINE_TRUSTED_AUDIT_DIGEST: ${TWINE_TRUSTED_AUDIT_DIGEST:?Set a store-trusted audit digest}
