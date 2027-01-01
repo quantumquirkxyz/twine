@@ -78,6 +78,12 @@ fn package() -> ReadinessEvidencePackage {
         approval.package_digest = digest.clone();
     }
     package.refresh_digest();
+    package.set_rehearsals(rehearsals(ReadinessMode::Paper));
+    let digest = package.package_digest.clone();
+    for approval in &mut package.approvals {
+        approval.package_digest = digest.clone();
+    }
+    package.refresh_digest();
     package
 }
 
@@ -178,7 +184,7 @@ fn rehearsals(mode: ReadinessMode) -> Vec<RehearsalResult> {
         category: category.to_owned(),
         mode: mode.clone(),
         passed: true,
-        evidence_id: format!("{category}-rehearsal"),
+        evidence_id: format!("{category}-evidence"),
     })
     .collect()
 }
@@ -186,27 +192,55 @@ fn rehearsals(mode: ReadinessMode) -> Vec<RehearsalResult> {
 #[test]
 fn readiness_gate_accepts_paper_and_shadow_rehearsals() {
     assert_eq!(
-        ReadinessGate::validate_rehearsals(&rehearsals(ReadinessMode::Paper)),
+        ReadinessGate::validate_rehearsals(&package_with_rehearsals(ReadinessMode::Paper)),
         Ok(())
     );
     assert_eq!(
-        ReadinessGate::validate_rehearsals(&rehearsals(ReadinessMode::Shadow)),
+        ReadinessGate::validate_rehearsals(&package_with_rehearsals(ReadinessMode::Shadow)),
         Ok(())
     );
 }
 
 #[test]
 fn readiness_gate_rejects_failed_or_missing_rehearsals() {
-    let mut failed = rehearsals(ReadinessMode::Paper);
-    failed[3].passed = false;
+    let mut failed = package_with_rehearsals(ReadinessMode::Paper);
+    failed.rehearsals[3].passed = false;
+    failed.refresh_digest();
     assert_eq!(
         ReadinessGate::validate_rehearsals(&failed),
         Err(ReadinessReason::EvidenceIncomplete)
     );
 
-    let missing = rehearsals(ReadinessMode::Shadow);
+    let mut missing = package_with_rehearsals(ReadinessMode::Shadow);
+    missing.rehearsals.remove(7);
+    missing.refresh_digest();
     assert_eq!(
-        ReadinessGate::validate_rehearsals(&missing[..7]),
+        ReadinessGate::validate_rehearsals(&missing),
         Err(ReadinessReason::EvidenceIncomplete)
     );
+}
+
+#[test]
+fn readiness_gate_rejects_mixed_modes_and_unlinked_evidence() {
+    let mut mixed = package_with_rehearsals(ReadinessMode::Paper);
+    mixed.rehearsals[0].mode = ReadinessMode::Shadow;
+    mixed.refresh_digest();
+    assert_eq!(
+        ReadinessGate::validate_rehearsals(&mixed),
+        Err(ReadinessReason::InvalidScope)
+    );
+
+    let mut unlinked = package_with_rehearsals(ReadinessMode::Paper);
+    unlinked.rehearsals[0].evidence_id = "missing".to_owned();
+    unlinked.refresh_digest();
+    assert_eq!(
+        ReadinessGate::validate_rehearsals(&unlinked),
+        Err(ReadinessReason::EvidenceIncomplete)
+    );
+}
+
+fn package_with_rehearsals(mode: ReadinessMode) -> ReadinessEvidencePackage {
+    let mut package = package();
+    package.set_rehearsals(rehearsals(mode));
+    package
 }
