@@ -503,7 +503,7 @@ fn concurrent_authorizations_use_the_configured_action_limit() {
             None,
             None
         ),
-        Err(LifecycleReason::ExposureDenied)
+        Err(LifecycleReason::ConcurrencyLimitDenied)
     );
 }
 
