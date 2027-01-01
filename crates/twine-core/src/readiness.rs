@@ -304,7 +304,6 @@ impl ReadinessGate {
             || package.created_at_epoch_seconds > package.expires_at_epoch_seconds
             || package.expires_at_epoch_seconds <= now
             || !has_required_evidence(package)
-            || !has_required_evidence(package)
             || package.residual_risks.is_empty()
         {
             return Err(if !has_required_evidence(package) {
