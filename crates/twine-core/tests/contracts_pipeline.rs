@@ -230,6 +230,30 @@ fn fixed_contract_fixture_is_reproducible_across_json_round_trips() {
 
     assert_eq!(decoded, original);
     assert_eq!(decoded.computed_command_digest(), original.command_digest);
+
+    let fixture = pipeline_fixture();
+    let evaluation = evaluate_pipeline(
+        &fixture,
+        fixture.context(),
+        "proposal-replay",
+        "decision-replay",
+    );
+    let audit = evaluation.audit_event("event-replay");
+    let replayed_audit: AuditEvent =
+        serde_json::from_str(&serde_json::to_string(&audit).expect("audit serializes"))
+            .expect("audit deserializes");
+    assert_eq!(replayed_audit, audit);
+    assert_eq!(
+        replayed_audit.validate_against(
+            SupportedVersions::CURRENT,
+            &evaluation.proposal,
+            &evaluation.decision,
+            1_800_000_000,
+            None,
+            &fixture.registry,
+        ),
+        Ok(())
+    );
 }
 
 #[test]
@@ -407,6 +431,25 @@ fn decision_pipeline_fails_closed_for_integrity_and_authority_failures() {
         context,
         RejectionReason::CapabilityDenied,
         1_800_000_000,
+    );
+
+    let mut context = fixture.context();
+    let mismatched_capability = CapabilityGrant {
+        action: "cancel_order".to_owned(),
+        ..fixture.capability.clone()
+    };
+    context.capability = Some(&mismatched_capability);
+    let result = evaluate_pipeline(
+        &fixture,
+        context,
+        "proposal-capability-mismatch",
+        "decision-capability-mismatch",
+    );
+    assert_eq!(
+        result.decision.outcome,
+        DecisionOutcome::Rejected {
+            reason: RejectionReason::CapabilityDenied,
+        }
     );
 
     let mut context = fixture.context();

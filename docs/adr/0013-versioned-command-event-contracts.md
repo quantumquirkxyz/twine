@@ -42,3 +42,14 @@ TOCTOU evidence; risk and policy decisions remain explicit inputs to the
 pre-execution boundary.
 Future schema versions require explicit negotiation; adding a new variant or
 field must preserve compatibility rules and update contract fixtures.
+
+## Rejected alternatives
+
+- **Direct agent-to-adapter execution:** rejected because an untrusted agent
+  would be able to bypass capability, policy, risk, and authorization checks.
+- **Unversioned JSON commands and events:** rejected because consumers could not
+  negotiate compatibility or reliably replay historical evidence after schema
+  changes.
+- **Separate paper and backtest envelopes:** rejected because it would duplicate
+  the audit and validation contract; the shared envelope preserves compatible
+  evidence while the mode and adapter boundaries prevent live-funds authority.
