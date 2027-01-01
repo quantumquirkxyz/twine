@@ -121,6 +121,37 @@ fn readiness_package_digest_detects_tampering() {
 }
 
 #[test]
+fn readiness_release_decision_is_fail_closed() {
+    let mut package = package();
+    package.approvals[1].approver_id = "owner".to_owned();
+    package.refresh_digest();
+    assert_eq!(
+        ReadinessGate::release_decision(&package, 1_000),
+        Err(ReadinessReason::InvalidScope)
+    );
+}
+
+#[test]
+fn readiness_gate_rejects_expired_package() {
+    let package = package();
+    assert_eq!(
+        ReadinessGate::evaluate(&package, 1_500),
+        Err(ReadinessReason::InvalidScope)
+    );
+}
+
+#[test]
+fn readiness_gate_rejects_expired_residual_risk() {
+    let mut package = package();
+    package.residual_risks[0].expires_at_epoch_seconds = 999;
+    package.refresh_digest();
+    assert_eq!(
+        ReadinessGate::evaluate(&package, 1_000),
+        Err(ReadinessReason::ResidualRiskExpired)
+    );
+}
+
+#[test]
 fn readiness_gate_rejects_unbounded_evidence_category() {
     let mut package = package();
     package.linked_evidence[0].category = "x".repeat(129);
