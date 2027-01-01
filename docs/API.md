@@ -50,6 +50,24 @@ check-then-write implementation is not a valid replay boundary.
 The initial contract supports only `backtest` and `paper` modes. It does not
 grant live-funds authority or represent a live execution command.
 
+## Capability lifecycle and operational controls
+
+`twine_core::CapabilityLifecycle` is the stateful operational seam for
+risk-bearing actions. Callers issue a bounded `CapabilityGrant`, register an
+action with an expiry and optional `ApprovalRequirement`, then call
+`authorize` immediately before handing an already-approved command to an
+adapter. Delegation cannot widen the parent grant's identity, action, or
+expiry. Duplicate approvers, expired approvals, disallowed roles, and unmet
+quorum fail closed with stable `LifecycleReason` values.
+
+`revoke` invalidates a grant for subsequent authorization attempts. A
+`global`, account, or venue kill switch causes all matching authorization
+attempts—including retries—to fail closed. `LifecycleEvent` is an ordered,
+reason-coded operational stream for issuance, delegation, approval, revocation,
+stop, authorization, and rejection. The in-memory registry is a deterministic
+fixture; production consumers must persist these transitions atomically in
+their authoritative audit store.
+
 ## Deterministic experiment inputs
 
 The Rust `twine_core::experiment::ExperimentInput` contract identifies a
