@@ -1,32 +1,29 @@
 {
-  "status": "partial",
+  "status": "completed",
   "changes": [
     "Removed a duplicate readiness evidence validation condition.",
-    "Added a regression test pinning one strategy, one account, and one venue.",
-    "Added and indexed the controlled live-trading readiness runbook."
+    "Bound rehearsals to the package mode and validated rehearsal artifact identity.",
+    "Required a separate digest-bound release approval.",
+    "Added regression tests and documented the release boundary."
   ],
   "validation": {
     "acceptanceCriteriaMet": true,
     "commands": [
       "cargo fmt --all -- --check",
       "cargo test -p twine-core --test readiness",
-      "cargo test --workspace --exclude twine-api"
+      "cargo test --workspace"
     ],
-    "skipped": [
-      "cargo test --workspace: PostgreSQL integration tests require DATABASE_URL and no disposable database was available."
-    ],
-    "notes": "The readiness contract remains deny-by-default and does not enable live funds. Workspace unit and non-PostgreSQL integration tests passed; full CI is partial because twine-api and twine-indexer PostgreSQL integration tests could not start."
+    "skipped": [],
+    "notes": "The readiness contract remains deny-by-default and does not enable live funds. Full workspace validation passed against a disposable PostgreSQL database."
   },
-  "commitSha": "b43389ad6b6ce2ebcd0a1a40f30ac72de56a2cfb",
+  "commitSha": "fa27ec4a09225966e9ac7d8136c4051987b832b3",
   "branch": "feat/issue-51-controlled-live-trading-readiness",
   "nextConsumer": "publish-open-pr",
-  "blockedBy": [
-    "Disposable PostgreSQL test database / DATABASE_URL is required for the complete workspace integration suite."
-  ],
-  "riskRemaining": "Full gate-ci cannot be marked passed until PostgreSQL integration tests run.",
+  "blockedBy": [],
+  "riskRemaining": "No known implementation blockers; live capability remains separately gated and out of scope.",
   "qualityGateResults": {
     "gateIde": "pass",
     "gatePreCommit": "pass",
-    "gateCi": "skipped"
+    "gateCi": "pass"
   }
 }
