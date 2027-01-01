@@ -6495,6 +6495,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "twine-ethereum"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "twine-core",
+]
+
+[[package]]
 name = "twine-indexer"
 version = "0.1.0"
 dependencies = [
