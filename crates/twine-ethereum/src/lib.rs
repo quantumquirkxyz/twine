@@ -26,6 +26,12 @@ pub struct MarketData {
     pub observed_block: u64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FailureAudit {
+    pub method: String,
+    pub code: String,
+}
+
 impl ReadOnlyCapabilities {
     pub const SEPOLIA: Self = Self {
         supports_market_data: true,
@@ -126,6 +132,7 @@ pub struct EthereumSepoliaAdapter<T> {
     transport: T,
     timeout_millis: u64,
     request_id: u64,
+    last_failure: Option<FailureAudit>,
 }
 
 impl<T> EthereumSepoliaAdapter<T> {
@@ -134,6 +141,7 @@ impl<T> EthereumSepoliaAdapter<T> {
             transport,
             timeout_millis,
             request_id: 1,
+            last_failure: None,
         }
     }
 
@@ -154,6 +162,10 @@ impl<T> EthereumSepoliaAdapter<T> {
 
     pub const fn timeout_millis(&self) -> u64 {
         self.timeout_millis
+    }
+
+    pub fn last_failure_audit(&self) -> Option<&FailureAudit> {
+        self.last_failure.as_ref()
     }
 
     pub fn chain_id(&mut self) -> Result<u64, AdapterError>
@@ -247,20 +259,35 @@ impl<T> EthereumSepoliaAdapter<T> {
         let bytes = self
             .transport
             .call(&request, self.timeout_millis)
-            .map_err(AdapterError::Transport)?;
+            .map_err(|error| {
+                self.last_failure = Some(FailureAudit {
+                    method: method.to_owned(),
+                    code: "transport".to_owned(),
+                });
+                AdapterError::Transport(error)
+            })?;
         if bytes.len() > MAX_RPC_RESPONSE_BYTES {
             return Err(AdapterError::MalformedResponse(
                 "RPC response exceeds size limit".to_owned(),
             ));
         }
-        let response: RpcResponse = serde_json::from_slice(&bytes)
-            .map_err(|error| AdapterError::MalformedResponse(error.to_string()))?;
+        let response: RpcResponse = serde_json::from_slice(&bytes).map_err(|error| {
+            self.last_failure = Some(FailureAudit {
+                method: method.to_owned(),
+                code: "malformed_response".to_owned(),
+            });
+            AdapterError::MalformedResponse(error.to_string())
+        })?;
         if response.jsonrpc != "2.0" || response.id != request.id {
             return Err(AdapterError::MalformedResponse(
                 "JSON-RPC version or request id mismatch".to_owned(),
             ));
         }
         if let Some(error) = response.error {
+            self.last_failure = Some(FailureAudit {
+                method: method.to_owned(),
+                code: "rpc_error".to_owned(),
+            });
             return Err(AdapterError::Rpc {
                 code: error.code,
                 message: error.message,
