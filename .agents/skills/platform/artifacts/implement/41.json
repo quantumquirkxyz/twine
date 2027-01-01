@@ -1,6 +1,11 @@
 {
   "status": "partial",
   "changes": [
+    "crates/twine-core/src/backtest.rs",
+    "crates/twine-core/tests/backtest_runner.rs",
+    "docs/API.md",
+    "docs/ARCHITECTURE.md",
+    "CHANGELOG.md",
     "docs/how-to/reproducible-backtesting.md",
     "docs/how-to/README.md"
   ],
