@@ -248,3 +248,14 @@ closing an issue is not itself approval to enable live authority.
 ## Deployment topology
 
 A production deployment should separate the API, indexer, and database operationally. Use a managed PostgreSQL service with migrations and backups, shared challenge/rate-limit storage for multiple API replicas, a dedicated RPC provider, TLS termination, secret management, structured logs, metrics, and alerting. Localnet remains the default developer environment until a real program ID and deployment process are approved.
+
+## Adapter compatibility boundary
+
+`twine_core::adapter` is the transport-neutral compatibility contract for
+paper/backtest adapters. API version negotiation is major-version strict and
+minor-version ranged. The HTTP/JSON seam uses `POST /v1/adapters/submit`,
+`application/json`, and the `X-Twine-Api-Version` header; `WireError` maps
+retryable rate-limit and unavailable responses without exposing credentials.
+`PaperAdapter` advertises paper-only capabilities and never grants live-funds
+authority. External transports implement `HttpClient` and remain responsible
+for placing opaque `Credentials` in an authorization header.
