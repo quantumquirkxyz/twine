@@ -226,6 +226,9 @@ impl CapabilityLifecycle {
     ) -> Result<(), LifecycleReason> {
         let grant_id = grant_id.into();
         let reason = reason.into();
+        if !lifecycle_id_bounded(&reason) {
+            return Err(LifecycleReason::InvalidScope);
+        }
         if !lifecycle_id_bounded(&grant_id)
             || !lifecycle_id_bounded(&reason)
             || !grant.is_bounded()
@@ -417,6 +420,9 @@ impl CapabilityLifecycle {
             return Err(LifecycleReason::InvalidScope);
         }
         let reason = reason.into();
+        if !lifecycle_id_bounded(&reason) {
+            return Err(LifecycleReason::InvalidScope);
+        }
         let mut state = self
             .state
             .lock()
@@ -428,11 +434,10 @@ impl CapabilityLifecycle {
             .actions
             .get_mut(&approval.action_id)
             .ok_or(LifecycleReason::UnknownAction)?;
-        if action
-            .approvals
-            .iter()
-            .any(|existing| existing.approver_id == approval.approver_id)
-        {
+        if action.approvals.iter().any(|existing| {
+            existing.approver_id == approval.approver_id
+                || existing.approval_id == approval.approval_id
+        }) {
             return Err(LifecycleReason::ApprovalAlreadyRecorded);
         }
         action.approvals.push(approval.clone());
@@ -693,8 +698,20 @@ impl LifecycleAuditExport {
         if self.events.is_empty() {
             return Err(LifecycleReason::InvalidScope);
         }
-        for event in &self.events {
+        for (index, event) in self.events.iter().enumerate() {
             if event.schema_version() != LIFECYCLE_SCHEMA_VERSION {
+                return Err(LifecycleReason::InvalidScope);
+            }
+            let sequence = match event {
+                LifecycleEvent::CapabilityIssued { sequence, .. }
+                | LifecycleEvent::CapabilityDelegated { sequence, .. }
+                | LifecycleEvent::CapabilityRevoked { sequence, .. }
+                | LifecycleEvent::ApprovalRecorded { sequence, .. }
+                | LifecycleEvent::KillSwitchActivated { sequence, .. }
+                | LifecycleEvent::ActionAuthorized { sequence, .. }
+                | LifecycleEvent::ActionRejected { sequence, .. } => *sequence,
+            };
+            if sequence != (index as u64) + 1 {
                 return Err(LifecycleReason::InvalidScope);
             }
         }
