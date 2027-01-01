@@ -10,6 +10,8 @@ scope, linked independently reviewed evidence for every rehearsal category,
 named residual-risk owners, and approvals from the named project owner and
 security reviewer. Approval records bind to the package digest and expire.
 `ReadinessGate` never enables live-funds execution.
+`ReadinessGate::release_decision` also requires a separate digest-bound release
+approval after readiness evaluation succeeds.
 
 ## External adapter contract
 

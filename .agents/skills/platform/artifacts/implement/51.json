@@ -1,0 +1,29 @@
+{
+  "status": "completed",
+  "changes": [
+    "Removed a duplicate readiness evidence validation condition.",
+    "Bound rehearsals to the package mode and validated rehearsal artifact identity.",
+    "Required a separate digest-bound release approval.",
+    "Added regression tests and documented the release boundary."
+  ],
+  "validation": {
+    "acceptanceCriteriaMet": true,
+    "commands": [
+      "cargo fmt --all -- --check",
+      "cargo test -p twine-core --test readiness",
+      "cargo test --workspace"
+    ],
+    "skipped": [],
+    "notes": "The readiness contract remains deny-by-default and does not enable live funds. Full workspace validation passed against a disposable PostgreSQL database."
+  },
+  "commitSha": "b3c7aa19099e4bbb02a6dc4a0e97aaf691c89cc5",
+  "branch": "feat/issue-51-controlled-live-trading-readiness",
+  "nextConsumer": "publish-open-pr",
+  "blockedBy": [],
+  "riskRemaining": "No known implementation blockers; live capability remains separately gated and out of scope.",
+  "qualityGateResults": {
+    "gateIde": "pass",
+    "gatePreCommit": "pass",
+    "gateCi": "pass"
+  }
+}

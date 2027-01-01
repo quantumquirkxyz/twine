@@ -1,0 +1,29 @@
+{
+  "loopId": "review-fix-loop-pr-84",
+  "ledgerRef": "pr-84-review-fix-loop",
+  "status": "completed",
+  "operationId": "review-fix-loop-pr-84-20270101",
+  "fixedPoint": "4f5fcc340be77dcbdf536c5c9c392b451c33a944",
+  "revisionFence": "04d34179066824072df51f7dace76b369a71e596",
+  "pr": 84,
+  "branch": "feat/issue-51-controlled-live-trading-readiness",
+  "progressEvidence": [
+    "review-pr pass 1 found 2 Standards judgement-call smells and 4 Spec findings",
+    "one Review Fix Plan comment posted",
+    "five minimal repair commits applied",
+    "cargo fmt and full workspace tests passed with disposable PostgreSQL 16",
+    "review-pr pass 2 found zero Standards or Spec findings"
+  ],
+  "standardsFindings": 0,
+  "specFindings": 0,
+  "validation": {
+    "commands": [
+      "cargo fmt --all -- --check",
+      "cargo test --workspace with disposable PostgreSQL 16",
+      "git diff --check main...HEAD"
+    ],
+    "result": "pass"
+  },
+  "nextConsumer": "ship-subissue",
+  "residualRisk": "Live capability remains separately gated and out of scope."
+}

@@ -26,6 +26,9 @@ The gate requires:
   `security_reviewer` roles; and
 - a valid package digest.
 
+`release_decision` additionally requires a separate, digest-bound release
+approval. Readiness evaluation alone never satisfies the release boundary.
+
 Controlled rehearsals are represented by `RehearsalResult`. The core gate accepts
 complete, passing sets for the non-live `paper` and `shadow` modes only. Every
 required failure-path category must be present, bounded, and linked to an

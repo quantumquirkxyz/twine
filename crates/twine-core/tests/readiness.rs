@@ -138,6 +138,23 @@ fn readiness_release_decision_is_fail_closed() {
 }
 
 #[test]
+fn readiness_release_decision_requires_separate_approval() {
+    let mut package = package();
+    assert_eq!(
+        ReadinessGate::release_decision(&package, 1_000),
+        Err(ReadinessReason::ApprovalQuorumNotMet)
+    );
+
+    package.set_release_approval(ApprovalRecord {
+        approver_id: "release-reviewer".to_owned(),
+        role: ReadinessRole::SecurityReviewer,
+        package_digest: String::new(),
+        expires_at_epoch_seconds: 1_400,
+    });
+    assert_eq!(ReadinessGate::release_decision(&package, 1_000), Ok(()));
+}
+
+#[test]
 fn readiness_gate_rejects_expired_package() {
     let package = package();
     assert_eq!(
@@ -166,6 +183,16 @@ fn readiness_gate_rejects_unbounded_evidence_category() {
         ReadinessGate::evaluate(&package, 1_000),
         Err(ReadinessReason::EvidenceIncomplete)
     );
+}
+
+#[test]
+fn readiness_gate_requires_one_scoped_strategy_account_and_venue() {
+    let package = package();
+
+    assert_eq!(package.scope.strategy_id, "strategy-1");
+    assert_eq!(package.scope.account, "paper-account");
+    assert_eq!(package.scope.venue, "solana-paper");
+    assert!(ReadinessGate::evaluate(&package, 1_000).is_ok());
 }
 
 fn rehearsals(mode: ReadinessMode) -> Vec<RehearsalResult> {
@@ -239,8 +266,33 @@ fn readiness_gate_rejects_mixed_modes_and_unlinked_evidence() {
     );
 }
 
+#[test]
+fn readiness_gate_rejects_rehearsals_outside_package_mode() {
+    let mut package = package_with_rehearsals(ReadinessMode::Paper);
+    package.rehearsals[0].mode = ReadinessMode::Shadow;
+    package.refresh_digest();
+
+    assert_eq!(
+        ReadinessGate::validate_rehearsals(&package),
+        Err(ReadinessReason::InvalidScope)
+    );
+}
+
+#[test]
+fn readiness_gate_rejects_rehearsal_evidence_without_artifact_identity() {
+    let mut package = package_with_rehearsals(ReadinessMode::Paper);
+    package.linked_evidence[0].artifact_digest.clear();
+    package.refresh_digest();
+
+    assert_eq!(
+        ReadinessGate::validate_rehearsals(&package),
+        Err(ReadinessReason::EvidenceIncomplete)
+    );
+}
+
 fn package_with_rehearsals(mode: ReadinessMode) -> ReadinessEvidencePackage {
     let mut package = package();
+    package.scope.mode = mode.clone();
     package.set_rehearsals(rehearsals(mode));
     package
 }
