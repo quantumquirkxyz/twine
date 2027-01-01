@@ -1,0 +1,48 @@
+{
+  "status": "blocked",
+  "loopId": "review-fix-loop-49-pr-77",
+  "operationId": "review-fix-loop-49-pr-77",
+  "ledgerRef": "https://github.com/quantumquirkxyz/twine/pull/77",
+  "fixedPoint": "276f517f58da21c9fdeb9701bf58ca7428237695",
+  "revisionFence": "a51f90b16209dc743614bd4f1f2e19db0813642c",
+  "budget": {
+    "maxPasses": 3,
+    "passesUsed": 2
+  },
+  "progressEvidence": [
+    "Review pass 1 published at https://github.com/quantumquirkxyz/twine/pull/77#issuecomment-8274774507",
+    "Review fix plan published at https://github.com/quantumquirkxyz/twine/pull/77#issuecomment-8274785299",
+    "Review pass 2 published at https://github.com/quantumquirkxyz/twine/pull/77#issuecomment-8274799259",
+    "Review pass 3 published at https://github.com/quantumquirkxyz/twine/pull/77#issuecomment-8274981054"
+  ],
+  "validation": {
+    "commands": [
+      "cargo fmt --all -- --check",
+      "cargo test --workspace"
+    ],
+    "results": {
+      "cargo fmt --all -- --check": "pass",
+      "cargo test --workspace": "blocked locally because DATABASE_URL is not configured; database tests now fail explicitly rather than passing falsely"
+    }
+  },
+  "standardsFindingsRemaining": [
+    "CI disposable PostgreSQL evidence is required before merge."
+  ],
+  "specFindingsRemaining": [],
+  "deferredFindings": [
+    {
+      "finding": "Durable lifecycle persistence, audit-store access control, retention ownership, and end-to-end operational evidence.",
+      "owner": "quantumquirkxyz",
+      "followUpIssue": "https://github.com/quantumquirkxyz/twine/issues/78",
+      "status": "open"
+    }
+  ],
+  "changedFiles": [
+    "apps/twine-api/tests/shared_state.rs",
+    "apps/twine-indexer/tests/projection.rs",
+    ".agents/skills/platform/artifacts/implement/49.json",
+    ".agents/skills/platform/artifacts/implement/49.md"
+  ],
+  "nextConsumer": "review-pr",
+  "recoveryPolicy": "Do not repeat identical repair. Obtain CI database evidence and either implement the remaining issue scope or create a named follow-up issue before review."
+}

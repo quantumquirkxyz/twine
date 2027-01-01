@@ -257,6 +257,23 @@ fn lifecycle_export_validates_digest_and_schema_version() {
 }
 
 #[test]
+fn lifecycle_export_can_be_redacted_and_revalidated() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle
+        .issue("root", "grant-1", grant(), "operator-issued")
+        .unwrap();
+    let export = lifecycle.export_events("root", "export-1").unwrap();
+
+    let redacted = export.redacted("audit-salt").unwrap();
+    assert_ne!(redacted.events, export.events);
+    assert_ne!(redacted.export_digest, export.export_digest);
+    assert_eq!(redacted.validate(Some(&redacted.export_digest)), Ok(()));
+    assert!(!serde_json::to_string(&redacted)
+        .unwrap()
+        .contains("grant-1"));
+}
+
+#[test]
 fn lifecycle_export_rejects_empty_events() {
     let export = LifecycleAuditExport::new("export-empty", vec![]);
     assert_eq!(export.validate(None), Err(LifecycleReason::InvalidScope));
@@ -280,6 +297,25 @@ fn lifecycle_export_requires_trusted_operator_and_bounded_export_id() {
 
     let export = lifecycle.export_events("root", "export-1").unwrap();
     assert_eq!(export.validate(Some(&export.export_digest)), Ok(()));
+}
+
+#[test]
+fn lifecycle_export_fails_closed_when_retention_bound_is_exceeded() {
+    let lifecycle = CapabilityLifecycle::default();
+    for sequence in 0..=twine_core::MAX_LIFECYCLE_EXPORT_EVENTS {
+        lifecycle
+            .update_exposure(
+                "root",
+                "paper-account",
+                if sequence % 2 == 0 { 1 } else { -1 },
+            )
+            .unwrap();
+    }
+
+    assert_eq!(
+        lifecycle.export_events("root", "export-too-large"),
+        Err(LifecycleReason::ExportLimitExceeded)
+    );
 }
 
 #[test]

@@ -42,6 +42,7 @@ pub enum LifecycleReason {
     ApprovalAlreadyRecorded,
     ApprovalQuorumNotMet,
     IndependentReviewRequired,
+    ExportLimitExceeded,
     InvalidScope,
 }
 
@@ -886,6 +887,26 @@ impl LifecycleAuditExport {
         }
     }
 
+    /// Returns a digest-preserving-shape export with operator-controlled fields
+    /// replaced by deterministic redaction tokens. The redacted export has a new
+    /// digest and must be trusted separately from the original export.
+    pub fn redacted(&self, salt: &str) -> Result<Self, LifecycleReason> {
+        if !lifecycle_id_bounded(salt) {
+            return Err(LifecycleReason::InvalidScope);
+        }
+        let events = self
+            .events
+            .iter()
+            .map(|event| {
+                let mut value =
+                    serde_json::to_value(event).map_err(|_| LifecycleReason::InvalidScope)?;
+                redact_lifecycle_fields(&mut value, salt);
+                serde_json::from_value(value).map_err(|_| LifecycleReason::InvalidScope)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Self::new(self.export_id.clone(), events))
+    }
+
     fn compute_digest(export_id: &str, events: &[LifecycleEvent]) -> String {
         let mut hasher = Sha256::new();
         hasher.update(export_id.as_bytes());
@@ -941,6 +962,45 @@ impl LifecycleAuditExport {
     }
 }
 
+fn redact_lifecycle_fields(value: &mut serde_json::Value, salt: &str) {
+    match value {
+        serde_json::Value::Object(fields) => {
+            for (key, child) in fields.iter_mut() {
+                if matches!(
+                    key.as_str(),
+                    "grant_id"
+                        | "parent_grant_id"
+                        | "approval_id"
+                        | "action_id"
+                        | "switch_id"
+                        | "account"
+                ) {
+                    if let serde_json::Value::String(raw) = child {
+                        let mut hasher = Sha256::new();
+                        hasher.update(salt.as_bytes());
+                        hasher.update(raw.as_bytes());
+                        *child = serde_json::Value::String(
+                            hasher
+                                .finalize()
+                                .iter()
+                                .map(|byte| format!("{byte:02x}"))
+                                .collect(),
+                        );
+                    }
+                } else {
+                    redact_lifecycle_fields(child, salt);
+                }
+            }
+        }
+        serde_json::Value::Array(values) => {
+            for child in values {
+                redact_lifecycle_fields(child, salt);
+            }
+        }
+        _ => {}
+    }
+}
+
 impl CapabilityLifecycle {
     /// Exports the current lifecycle event stream as a tamper-evident record.
     pub fn export_events(
@@ -959,10 +1019,11 @@ impl CapabilityLifecycle {
             .state
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
-        if operator != self.root_operator && !state.trusted_operators.contains(operator)
-            || state.events.len() > MAX_LIFECYCLE_EXPORT_EVENTS
-        {
+        if operator != self.root_operator && !state.trusted_operators.contains(operator) {
             return Err(LifecycleReason::OperatorNotTrusted);
+        }
+        if state.events.len() > MAX_LIFECYCLE_EXPORT_EVENTS {
+            return Err(LifecycleReason::ExportLimitExceeded);
         }
         Ok(LifecycleAuditExport::new(export_id, state.events.clone()))
     }

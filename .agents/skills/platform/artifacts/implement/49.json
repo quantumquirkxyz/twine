@@ -1,0 +1,64 @@
+{
+  "status": "partial",
+  "operationId": "issue-49-operations-risk-authorization-observability",
+  "source": {
+    "issue": "https://github.com/quantumquirkxyz/twine/issues/49",
+    "fixedPoint": "276f517",
+    "sourceDigest": "git:276f517"
+  },
+  "changes": [
+    "Added an explicit ExportLimitExceeded reason for lifecycle audit retention overflow.",
+    "Added a fail-closed regression test for exports exceeding MAX_LIFECYCLE_EXPORT_EVENTS.",
+    "Re-exported MAX_LIFECYCLE_EXPORT_EVENTS for callers and tests."
+  ],
+  "validation": {
+    "acceptanceCriteriaMet": false,
+    "commands": [
+      "cargo test -p twine-core",
+      "cargo test --workspace",
+      "cargo fmt --all -- --check",
+      "git diff --check"
+    ],
+    "skipped": [
+      "gate-ci: full workspace test has one unrelated twine-api shared_state failure (missing environment variable)."
+    ],
+    "notes": "twine-core tests passed (94 tests). Workspace compilation and most tests passed, but apps/twine-api/tests/shared_state.rs failed with Error: NotPresent."
+  },
+  "qualityGateResults": {
+    "gateIde": "pass",
+    "gatePreCommit": "pass",
+    "gateCi": "fail"
+  },
+  "commitSha": "24850bc",
+  "branch": "feat/issue-49-operations-risk-authorization-observability",
+  "blockedBy": [
+    "The existing lifecycle implementation still delegates durable persistence, redaction, and production audit-store retention to consumers.",
+    "Local workspace integration tests require DATABASE_URL; CI must provide a disposable PostgreSQL database."
+  ],
+  "riskRemaining": "Issue #49's broader audit-store responsibilities (durable retention and redaction) are not implemented in twine-core; this branch only closes the concrete retention-boundary observability gap.",
+  "nextConsumer": "review-pr",
+  "commandProvenance": [
+    {
+      "argv": ["cargo", "test", "-p", "twine-core"],
+      "cwd": "/home/quantumquirkxyz/twine",
+      "exitStatus": 0,
+      "resolvedExecutable": "cargo",
+      "version": "cargo 1.92.0"
+    },
+    {
+      "argv": ["cargo", "test", "--workspace"],
+      "cwd": "/home/quantumquirkxyz/twine",
+      "exitStatus": 101,
+      "resolvedExecutable": "cargo",
+      "version": "cargo 1.92.0",
+      "output": "apps/twine-api/tests/shared_state.rs failed with Error: NotPresent"
+    },
+    {
+      "argv": ["cargo", "fmt", "--all", "--", "--check"],
+      "cwd": "/home/quantumquirkxyz/twine",
+      "exitStatus": 0,
+      "resolvedExecutable": "cargo",
+      "version": "cargo 1.92.0"
+    }
+  ]
+}

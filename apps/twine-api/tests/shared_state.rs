@@ -4,7 +4,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[tokio::test]
 async fn shared_challenges_are_single_use_and_rate_limits_are_atomic(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let database_url = std::env::var("DATABASE_URL")?;
+    let database_url = std::env::var("DATABASE_URL")
+        .expect("DATABASE_URL must point to a disposable test database");
     let pool = PgPool::connect(&database_url).await?;
     sqlx::migrate!("../twine-indexer/migrations")
         .run(&pool)
