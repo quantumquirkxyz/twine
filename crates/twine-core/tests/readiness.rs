@@ -21,6 +21,9 @@ fn package() -> ReadinessEvidencePackage {
             category: (*category).to_owned(),
             artifact_digest: format!("{category}-digest"),
             source: format!("https://evidence.example/{category}"),
+            reviewer_id: "security-reviewer".to_owned(),
+            review_artifact_digest: format!("{category}-review-digest"),
+            reviewed_at_epoch_seconds: 1_050,
             independently_reviewed: true,
         })
         .collect();

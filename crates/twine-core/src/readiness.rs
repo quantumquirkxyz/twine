@@ -105,6 +105,9 @@ pub struct EvidenceRecord {
     pub category: String,
     pub artifact_digest: String,
     pub source: String,
+    pub reviewer_id: String,
+    pub review_artifact_digest: String,
+    pub reviewed_at_epoch_seconds: u64,
     pub independently_reviewed: bool,
 }
 
@@ -283,6 +286,9 @@ fn has_required_evidence(package: &ReadinessEvidencePackage) -> bool {
                 && bounded(&record.evidence_id)
                 && bounded(&record.artifact_digest)
                 && bounded(&record.source)
+                && bounded(&record.reviewer_id)
+                && bounded(&record.review_artifact_digest)
+                && record.reviewed_at_epoch_seconds > 0
                 && record.independently_reviewed
         })
     })
