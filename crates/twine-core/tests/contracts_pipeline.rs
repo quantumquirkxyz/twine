@@ -453,6 +453,25 @@ fn decision_pipeline_fails_closed_for_integrity_and_authority_failures() {
     );
 
     let mut context = fixture.context();
+    let mismatched_authorization = AuthorizationGrant {
+        venue: "other-venue".to_owned(),
+        ..fixture.authorization.clone()
+    };
+    context.authorization = Some(&mismatched_authorization);
+    let result = evaluate_pipeline(
+        &fixture,
+        context,
+        "proposal-authorization-mismatch",
+        "decision-authorization-mismatch",
+    );
+    assert_eq!(
+        result.decision.outcome,
+        DecisionOutcome::Rejected {
+            reason: RejectionReason::AuthorizationDenied,
+        }
+    );
+
+    let mut context = fixture.context();
     context.authorization = None;
     assert_pipeline_rejection(
         &fixture,
