@@ -4,6 +4,8 @@
 
 - Add a bounded, versioned deterministic experiment-input identity contract for
   backtest and paper research runs.
+- Add a read-only Ethereum Sepolia market-data adapter reference and Python
+  external client contract tests.
 - Add a replayable backtest runner with bounded snapshots/actions/results,
   explicit ordering, leakage, cadence, and reproducibility checks.
 - Document the strict validated replay-equivalence contract

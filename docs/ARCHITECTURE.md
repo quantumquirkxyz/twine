@@ -259,3 +259,5 @@ retryable rate-limit and unavailable responses without exposing credentials.
 `PaperAdapter` advertises paper-only capabilities and never grants live-funds
 authority. External transports implement `HttpClient` and remain responsible
 for placing opaque `Credentials` in an authorization header.
+The Ethereum reference adapter is read-only and returns explicit market-data
+records bound to an observed block.
