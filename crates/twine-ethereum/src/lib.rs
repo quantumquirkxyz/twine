@@ -207,10 +207,19 @@ impl<T> EthereumSepoliaAdapter<T> {
     }
 
     fn record_failure(&mut self, method: &str, code: &str) {
+        self.record_failure_with_request_id(method, code, self.request_id.checked_sub(1));
+    }
+
+    fn record_failure_with_request_id(
+        &mut self,
+        method: &str,
+        code: &str,
+        request_id: Option<u64>,
+    ) {
         self.last_failure = Some(FailureAudit {
             method: method.to_owned(),
             code: code.to_owned(),
-            request_id: self.request_id.checked_sub(1),
+            request_id,
             timeout_millis: self.timeout_millis,
         });
     }
@@ -346,14 +355,14 @@ impl<T> EthereumSepoliaAdapter<T> {
         T: RpcTransport,
     {
         if !self.supported_versions().supports(request.api_version) {
-            self.record_failure("request", "unsupported_version");
+            self.record_failure_with_request_id("request", "unsupported_version", None);
             return Err(AdapterError::UnsupportedVersion {
                 requested: request.api_version,
                 supported: self.supported_versions(),
             });
         }
         if request.capability != MARKET_DATA_CAPABILITY {
-            self.record_failure("request", "capability_mismatch");
+            self.record_failure_with_request_id("request", "capability_mismatch", None);
             return Err(AdapterError::CapabilityMismatch {
                 capability: request.capability.clone(),
             });
@@ -616,6 +625,12 @@ mod tests {
                 .map(|audit| audit.code.as_str()),
             Some("unsupported_version")
         );
+        assert_eq!(
+            adapter
+                .last_failure_audit()
+                .and_then(|audit| audit.request_id),
+            None
+        );
     }
 
     #[test]
@@ -642,6 +657,12 @@ mod tests {
                 .last_failure_audit()
                 .map(|audit| audit.code.as_str()),
             Some("capability_mismatch")
+        );
+        assert_eq!(
+            adapter
+                .last_failure_audit()
+                .and_then(|audit| audit.request_id),
+            None
         );
     }
 
