@@ -20,6 +20,8 @@ Retryability is part of the error contract: only transient rate-limit and
 availability failures may be retried, and retries preserve the idempotency key.
 Clients record the API version, idempotency key, outcome, HTTP status when an
 HTTP response exists, attempt count, and duration in redacted audit metadata.
+Provider failure audits include an RPC request ID when an RPC request was sent;
+preflight compatibility and capability failures have no RPC request ID.
 
 The `twine-ethereum` reference adapter exposes bounded, read-only Sepolia
 market-data reads as `{ instrument, value_minor, observed_block }`. `value_minor`
