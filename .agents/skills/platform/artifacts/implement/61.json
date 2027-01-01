@@ -18,7 +18,7 @@
     ],
     "notes": "Focused adapter tests and compilation pass. Workspace tests are partial because apps/twine-api/tests/shared_state.rs requires DATABASE_URL."
   },
-  "commitSha": "646ef559553ededdc483a707d125fceba111444a",
+  "commitSha": "02f1918f3d10690f9b1a2894ebf8a6b9c69a04a5",
   "branch": "feat/issue-61-adapter-client-compatibility",
   "nextConsumer": "publish-open-pr",
   "blockedBy": [
