@@ -1,6 +1,6 @@
 use twine_core::{
     ApprovalRecord, EvidenceChecklist, EvidenceRecord, ReadinessEvidencePackage, ReadinessGate,
-    ReadinessMode, ReadinessReason, ReadinessRole, ReadinessScope, ResidualRisk,
+    ReadinessMode, ReadinessReason, ReadinessRole, ReadinessScope, RehearsalResult, ResidualRisk,
 };
 
 fn package() -> ReadinessEvidencePackage {
@@ -158,6 +158,55 @@ fn readiness_gate_rejects_unbounded_evidence_category() {
     package.refresh_digest();
     assert_eq!(
         ReadinessGate::evaluate(&package, 1_000),
+        Err(ReadinessReason::EvidenceIncomplete)
+    );
+}
+
+fn rehearsals(mode: ReadinessMode) -> Vec<RehearsalResult> {
+    [
+        "deployment_rollback",
+        "key_compromise",
+        "partial_fill",
+        "duplicate_submission",
+        "chain_reorganization",
+        "emergency_shutdown",
+        "observability",
+        "incident_response",
+    ]
+    .into_iter()
+    .map(|category| RehearsalResult {
+        category: category.to_owned(),
+        mode: mode.clone(),
+        passed: true,
+        evidence_id: format!("{category}-rehearsal"),
+    })
+    .collect()
+}
+
+#[test]
+fn readiness_gate_accepts_paper_and_shadow_rehearsals() {
+    assert_eq!(
+        ReadinessGate::validate_rehearsals(&rehearsals(ReadinessMode::Paper)),
+        Ok(())
+    );
+    assert_eq!(
+        ReadinessGate::validate_rehearsals(&rehearsals(ReadinessMode::Shadow)),
+        Ok(())
+    );
+}
+
+#[test]
+fn readiness_gate_rejects_failed_or_missing_rehearsals() {
+    let mut failed = rehearsals(ReadinessMode::Paper);
+    failed[3].passed = false;
+    assert_eq!(
+        ReadinessGate::validate_rehearsals(&failed),
+        Err(ReadinessReason::EvidenceIncomplete)
+    );
+
+    let missing = rehearsals(ReadinessMode::Shadow);
+    assert_eq!(
+        ReadinessGate::validate_rehearsals(&missing[..7]),
         Err(ReadinessReason::EvidenceIncomplete)
     );
 }
