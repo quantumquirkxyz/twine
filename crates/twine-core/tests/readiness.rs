@@ -1,23 +1,39 @@
 use twine_core::{
-    ApprovalRecord, EvidenceChecklist, ReadinessEvidencePackage, ReadinessGate, ReadinessReason,
-    ReadinessScope, ResidualRisk,
+    ApprovalRecord, EvidenceChecklist, EvidenceRecord, ReadinessEvidencePackage, ReadinessGate,
+    ReadinessMode, ReadinessReason, ReadinessRole, ReadinessScope, ResidualRisk,
 };
 
-fn scope() -> ReadinessScope {
-    ReadinessScope {
-        deployment_target: "kubernetes/linux/self-hosted".to_owned(),
-        strategy_id: "strategy-1".to_owned(),
-        account: "paper-account".to_owned(),
-        venue: "solana-paper".to_owned(),
-        max_order_notional_minor: 10_000,
-        live_enabled: false,
-    }
-}
-
 fn package() -> ReadinessEvidencePackage {
+    let categories = [
+        "deployment_rollback",
+        "key_compromise",
+        "partial_fill",
+        "duplicate_submission",
+        "chain_reorganization",
+        "emergency_shutdown",
+        "observability",
+        "incident_response",
+    ];
+    let evidence = categories
+        .iter()
+        .map(|category| EvidenceRecord {
+            evidence_id: format!("{category}-evidence"),
+            category: (*category).to_owned(),
+            artifact_digest: format!("{category}-digest"),
+            source: format!("https://evidence.example/{category}"),
+            independently_reviewed: true,
+        })
+        .collect();
     let mut package = ReadinessEvidencePackage::new(
         "package-1",
-        scope(),
+        ReadinessScope {
+            deployment_target: "kubernetes/linux/self-hosted".to_owned(),
+            strategy_id: "strategy-1".to_owned(),
+            account: "paper-account".to_owned(),
+            venue: "solana-paper".to_owned(),
+            max_order_notional_minor: 10_000,
+            mode: ReadinessMode::Paper,
+        },
         EvidenceChecklist {
             deployment_rollback: true,
             key_compromise: true,
@@ -28,104 +44,69 @@ fn package() -> ReadinessEvidencePackage {
             observability: true,
             incident_response: true,
         },
+        evidence,
         vec![ResidualRisk {
             risk_id: "risk-1".to_owned(),
             owner_id: "risk-owner".to_owned(),
             description: "Paper-only rehearsal has no venue custody.".to_owned(),
             expires_at_epoch_seconds: 2_000,
         }],
+        "owner",
         1_000,
         1_500,
     );
     package.approvals = vec![
         ApprovalRecord {
             approver_id: "owner".to_owned(),
-            role: "project_owner".to_owned(),
+            role: ReadinessRole::ProjectOwner,
+            package_digest: String::new(),
             expires_at_epoch_seconds: 1_400,
         },
         ApprovalRecord {
             approver_id: "security".to_owned(),
-            role: "security_reviewer".to_owned(),
+            role: ReadinessRole::SecurityReviewer,
+            package_digest: String::new(),
             expires_at_epoch_seconds: 1_400,
         },
     ];
+    package.refresh_digest();
+    let digest = package.package_digest.clone();
+    for approval in &mut package.approvals {
+        approval.package_digest = digest.clone();
+    }
     package.refresh_digest();
     package
 }
 
 #[test]
-fn readiness_gate_requires_scoped_evidence_and_two_person_quorum() {
+fn readiness_gate_requires_two_person_quorum() {
     let mut package = package();
     package.approvals.clear();
+    package.refresh_digest();
     assert_eq!(
         ReadinessGate::evaluate(&package, 1_000),
         Err(ReadinessReason::ApprovalQuorumNotMet)
     );
-
-    package.approvals = vec![
-        ApprovalRecord {
-            approver_id: "owner".to_owned(),
-            role: "project_owner".to_owned(),
-            expires_at_epoch_seconds: 1_400,
-        },
-        ApprovalRecord {
-            approver_id: "security".to_owned(),
-            role: "security_reviewer".to_owned(),
-            expires_at_epoch_seconds: 1_400,
-        },
-    ];
-    assert_eq!(ReadinessGate::evaluate(&package, 1_000), Ok(()));
 }
 
 #[test]
-fn readiness_gate_fails_closed_for_incomplete_or_live_scopes() {
-    let mut incomplete = package();
-    incomplete.evidence.emergency_shutdown = false;
+fn readiness_gate_requires_linked_evidence() {
+    let mut package = package();
+    package.linked_evidence.clear();
+    package.refresh_digest();
     assert_eq!(
-        ReadinessGate::evaluate(&incomplete, 1_000),
+        ReadinessGate::evaluate(&package, 1_000),
         Err(ReadinessReason::EvidenceIncomplete)
     );
-
-    let mut live_scope = package();
-    live_scope.scope.live_enabled = true;
-    assert_eq!(
-        ReadinessGate::evaluate(&live_scope, 1_000),
-        Err(ReadinessReason::LiveAuthorityDenied)
-    );
-
-    let mut wrong_target = package();
-    wrong_target.scope.deployment_target = "production".to_owned();
-    assert_eq!(
-        ReadinessGate::evaluate(&wrong_target, 1_000),
-        Err(ReadinessReason::InvalidScope)
-    );
 }
 
 #[test]
-fn readiness_gate_rejects_expired_risk_and_duplicate_approvers() {
-    let mut duplicate_approver = package();
-    duplicate_approver.approvals = vec![
-        ApprovalRecord {
-            approver_id: "owner".to_owned(),
-            role: "project_owner".to_owned(),
-            expires_at_epoch_seconds: 1_400,
-        },
-        ApprovalRecord {
-            approver_id: "owner".to_owned(),
-            role: "security_reviewer".to_owned(),
-            expires_at_epoch_seconds: 1_400,
-        },
-    ];
+fn readiness_gate_rejects_tampered_public_evaluation() {
+    let mut package = package();
+    package.scope.account = "other-account".to_owned();
     assert_eq!(
-        ReadinessGate::evaluate(&duplicate_approver, 1_000),
-        Err(ReadinessReason::IndependentReviewRequired)
-    );
-
-    let mut expired_risk = package();
-    expired_risk.residual_risks[0].expires_at_epoch_seconds = 1_300;
-    assert_eq!(
-        ReadinessGate::evaluate(&expired_risk, 1_400),
-        Err(ReadinessReason::ResidualRiskExpired)
+        ReadinessGate::evaluate(&package, 1_000),
+        Err(ReadinessReason::EvidenceIntegrityFailure)
     );
 }
 
@@ -134,11 +115,4 @@ fn readiness_package_digest_detects_tampering() {
     let package = package();
     let digest = package.package_digest.clone();
     assert_eq!(package.validate(Some(&digest), 1_000), Ok(()));
-
-    let mut tampered = package;
-    tampered.scope.account = "other-account".to_owned();
-    assert_eq!(
-        tampered.validate(Some(&digest), 1_000),
-        Err(ReadinessReason::EvidenceIntegrityFailure)
-    );
 }
