@@ -11,6 +11,7 @@ use twine_core::ApiVersion;
 
 pub const SEPOLIA_CHAIN_ID: u64 = 11_155_111;
 pub const ADAPTER_VERSION: ApiVersion = ApiVersion { major: 1, minor: 0 };
+pub const MAX_RPC_RESPONSE_BYTES: usize = 1_048_576;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReadOnlyCapabilities {
@@ -236,6 +237,11 @@ impl<T> EthereumSepoliaAdapter<T> {
             .transport
             .call(&request, self.timeout_millis)
             .map_err(AdapterError::Transport)?;
+        if bytes.len() > MAX_RPC_RESPONSE_BYTES {
+            return Err(AdapterError::MalformedResponse(
+                "RPC response exceeds size limit".to_owned(),
+            ));
+        }
         let response: RpcResponse = serde_json::from_slice(&bytes)
             .map_err(|error| AdapterError::MalformedResponse(error.to_string()))?;
         if response.jsonrpc != "2.0" || response.id != request.id {
