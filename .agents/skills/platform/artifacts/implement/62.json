@@ -25,7 +25,7 @@
     ],
     "notes": "The first workspace test invocation without DATABASE_URL failed before test execution because the environment omitted the required disposable database URL. The same unchanged command passed with a temporary PostgreSQL 16 container on localhost:55432, which was stopped after validation."
   },
-  "commitSha": "10c57ebbd6ade8e0e5b5b3c9b76eb9d650e6d380",
+  "commitSha": "ac09555a0ffcca65c6f7918c5b666f0039be5e27",
   "branch": "feat/issue-62-python-ethereum-sepolia-adapter",
   "nextConsumer": "publish-open-pr",
   "blockedBy": [],
@@ -37,9 +37,9 @@
   },
   "operationId": "issue-62-20270101",
   "fixedPoint": {
-    "commit": "10c57ebbd6ade8e0e5b5b3c9b76eb9d650e6d380",
+    "commit": "ac09555a0ffcca65c6f7918c5b666f0039be5e27",
     "source": "origin/main",
-    "sourceDigest": "git:10c57ebbd6ade8e0e5b5b3c9b76eb9d650e6d380"
+    "sourceDigest": "git:ac09555a0ffcca65c6f7918c5b666f0039be5e27"
   },
   "changedFiles": [
     "Cargo.lock",
@@ -72,7 +72,7 @@
   "independentVerifier": {
     "identity": "repository CI-equivalent command suite",
     "result": "pass",
-    "fixedPoint": "10c57ebbd6ade8e0e5b5b3c9b76eb9d650e6d380"
+    "fixedPoint": "ac09555a0ffcca65c6f7918c5b666f0039be5e27"
   },
   "approvals": {
     "scope": "user-requested issue #62 implementation",
