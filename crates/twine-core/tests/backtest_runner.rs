@@ -162,6 +162,20 @@ fn oversized_snapshot_is_rejected_as_a_resource_limit() {
 }
 
 #[test]
+fn oversized_snapshot_identity_is_rejected_as_a_resource_limit() {
+    let data = DataSnapshot::new("x".repeat(257), Vec::new(), 100);
+    let experiment = input(&snapshot());
+
+    assert!(matches!(
+        BacktestRunner::run(&experiment, &data, "fixture", &BuyOnFirstBar),
+        Err(BacktestError::ResourceLimitExceeded {
+            resource: "snapshot text",
+            ..
+        })
+    ));
+}
+
+#[test]
 fn mismatched_adapter_fixture_is_rejected() {
     let data = snapshot();
     let experiment = input(&data);
@@ -239,6 +253,12 @@ fn invalid_input_and_schema_versions_fail_closed() {
     invalid_fill_result.fills[0].quantity = 0;
     invalid_fill_result.output_digest = invalid_fill_result.computed_output_digest();
     assert!(!invalid_fill_result.validate());
+
+    let mut invalid_identity_result =
+        BacktestRunner::run(&input(&data), &data, "fixture", &BuyOnFirstBar).unwrap();
+    invalid_identity_result.strategy_id.clear();
+    invalid_identity_result.output_digest = invalid_identity_result.computed_output_digest();
+    assert!(!invalid_identity_result.validate());
 }
 
 #[test]

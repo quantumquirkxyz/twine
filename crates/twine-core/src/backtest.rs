@@ -281,6 +281,17 @@ impl BacktestRunner {
                 limit: MAX_SNAPSHOT_BARS,
             });
         }
+        if snapshot.snapshot_id.len() > MAX_SNAPSHOT_TEXT_BYTES
+            || snapshot
+                .bars
+                .iter()
+                .any(|bar| bar.instrument.len() > MAX_SNAPSHOT_TEXT_BYTES)
+        {
+            return Err(BacktestError::ResourceLimitExceeded {
+                resource: "snapshot text",
+                limit: MAX_SNAPSHOT_TEXT_BYTES,
+            });
+        }
         if snapshot.snapshot_digest.is_empty() {
             return Err(BacktestError::DataUnavailable);
         }
@@ -515,6 +526,10 @@ impl BacktestResult {
             .iter()
             .all(|fill| !fill.instrument.is_empty() && fill.quantity > 0);
         self.schema_version == BACKTEST_RESULT_SCHEMA_VERSION
+            && !self.experiment_id.is_empty()
+            && !self.strategy_id.is_empty()
+            && !self.input_digest.is_empty()
+            && !self.snapshot_digest.is_empty()
             && self.bars_processed <= MAX_SNAPSHOT_BARS as u64
             && self.fills.len() <= MAX_RESULT_FILLS
             && fills_are_valid
