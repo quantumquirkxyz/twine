@@ -77,6 +77,8 @@ pub struct RetryPolicy {
 }
 
 impl RetryPolicy {
+    pub const MAX_ATTEMPTS: u16 = 100;
+    pub const MAX_BACKOFF_MILLIS: u64 = 60_000;
     pub const NO_RETRY: Self = Self {
         max_attempts: 1,
         backoff_millis: 0,
@@ -130,10 +132,13 @@ impl AdapterRequest {
                 message: "idempotency key must not be empty".to_owned(),
             });
         }
-        if self.retry_policy.max_attempts == 0 {
+        if self.retry_policy.max_attempts == 0
+            || self.retry_policy.max_attempts > RetryPolicy::MAX_ATTEMPTS
+            || self.retry_policy.backoff_millis > RetryPolicy::MAX_BACKOFF_MILLIS
+        {
             return Err(AdapterError::InvalidRequest {
                 code: "invalid_retry_policy".to_owned(),
-                message: "retry policy must allow at least one attempt".to_owned(),
+                message: "retry policy is outside the supported bounds".to_owned(),
             });
         }
         negotiate_api_version(self.api_version, supported)
@@ -453,6 +458,25 @@ mod tests {
 
         request.idempotency_key = IdempotencyKey("request-1".to_owned());
         request.retry_policy.max_attempts = 0;
+        assert!(matches!(
+            request.validate(VersionRange::CURRENT),
+            Err(AdapterError::InvalidRequest {
+                code,
+                ..
+            }) if code == "invalid_retry_policy"
+        ));
+
+        request.retry_policy.max_attempts = RetryPolicy::MAX_ATTEMPTS + 1;
+        assert!(matches!(
+            request.validate(VersionRange::CURRENT),
+            Err(AdapterError::InvalidRequest {
+                code,
+                ..
+            }) if code == "invalid_retry_policy"
+        ));
+
+        request.retry_policy.max_attempts = RetryPolicy::MAX_ATTEMPTS;
+        request.retry_policy.backoff_millis = RetryPolicy::MAX_BACKOFF_MILLIS + 1;
         assert!(matches!(
             request.validate(VersionRange::CURRENT),
             Err(AdapterError::InvalidRequest {
