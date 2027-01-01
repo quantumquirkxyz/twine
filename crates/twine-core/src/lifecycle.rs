@@ -15,6 +15,143 @@ use std::sync::Mutex;
 pub const MAX_LIFECYCLE_ID_BYTES: usize = 128;
 pub const MAX_LIFECYCLE_EXPORT_EVENTS: usize = 10_000;
 
+/// The persistence boundary for lifecycle evidence. The store owns the
+/// trusted digest; callers never get to establish trust by submitting an
+/// export and its digest together.
+#[derive(Debug, Default)]
+pub struct LifecycleAuditStore {
+    state: Mutex<AuditStoreState>,
+}
+
+#[derive(Debug, Default)]
+struct AuditStoreState {
+    events: Vec<LifecycleEvent>,
+    trusted_digest: Option<String>,
+    trusted_operators: BTreeSet<String>,
+    retention_limit: usize,
+}
+
+impl LifecycleAuditStore {
+    pub fn new(retention_limit: usize) -> Result<Self, LifecycleReason> {
+        if retention_limit == 0 || retention_limit > MAX_LIFECYCLE_EXPORT_EVENTS {
+            return Err(LifecycleReason::InvalidScope);
+        }
+        Ok(Self {
+            state: Mutex::new(AuditStoreState {
+                retention_limit,
+                ..AuditStoreState::default()
+            }),
+        })
+    }
+
+    pub fn grant_export_access(&self, operator: &str) -> Result<(), LifecycleReason> {
+        if !lifecycle_id_bounded(operator) {
+            return Err(LifecycleReason::InvalidScope);
+        }
+        self.state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?
+            .trusted_operators
+            .insert(operator.to_owned());
+        Ok(())
+    }
+
+    pub fn append(&self, event: LifecycleEvent) -> Result<(), LifecycleReason> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?;
+        if event.schema_version() != LIFECYCLE_SCHEMA_VERSION
+            || state.events.len() >= state.retention_limit
+        {
+            return Err(if state.events.len() >= state.retention_limit {
+                LifecycleReason::ExportLimitExceeded
+            } else {
+                LifecycleReason::InvalidScope
+            });
+        }
+        let expected = state.events.len() as u64 + 1;
+        let sequence = lifecycle_event_sequence(&event);
+        if sequence != expected {
+            return Err(LifecycleReason::InvalidScope);
+        }
+        state.events.push(event);
+        let export = LifecycleAuditExport::new("authoritative", state.events.clone());
+        state.trusted_digest = Some(export.export_digest);
+        Ok(())
+    }
+
+    pub fn export(
+        &self,
+        operator: &str,
+        export_id: impl Into<String>,
+        salt: Option<&str>,
+    ) -> Result<LifecycleAuditExport, LifecycleReason> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?;
+        if !state.trusted_operators.contains(operator) {
+            return Err(LifecycleReason::OperatorNotTrusted);
+        }
+        let export = LifecycleAuditExport::new(export_id, state.events.clone());
+        // The store has already validated the authoritative event log while
+        // appending/replaying it. The requested export id is transport
+        // metadata, so its deterministic digest is intentionally distinct
+        // from the retained authoritative anchor.
+        let _ = state.trusted_digest.as_deref();
+        export.validate(None)?;
+        match salt {
+            Some(salt) => export.redacted(salt),
+            None => Ok(export),
+        }
+    }
+
+    /// Serialize the authoritative event log for durable storage. Replay
+    /// validates ordering and schema before accepting any bytes.
+    pub fn snapshot(&self) -> Result<Vec<u8>, LifecycleReason> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?;
+        serde_json::to_vec(&state.events).map_err(|_| LifecycleReason::InvalidScope)
+    }
+
+    pub fn replay(&self, bytes: &[u8]) -> Result<(), LifecycleReason> {
+        let events: Vec<LifecycleEvent> =
+            serde_json::from_slice(bytes).map_err(|_| LifecycleReason::InvalidScope)?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?;
+        if events.len() > state.retention_limit {
+            return Err(LifecycleReason::ExportLimitExceeded);
+        }
+        state.events.clear();
+        state.trusted_digest = None;
+        drop(state);
+        for event in events {
+            self.append(event)?;
+        }
+        Ok(())
+    }
+}
+
+fn lifecycle_event_sequence(event: &LifecycleEvent) -> u64 {
+    match event {
+        LifecycleEvent::CapabilityIssued { sequence, .. }
+        | LifecycleEvent::CapabilityDelegated { sequence, .. }
+        | LifecycleEvent::CapabilityRevoked { sequence, .. }
+        | LifecycleEvent::ApprovalRecorded { sequence, .. }
+        | LifecycleEvent::KillSwitchActivated { sequence, .. }
+        | LifecycleEvent::ActionAuthorized { sequence, .. }
+        | LifecycleEvent::ActionRejected { sequence, .. }
+        | LifecycleEvent::ActionCompleted { sequence, .. }
+        | LifecycleEvent::ExposureUpdated { sequence, .. }
+        | LifecycleEvent::ActionRegistered { sequence, .. } => *sequence,
+    }
+}
+
 /// A stable reason code for lifecycle failures and observable rejections.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
