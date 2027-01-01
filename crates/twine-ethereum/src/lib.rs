@@ -199,6 +199,8 @@ impl<T> EthereumSepoliaAdapter<T> {
     where
         T: RpcTransport,
     {
+        validate_hex_data(address, "address")?;
+        validate_hex_data(data, "calldata")?;
         let result = self.call(
             "eth_call",
             vec![
@@ -206,9 +208,11 @@ impl<T> EthereumSepoliaAdapter<T> {
                 Value::String("latest".to_owned()),
             ],
         )?;
-        result.as_str().map(str::to_owned).ok_or_else(|| {
+        let value = result.as_str().map(str::to_owned).ok_or_else(|| {
             AdapterError::MalformedResponse("eth_call result must be a string".to_owned())
-        })
+        })?;
+        validate_hex_data(&value, "market-data value")?;
+        Ok(value)
     }
 
     pub fn read_market_data(
@@ -276,6 +280,18 @@ fn parse_quantity(value: &Value) -> Result<u128, AdapterError> {
         .strip_prefix("0x")
         .ok_or_else(|| AdapterError::InvalidHex(value.to_owned()))?;
     u128::from_str_radix(digits, 16).map_err(|_| AdapterError::InvalidHex(value.to_owned()))
+}
+
+fn validate_hex_data(value: &str, field: &str) -> Result<(), AdapterError> {
+    let digits = value.strip_prefix("0x").ok_or_else(|| {
+        AdapterError::MalformedResponse(format!("{field} must be 0x-prefixed hexadecimal"))
+    })?;
+    if digits.len() % 2 != 0 || digits.chars().any(|digit| !digit.is_ascii_hexdigit()) {
+        return Err(AdapterError::MalformedResponse(format!(
+            "{field} must be valid hexadecimal"
+        )));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
