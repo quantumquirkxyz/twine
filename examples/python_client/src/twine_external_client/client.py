@@ -13,6 +13,7 @@ from urllib.request import Request, urlopen
 
 SUBMIT_PATH = "/v1/adapters/submit"
 MAX_RESPONSE_BYTES = 1_048_576
+MAX_RETRY_ATTEMPTS = 100
 
 
 @dataclass(frozen=True)
@@ -20,11 +21,21 @@ class ApiVersion:
     major: int = 1
     minor: int = 0
 
+    def __post_init__(self) -> None:
+        if self.major < 0 or self.minor < 0:
+            raise ValueError("API version components must be non-negative")
+
 
 @dataclass(frozen=True)
 class VersionRange:
     minimum: ApiVersion
     maximum: ApiVersion
+
+    def __post_init__(self) -> None:
+        if self.minimum.major != self.maximum.major:
+            raise ValueError("version range must use one major version")
+        if self.minimum.minor > self.maximum.minor:
+            raise ValueError("version range minimum must not exceed maximum")
 
     def supports(self, version: ApiVersion) -> bool:
         return (
@@ -138,20 +149,33 @@ class TwineClient:
 
     def submit(self, request: AdapterRequest) -> dict[str, Any]:
         started = monotonic()
-        body = json.dumps(request.to_wire(), separators=(",", ":")).encode("utf-8")
-        headers = {
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-            "X-Twine-Api-Version": f"{request.api_version.major}.{request.api_version.minor}",
-        }
-        if self._bearer_token is not None:
-            headers["Authorization"] = f"Bearer {self._bearer_token}"
-
+        attempts_made = 0
         try:
+            if not request.idempotency_key.strip():
+                raise ClientError("invalid_request", "idempotency_key must not be empty")
+            if (
+                request.retry_policy.max_attempts < 1
+                or request.retry_policy.max_attempts > MAX_RETRY_ATTEMPTS
+                or request.retry_policy.backoff_millis < 0
+            ):
+                raise ClientError(
+                    "invalid_retry_policy",
+                    "retry policy is outside the supported bounds",
+                )
             if not self._supported_versions.supports(request.api_version):
                 raise ClientError("unsupported_version", "request API version is not supported")
+            body = json.dumps(request.to_wire(), separators=(",", ":")).encode("utf-8")
+            headers = {
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "X-Twine-Api-Version": f"{request.api_version.major}.{request.api_version.minor}",
+            }
+            if self._bearer_token is not None:
+                headers["Authorization"] = f"Bearer {self._bearer_token}"
+
             attempts = max(1, request.retry_policy.max_attempts)
             for attempt in range(attempts):
+                attempts_made = attempt + 1
                 try:
                     status, raw_response = self._transport.post(
                         SUBMIT_PATH, body, headers, self._timeout_seconds
@@ -176,13 +200,19 @@ class TwineClient:
                 raise ClientError("malformed_response", "response api_version is invalid") from error
             if not self._supported_versions.supports(response_version):
                 raise ClientError("unsupported_version", "server returned an incompatible API version")
-            self._record_audit(request, "success", status, started)
+            self._record_audit(request, "success", status, started, attempts_made)
             return payload
         except ClientError as error:
-            self._record_audit(request, error.code, getattr(error, "http_status", None), started)
+            self._record_audit(
+                request,
+                error.code,
+                getattr(error, "http_status", None),
+                started,
+                attempts_made,
+            )
             raise
         except Exception as error:
-            self._record_audit(request, "transport_error", None, started)
+            self._record_audit(request, "transport_error", None, started, attempts_made)
             raise ClientError("transport_error", "HTTP transport failed", retryable=True) from error
 
     @staticmethod
@@ -208,7 +238,12 @@ class TwineClient:
         raise error
 
     def _record_audit(
-        self, request: AdapterRequest, outcome: str, status: int | None, started: float
+        self,
+        request: AdapterRequest,
+        outcome: str,
+        status: int | None,
+        started: float,
+        attempts: int,
     ) -> None:
         self.audit_log.append(
             {
@@ -216,6 +251,7 @@ class TwineClient:
                 "idempotency_key": request.idempotency_key,
                 "outcome": outcome,
                 "http_status": status,
+                "attempts": attempts,
                 "duration_millis": round((monotonic() - started) * 1000, 3),
             }
         )

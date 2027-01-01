@@ -34,6 +34,40 @@ def request():
 
 
 class TwineClientTests(unittest.TestCase):
+    def test_invalid_request_identity_is_rejected_before_transport(self):
+        transport = FixtureTransport(
+            payload={"api_version": {"major": 1, "minor": 0}, "event": {}}
+        )
+        client = TwineClient(transport)
+
+        with self.assertRaisesRegex(ClientError, "invalid_request"):
+            client.submit(
+                AdapterRequest(
+                    api_version=ApiVersion(1, 0),
+                    idempotency_key="",
+                    command={},
+                )
+            )
+
+        self.assertEqual(transport.calls, [])
+        self.assertEqual(client.audit_log[0]["outcome"], "invalid_request")
+
+    def test_invalid_retry_policy_is_rejected_before_transport(self):
+        transport = FixtureTransport()
+        client = TwineClient(transport)
+
+        with self.assertRaisesRegex(ClientError, "invalid_retry_policy"):
+            client.submit(
+                AdapterRequest(
+                    api_version=ApiVersion(1, 0),
+                    idempotency_key="order-1",
+                    command={},
+                    retry_policy=RetryPolicy(max_attempts=0),
+                )
+            )
+
+        self.assertEqual(transport.calls, [])
+
     def test_submit_uses_versioned_json_contract_and_records_audit(self):
         transport = FixtureTransport(
             payload={"api_version": {"major": 1, "minor": 0}, "event": {"type": "accepted"}}
@@ -50,6 +84,7 @@ class TwineClientTests(unittest.TestCase):
         self.assertEqual(headers["Authorization"], "Bearer secret")
         self.assertEqual(timeout, 2)
         self.assertEqual(client.audit_log[0]["outcome"], "success")
+        self.assertEqual(client.audit_log[0]["attempts"], 1)
         self.assertNotIn("secret", json.dumps(client.audit_log))
 
     def test_malformed_success_response_is_explicit_and_audited(self):
