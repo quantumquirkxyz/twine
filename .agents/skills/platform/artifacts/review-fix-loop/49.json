@@ -29,7 +29,15 @@
     "CI disposable PostgreSQL evidence is required before merge."
   ],
   "specFindingsRemaining": [
-    "Durable audit persistence and complete end-to-end operational evidence remain outside this PR's diff."
+    "Durable audit persistence and complete end-to-end operational evidence are deferred to issue #78, assigned to quantumquirkxyz."
+  ],
+  "deferredFindings": [
+    {
+      "finding": "Durable lifecycle persistence, audit-store access control, retention ownership, and end-to-end operational evidence.",
+      "owner": "quantumquirkxyz",
+      "followUpIssue": "https://github.com/quantumquirkxyz/twine/issues/78",
+      "status": "open"
+    }
   ],
   "changedFiles": [
     "apps/twine-api/tests/shared_state.rs",
