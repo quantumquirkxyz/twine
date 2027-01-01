@@ -5,7 +5,7 @@
     "docs/how-to/README.md"
   ],
   "validation": {
-    "acceptanceCriteriaMet": true,
+    "acceptanceCriteriaMet": false,
     "commands": [
       "cargo test -p twine-core --test experiment_contract --test backtest_runner",
       "cargo fmt --all -- --check",
