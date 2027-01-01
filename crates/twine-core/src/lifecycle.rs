@@ -104,46 +104,70 @@ pub struct RiskAction {
     pub approvals: Vec<Approval>,
 }
 
+/// Schema version for lifecycle events.
+pub const LIFECYCLE_SCHEMA_VERSION: u16 = 1;
+
 /// Lifecycle events are the operational evidence for every state transition.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LifecycleEvent {
     CapabilityIssued {
+        schema_version: u16,
         sequence: u64,
         grant_id: String,
         reason: String,
     },
     CapabilityDelegated {
+        schema_version: u16,
         sequence: u64,
         grant_id: String,
         parent_grant_id: String,
         reason: String,
     },
     CapabilityRevoked {
+        schema_version: u16,
         sequence: u64,
         grant_id: String,
         reason: String,
     },
     ApprovalRecorded {
+        schema_version: u16,
         sequence: u64,
         action_id: String,
         approval_id: String,
         reason: String,
     },
     KillSwitchActivated {
+        schema_version: u16,
         sequence: u64,
         switch_id: String,
         reason: String,
     },
     ActionAuthorized {
+        schema_version: u16,
         sequence: u64,
         action_id: String,
     },
     ActionRejected {
+        schema_version: u16,
         sequence: u64,
         action_id: String,
         reason: LifecycleReason,
     },
+}
+
+impl LifecycleEvent {
+    pub const fn schema_version(&self) -> u16 {
+        match self {
+            Self::CapabilityIssued { schema_version, .. }
+            | Self::CapabilityDelegated { schema_version, .. }
+            | Self::CapabilityRevoked { schema_version, .. }
+            | Self::ApprovalRecorded { schema_version, .. }
+            | Self::KillSwitchActivated { schema_version, .. }
+            | Self::ActionAuthorized { schema_version, .. }
+            | Self::ActionRejected { schema_version, .. } => *schema_version,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -189,6 +213,7 @@ impl CapabilityLifecycle {
         state.grants.insert(grant_id.clone(), grant);
         let sequence = Self::next_sequence(&mut state);
         state.events.push(LifecycleEvent::CapabilityIssued {
+            schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
             grant_id,
             reason,
@@ -232,6 +257,7 @@ impl CapabilityLifecycle {
         state.grants.insert(grant_id.clone(), grant);
         let sequence = Self::next_sequence(&mut state);
         state.events.push(LifecycleEvent::CapabilityDelegated {
+            schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
             grant_id,
             parent_grant_id: parent_grant_id.to_owned(),
@@ -252,6 +278,7 @@ impl CapabilityLifecycle {
         grant.revoked = true;
         let sequence = Self::next_sequence(&mut state);
         state.events.push(LifecycleEvent::CapabilityRevoked {
+            schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
             grant_id: grant_id.to_owned(),
             reason: reason.into(),
@@ -297,6 +324,7 @@ impl CapabilityLifecycle {
         action.approvals.push(approval.clone());
         let sequence = Self::next_sequence(&mut state);
         state.events.push(LifecycleEvent::ApprovalRecorded {
+            schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
             action_id: approval.action_id,
             approval_id: approval.approval_id,
@@ -318,6 +346,7 @@ impl CapabilityLifecycle {
         state.kill_switches.insert(switch_id.clone());
         let sequence = Self::next_sequence(&mut state);
         state.events.push(LifecycleEvent::KillSwitchActivated {
+            schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
             switch_id,
             reason: reason.into(),
@@ -368,6 +397,7 @@ impl CapabilityLifecycle {
         }
         let sequence = Self::next_sequence(&mut state);
         state.events.push(LifecycleEvent::ActionAuthorized {
+            schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
             action_id: action_id.to_owned(),
         });
@@ -381,6 +411,7 @@ impl CapabilityLifecycle {
     ) -> Result<(), LifecycleReason> {
         let sequence = Self::next_sequence(state);
         state.events.push(LifecycleEvent::ActionRejected {
+            schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
             action_id: action_id.to_owned(),
             reason: reason.clone(),
