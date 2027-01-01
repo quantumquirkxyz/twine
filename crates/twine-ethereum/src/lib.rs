@@ -12,11 +12,18 @@ use twine_core::{ApiVersion, VersionRange};
 pub const SEPOLIA_CHAIN_ID: u64 = 11_155_111;
 pub const ADAPTER_VERSION: ApiVersion = ApiVersion { major: 1, minor: 0 };
 pub const MAX_RPC_RESPONSE_BYTES: usize = 1_048_576;
+pub const MARKET_DATA_CAPABILITY: &str = "market_data";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReadOnlyCapabilities {
     pub supports_market_data: bool,
     pub supports_live_funds: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadRequest {
+    pub api_version: ApiVersion,
+    pub capability: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,9 +112,22 @@ impl Error for TransportError {}
 pub enum AdapterError {
     Transport(TransportError),
     MalformedResponse(String),
-    Rpc { code: i64, message: String },
-    WrongChain { expected: u64, actual: u64 },
+    Rpc {
+        code: i64,
+        message: String,
+    },
+    WrongChain {
+        expected: u64,
+        actual: u64,
+    },
     InvalidHex(String),
+    CapabilityMismatch {
+        capability: String,
+    },
+    UnsupportedVersion {
+        requested: ApiVersion,
+        supported: VersionRange,
+    },
 }
 
 impl fmt::Display for AdapterError {
@@ -124,6 +144,22 @@ impl fmt::Display for AdapterError {
                 write!(formatter, "wrong chain: expected {expected}, got {actual}")
             }
             Self::InvalidHex(value) => write!(formatter, "invalid hexadecimal quantity: {value}"),
+            Self::CapabilityMismatch { capability } => {
+                write!(formatter, "unsupported capability: {capability}")
+            }
+            Self::UnsupportedVersion {
+                requested,
+                supported,
+            } => write!(
+                formatter,
+                "unsupported API version {}.{} (supported {}.{} through {}.{})",
+                requested.major,
+                requested.minor,
+                supported.minimum.major,
+                supported.minimum.minor,
+                supported.maximum.major,
+                supported.maximum.minor
+            ),
         }
     }
 }
@@ -282,6 +318,38 @@ impl<T> EthereumSepoliaAdapter<T> {
     where
         T: RpcTransport,
     {
+        self.read_market_data_with_request(
+            instrument,
+            address,
+            data,
+            &ReadRequest {
+                api_version: ADAPTER_VERSION,
+                capability: MARKET_DATA_CAPABILITY.to_owned(),
+            },
+        )
+    }
+
+    pub fn read_market_data_with_request(
+        &mut self,
+        instrument: &str,
+        address: &str,
+        data: &str,
+        request: &ReadRequest,
+    ) -> Result<MarketData, AdapterError>
+    where
+        T: RpcTransport,
+    {
+        if !self.supported_versions().supports(request.api_version) {
+            return Err(AdapterError::UnsupportedVersion {
+                requested: request.api_version,
+                supported: self.supported_versions(),
+            });
+        }
+        if request.capability != MARKET_DATA_CAPABILITY {
+            return Err(AdapterError::CapabilityMismatch {
+                capability: request.capability.clone(),
+            });
+        }
         if instrument.trim().is_empty() {
             self.record_failure("market_data", "invalid_instrument");
             return Err(AdapterError::MalformedResponse(
@@ -517,5 +585,44 @@ mod tests {
                 timeout_millis: 500,
             })
         );
+    }
+
+    #[test]
+    fn unsupported_request_is_rejected_before_transport() {
+        let transport = FixtureTransport::new(&[]);
+        let mut adapter = EthereumSepoliaAdapter::new(transport, 500);
+        let request = ReadRequest {
+            api_version: ApiVersion { major: 2, minor: 0 },
+            capability: MARKET_DATA_CAPABILITY.to_owned(),
+        };
+
+        let error = adapter
+            .read_market_data_with_request("ETH/USD", "0x1234", "0xab", &request)
+            .expect_err("unsupported versions must fail before transport");
+
+        assert!(matches!(error, AdapterError::UnsupportedVersion { .. }));
+        assert!(adapter.last_failure_audit().is_none());
+    }
+
+    #[test]
+    fn unsupported_capability_is_rejected_before_transport() {
+        let transport = FixtureTransport::new(&[]);
+        let mut adapter = EthereumSepoliaAdapter::new(transport, 500);
+        let request = ReadRequest {
+            api_version: ADAPTER_VERSION,
+            capability: "live_execution".to_owned(),
+        };
+
+        let error = adapter
+            .read_market_data_with_request("ETH/USD", "0x1234", "0xab", &request)
+            .expect_err("unsupported capabilities must fail before transport");
+
+        assert_eq!(
+            error,
+            AdapterError::CapabilityMismatch {
+                capability: "live_execution".to_owned()
+            }
+        );
+        assert!(adapter.last_failure_audit().is_none());
     }
 }
