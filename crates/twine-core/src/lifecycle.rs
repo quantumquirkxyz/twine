@@ -179,7 +179,10 @@ impl CapabilityLifecycle {
         }
         let grant_id = grant_id.into();
         let reason = reason.into();
-        let mut state = self.state.lock().map_err(|_| LifecycleReason::InvalidScope)?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?;
         if state.grants.contains_key(&grant_id) {
             return Err(LifecycleReason::CapabilityAlreadyExists);
         }
@@ -203,7 +206,10 @@ impl CapabilityLifecycle {
     ) -> Result<(), LifecycleReason> {
         let grant_id = grant_id.into();
         let reason = reason.into();
-        let mut state = self.state.lock().map_err(|_| LifecycleReason::InvalidScope)?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?;
         let parent = state
             .grants
             .get(parent_grant_id)
@@ -234,12 +240,11 @@ impl CapabilityLifecycle {
         Ok(())
     }
 
-    pub fn revoke(
-        &self,
-        grant_id: &str,
-        reason: impl Into<String>,
-    ) -> Result<(), LifecycleReason> {
-        let mut state = self.state.lock().map_err(|_| LifecycleReason::InvalidScope)?;
+    pub fn revoke(&self, grant_id: &str, reason: impl Into<String>) -> Result<(), LifecycleReason> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?;
         let grant = state
             .grants
             .get_mut(grant_id)
@@ -258,7 +263,10 @@ impl CapabilityLifecycle {
         if action.action_id.is_empty() {
             return Err(LifecycleReason::InvalidScope);
         }
-        let mut state = self.state.lock().map_err(|_| LifecycleReason::InvalidScope)?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?;
         if state.actions.contains_key(&action.action_id) {
             return Err(LifecycleReason::ActionAlreadyExists);
         }
@@ -266,8 +274,15 @@ impl CapabilityLifecycle {
         Ok(())
     }
 
-    pub fn approve(&self, approval: Approval, reason: impl Into<String>) -> Result<(), LifecycleReason> {
-        let mut state = self.state.lock().map_err(|_| LifecycleReason::InvalidScope)?;
+    pub fn approve(
+        &self,
+        approval: Approval,
+        reason: impl Into<String>,
+    ) -> Result<(), LifecycleReason> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?;
         let action = state
             .actions
             .get_mut(&approval.action_id)
@@ -296,7 +311,10 @@ impl CapabilityLifecycle {
         reason: impl Into<String>,
     ) -> Result<(), LifecycleReason> {
         let switch_id = switch_id.into();
-        let mut state = self.state.lock().map_err(|_| LifecycleReason::InvalidScope)?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?;
         state.kill_switches.insert(switch_id.clone());
         let sequence = Self::next_sequence(&mut state);
         state.events.push(LifecycleEvent::KillSwitchActivated {
@@ -313,7 +331,10 @@ impl CapabilityLifecycle {
         grant_id: &str,
         now: u64,
     ) -> Result<(), LifecycleReason> {
-        let mut state = self.state.lock().map_err(|_| LifecycleReason::InvalidScope)?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?;
         let action = state
             .actions
             .get(action_id)
@@ -339,7 +360,10 @@ impl CapabilityLifecycle {
         if !grant.allows(&action.scope, &action.action, now) {
             return Self::reject(&mut state, action_id, LifecycleReason::InvalidScope);
         }
-        if let Err(reason) = action.approval_requirement.is_satisfied_by(&action.approvals, now) {
+        if let Err(reason) = action
+            .approval_requirement
+            .is_satisfied_by(&action.approvals, now)
+        {
             return Self::reject(&mut state, action_id, reason);
         }
         let sequence = Self::next_sequence(&mut state);

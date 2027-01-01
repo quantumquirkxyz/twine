@@ -42,7 +42,9 @@ fn action(requirement: ApprovalRequirement) -> RiskAction {
 #[test]
 fn scoped_lifecycle_requires_approval_and_records_reasoned_rejection() {
     let lifecycle = CapabilityLifecycle::default();
-    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .issue("grant-1", grant(), "operator-issued")
+        .unwrap();
     let mut roles = BTreeSet::new();
     roles.insert("trader".to_owned());
     lifecycle
@@ -94,7 +96,9 @@ fn scoped_lifecycle_requires_approval_and_records_reasoned_rejection() {
 #[test]
 fn revocation_and_kill_switch_block_retries_and_emit_evidence() {
     let lifecycle = CapabilityLifecycle::default();
-    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .issue("grant-1", grant(), "operator-issued")
+        .unwrap();
     lifecycle
         .register_action(action(ApprovalRequirement::none()))
         .unwrap();
@@ -105,7 +109,9 @@ fn revocation_and_kill_switch_block_retries_and_emit_evidence() {
     );
 
     lifecycle.issue("grant-2", grant(), "replacement").unwrap();
-    lifecycle.activate_kill_switch("global", "emergency-stop").unwrap();
+    lifecycle
+        .activate_kill_switch("global", "emergency-stop")
+        .unwrap();
     assert_eq!(
         lifecycle.authorize("action-1", "grant-2", 1_000),
         Err(LifecycleReason::KillSwitchActive)
@@ -119,7 +125,9 @@ fn revocation_and_kill_switch_block_retries_and_emit_evidence() {
 #[test]
 fn delegation_cannot_expand_scope_or_lifetime() {
     let lifecycle = CapabilityLifecycle::default();
-    lifecycle.issue("parent", grant(), "operator-issued").unwrap();
+    lifecycle
+        .issue("parent", grant(), "operator-issued")
+        .unwrap();
 
     let mut child = grant();
     child.expires_at_epoch_seconds = 2_001;

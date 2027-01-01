@@ -33,8 +33,7 @@ pub use experiment::{
 };
 pub use inventory::{Inventory, InventoryError, InventoryItem};
 pub use lifecycle::{
-    Approval, ApprovalRequirement, CapabilityLifecycle, LifecycleEvent, LifecycleReason,
-    RiskAction,
+    Approval, ApprovalRequirement, CapabilityLifecycle, LifecycleEvent, LifecycleReason, RiskAction,
 };
 pub use paper::{
     PaperAdapterError, PaperExecution, PaperSimulationInput, SolanaPaperAdapter, SOLANA_PAPER_VENUE,
