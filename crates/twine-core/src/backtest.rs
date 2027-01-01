@@ -21,25 +21,30 @@ pub struct MarketBar {
     pub price_minor: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SnapshotAvailability {
+    Available,
+    Unavailable,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DataSnapshot {
     pub snapshot_id: String,
     pub snapshot_digest: String,
     pub bars: Vec<MarketBar>,
     pub cadence_seconds: u64,
+    pub availability: SnapshotAvailability,
 }
 
 impl DataSnapshot {
     /// Represent a source that could not provide a fixed snapshot.
-    ///
-    /// Empty identity and digest are the explicit unavailable-data marker and
-    /// cannot collide with a validated snapshot.
-    pub fn unavailable(_snapshot_id: impl Into<String>) -> Self {
+    pub fn unavailable() -> Self {
         Self {
             snapshot_id: String::new(),
             snapshot_digest: String::new(),
             bars: Vec::new(),
             cadence_seconds: 0,
+            availability: SnapshotAvailability::Unavailable,
         }
     }
 
@@ -50,6 +55,7 @@ impl DataSnapshot {
             snapshot_digest: String::new(),
             bars,
             cadence_seconds,
+            availability: SnapshotAvailability::Available,
         };
         snapshot.snapshot_digest = if bar_count <= MAX_SNAPSHOT_BARS {
             snapshot.computed_digest()
@@ -84,11 +90,13 @@ impl DataSnapshot {
             snapshot_id: &'a str,
             bars: &'a [MarketBar],
             cadence_seconds: u64,
+            availability: SnapshotAvailability,
         }
         let encoded = serde_json::to_vec(&DigestInput {
             snapshot_id: &self.snapshot_id,
             bars: &self.bars,
             cadence_seconds: self.cadence_seconds,
+            availability: self.availability,
         })
         .expect("backtest snapshot is serializable");
         hex_digest(encoded)
@@ -292,7 +300,7 @@ impl BacktestRunner {
                 limit: MAX_SNAPSHOT_TEXT_BYTES,
             });
         }
-        if snapshot.snapshot_id.is_empty() && snapshot.snapshot_digest.is_empty() {
+        if snapshot.availability == SnapshotAvailability::Unavailable {
             return Err(BacktestError::DataUnavailable);
         }
         Self::validate_snapshot(input, snapshot)?;

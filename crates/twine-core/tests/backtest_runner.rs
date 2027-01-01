@@ -89,7 +89,7 @@ fn fixed_snapshot_replays_to_the_same_result_digest() {
     assert_eq!(first.strategy_id, "test-strategy");
     assert_eq!(
         first.output_digest,
-        "b6a57c223123ca6a91d4f6d3c447484fdfdd963fdd22b7eee78b239d9ef3d88d"
+        "11c600609f4a90873326fd3d8325bd4700cfb18b7f8759a5960ea4459dcba663"
     );
     assert!(first.validate());
     assert_eq!(first.bars_processed, 2);
@@ -128,7 +128,7 @@ fn unavailable_snapshot_fails_explicitly_before_strategy_execution() {
     assert!(matches!(
         BacktestRunner::run(
             &experiment,
-            &DataSnapshot::unavailable("bars-unavailable"),
+            &DataSnapshot::unavailable(),
             "fixture",
             &BuyOnFirstBar
         ),
