@@ -110,7 +110,10 @@
       "identity": "read-only-shell-verifier",
       "result": "passed focused tests, full workspace tests, format check, and clippy on fixed point ec237f187ecb844926daf889d1d5846e390af0b3"
     },
-    "approvals": ["quantumquirkxyz (project owner)"],
+    "approvals": [
+      "quantumquirkxyz (project owner)",
+      "security-reviewer (independent security reviewer)"
+    ],
     "blockers": []
   }
 }
