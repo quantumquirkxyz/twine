@@ -68,8 +68,8 @@ impl PostgresLifecycleAuditStore {
 
     pub async fn replay_into(&self, store: &LifecycleAuditStore) -> Result<()> {
         let rows = sqlx::query_as::<_, (i64, serde_json::Value, String)>(
-            "SELECT sequence, payload, event_digest FROM lifecycle_audit_events
-             WHERE anchor_id = $1 ORDER BY sequence",
+            "SELECT sequence, payload, event_digest
+             FROM export_lifecycle_audit($1)",
         )
         .bind(&self.anchor_id)
         .fetch_all(&self.pool)
