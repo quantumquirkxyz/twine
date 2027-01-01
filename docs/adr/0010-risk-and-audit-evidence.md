@@ -15,6 +15,11 @@ stale-data behavior, concurrency reservations, and rejection reasons. Audit
 records provide trusted ordering, tamper evidence, access control, retention,
 redaction, export integrity, and replay completeness.
 
+Lifecycle rejection reasons are part of the versioned operational contract.
+Concurrency exhaustion is reported as `concurrency_limit_denied`, distinct from
+exposure exhaustion, so operators and audit consumers can distinguish capacity
+failures from risk-limit failures without inferring from state.
+
 ## Consequences
 
 Every decision and execution outcome can be reviewed and reproduced. Any

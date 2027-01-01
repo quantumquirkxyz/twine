@@ -263,6 +263,64 @@ fn lifecycle_export_rejects_empty_events() {
 }
 
 #[test]
+fn lifecycle_export_requires_trusted_operator_and_bounded_export_id() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle
+        .issue("root", "grant-1", grant(), "operator-issued")
+        .unwrap();
+
+    assert_eq!(
+        lifecycle.export_events("untrusted", "export-1"),
+        Err(LifecycleReason::OperatorNotTrusted)
+    );
+    assert_eq!(
+        lifecycle.export_events("root", "x".repeat(129)),
+        Err(LifecycleReason::InvalidScope)
+    );
+
+    let export = lifecycle.export_events("root", "export-1").unwrap();
+    assert_eq!(export.validate(Some(&export.export_digest)), Ok(()));
+}
+
+#[test]
+fn lifecycle_failure_injection_rejects_tampered_retry_and_records_telemetry() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle
+        .issue("root", "grant-1", grant(), "operator-issued")
+        .unwrap();
+    lifecycle
+        .register_action("root", action(ApprovalRequirement::none()))
+        .unwrap();
+    let events = lifecycle.events("root").unwrap();
+    let mut injected_failure = LifecycleAuditExport::new("failure-injection", events);
+    injected_failure.events.reverse();
+
+    assert_eq!(
+        injected_failure.validate(None),
+        Err(LifecycleReason::InvalidScope)
+    );
+
+    lifecycle.register_trusted_role("root", "trader").unwrap();
+    lifecycle
+        .register_trusted_operator("root", "operator-1")
+        .unwrap();
+    lifecycle
+        .activate_kill_switch("operator-1", "global", "retry-failure")
+        .unwrap();
+    assert_eq!(
+        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
+        Err(LifecycleReason::KillSwitchActive)
+    );
+    assert!(matches!(
+        lifecycle.events("root").unwrap().last(),
+        Some(LifecycleEvent::ActionRejected {
+            reason: LifecycleReason::KillSwitchActive,
+            ..
+        })
+    ));
+}
+
+#[test]
 fn slippage_above_limit_is_denied() {
     let lifecycle = CapabilityLifecycle::default();
     lifecycle
@@ -483,8 +541,15 @@ fn concurrent_authorizations_use_the_configured_action_limit() {
             None,
             None
         ),
-        Err(LifecycleReason::ExposureDenied)
+        Err(LifecycleReason::ConcurrencyLimitDenied)
     );
+    assert!(matches!(
+        lifecycle.events("root").unwrap().last(),
+        Some(LifecycleEvent::ActionRejected {
+            reason: LifecycleReason::ConcurrencyLimitDenied,
+            ..
+        })
+    ));
 }
 
 #[test]
