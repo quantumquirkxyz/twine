@@ -54,6 +54,7 @@ fn scoped_lifecycle_requires_approval_and_records_reasoned_rejection() {
             independent_review_required: true,
         }))
         .unwrap();
+    lifecycle.register_trusted_role("trader").unwrap();
 
     assert_eq!(
         lifecycle.authorize("action-1", "grant-1", 1_000),

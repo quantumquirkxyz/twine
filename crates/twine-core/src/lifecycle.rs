@@ -181,6 +181,7 @@ struct LifecycleState {
     actions: BTreeMap<String, RiskAction>,
     consumed_actions: BTreeSet<String>,
     kill_switches: BTreeSet<String>,
+    trusted_roles: BTreeSet<String>,
     events: Vec<LifecycleEvent>,
     next_sequence: u64,
 }
@@ -352,6 +353,18 @@ impl CapabilityLifecycle {
         Ok(())
     }
 
+    pub fn register_trusted_role(&self, role: &str) -> Result<(), LifecycleReason> {
+        if !lifecycle_id_bounded(role) {
+            return Err(LifecycleReason::InvalidScope);
+        }
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?;
+        state.trusted_roles.insert(role.to_owned());
+        Ok(())
+    }
+
     pub fn approve(
         &self,
         approval: Approval,
@@ -370,6 +383,9 @@ impl CapabilityLifecycle {
             .state
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
+        if !state.trusted_roles.contains(&approval.role) {
+            return Err(LifecycleReason::InvalidScope);
+        }
         let action = state
             .actions
             .get_mut(&approval.action_id)
