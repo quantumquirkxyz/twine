@@ -570,6 +570,9 @@ impl CapabilityLifecycle {
         {
             return Self::reject(&mut state, action_id, reason);
         }
+        let new_exposure = current_exposure
+            .checked_add(1)
+            .ok_or(LifecycleReason::InvalidScope)?;
         let sequence = Self::next_sequence(&mut state);
         state.events.push(LifecycleEvent::ActionAuthorized {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
@@ -581,9 +584,6 @@ impl CapabilityLifecycle {
             .active_actions
             .entry(action_id.to_owned())
             .or_insert(0) += 1;
-        let new_exposure = current_exposure
-            .checked_add(1)
-            .ok_or(LifecycleReason::InvalidScope)?;
         state
             .exposure_by_account
             .insert(action_account, new_exposure);
