@@ -351,6 +351,7 @@ impl CapabilityLifecycle {
             .get_mut(grant_id)
             .ok_or(LifecycleReason::UnknownCapability)?;
         grant.revoked = true;
+        let mut revoked_ids = vec![grant_id.to_owned()];
         let mut cascade: Vec<String> = state
             .parent_grants
             .iter()
@@ -361,6 +362,7 @@ impl CapabilityLifecycle {
             if let Some(child_grant) = state.grants.get_mut(&child) {
                 if !child_grant.revoked {
                     child_grant.revoked = true;
+                    revoked_ids.push(child.clone());
                     cascade.extend(
                         state
                             .parent_grants
@@ -371,13 +373,15 @@ impl CapabilityLifecycle {
                 }
             }
         }
-        let sequence = Self::next_sequence(&mut state)?;
-        state.events.push(LifecycleEvent::CapabilityRevoked {
-            schema_version: LIFECYCLE_SCHEMA_VERSION,
-            sequence,
-            grant_id: grant_id.to_owned(),
-            reason,
-        });
+        for revoked_id in revoked_ids {
+            let sequence = Self::next_sequence(&mut state)?;
+            state.events.push(LifecycleEvent::CapabilityRevoked {
+                schema_version: LIFECYCLE_SCHEMA_VERSION,
+                sequence,
+                grant_id: revoked_id,
+                reason: reason.clone(),
+            });
+        }
         Ok(())
     }
 
