@@ -1,0 +1,179 @@
+//! Versioned adapter and external-client compatibility contracts.
+//!
+//! This module defines a transport-neutral seam. It does not contain a live
+//! transport, signer, or credential store; callers provide those separately.
+
+use crate::contracts::{CommandEnvelope, Event};
+use serde::{Deserialize, Serialize};
+use std::fmt;
+
+/// Stable major/minor compatibility advertised by an adapter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApiVersion {
+    pub major: u16,
+    pub minor: u16,
+}
+
+impl ApiVersion {
+    pub const CURRENT: Self = Self { major: 1, minor: 0 };
+}
+
+/// A client/adapter compatibility range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VersionRange {
+    pub minimum: ApiVersion,
+    pub maximum: ApiVersion,
+}
+
+impl VersionRange {
+    pub const CURRENT: Self = Self {
+        minimum: ApiVersion::CURRENT,
+        maximum: ApiVersion::CURRENT,
+    };
+
+    pub const fn supports(self, version: ApiVersion) -> bool {
+        version.major == self.minimum.major
+            && version.minor >= self.minimum.minor
+            && version.minor <= self.maximum.minor
+    }
+}
+
+/// Negotiates a compatible version, rejecting major-version mismatches.
+pub fn negotiate_api_version(
+    requested: ApiVersion,
+    supported: VersionRange,
+) -> Result<ApiVersion, CompatibilityError> {
+    if supported.supports(requested) {
+        Ok(requested)
+    } else {
+        Err(CompatibilityError::UnsupportedVersion {
+            requested,
+            supported,
+        })
+    }
+}
+
+/// Retry behavior for transport failures. Commands remain idempotent by key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RetryPolicy {
+    pub max_attempts: u16,
+    pub backoff_millis: u64,
+}
+
+impl RetryPolicy {
+    pub const NO_RETRY: Self = Self {
+        max_attempts: 1,
+        backoff_millis: 0,
+    };
+}
+
+/// Explicit idempotency identity supplied by the external client.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IdempotencyKey(pub String);
+
+/// Credentials are opaque to the contract and must never be serialized.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Credentials {
+    pub token: String,
+}
+
+impl fmt::Debug for Credentials {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Credentials { token: [REDACTED] }")
+    }
+}
+
+/// Request/response envelope for an external adapter.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdapterRequest {
+    pub api_version: ApiVersion,
+    pub idempotency_key: IdempotencyKey,
+    pub command: CommandEnvelope,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdapterResponse {
+    pub api_version: ApiVersion,
+    pub event: Event,
+}
+
+/// Adapter errors are safe to expose to clients and suitable for audit logs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AdapterError {
+    InvalidRequest {
+        code: String,
+        message: String,
+    },
+    UnsupportedVersion {
+        requested: ApiVersion,
+        supported: VersionRange,
+    },
+    Unauthorized,
+    NotFound,
+    Conflict {
+        idempotency_key: IdempotencyKey,
+    },
+    RateLimited {
+        retry_after_millis: u64,
+    },
+    Unavailable,
+}
+
+impl fmt::Display for AdapterError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{self:?}")
+    }
+}
+
+impl std::error::Error for AdapterError {}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CompatibilityError {
+    UnsupportedVersion {
+        requested: ApiVersion,
+        supported: VersionRange,
+    },
+}
+
+/// The narrow adapter seam implemented by paper/backtest adapters.
+pub trait Adapter {
+    fn supported_versions(&self) -> VersionRange;
+    fn submit(
+        &self,
+        request: AdapterRequest,
+        credentials: Option<&Credentials>,
+    ) -> Result<AdapterResponse, AdapterError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn negotiates_minor_versions_within_same_major() {
+        let supported = VersionRange {
+            minimum: ApiVersion { major: 1, minor: 0 },
+            maximum: ApiVersion { major: 1, minor: 2 },
+        };
+        assert_eq!(
+            negotiate_api_version(ApiVersion { major: 1, minor: 1 }, supported),
+            Ok(ApiVersion { major: 1, minor: 1 })
+        );
+        assert!(negotiate_api_version(ApiVersion { major: 2, minor: 0 }, supported).is_err());
+    }
+
+    #[test]
+    fn credentials_debug_output_is_redacted() {
+        let credentials = Credentials {
+            token: "secret".to_owned(),
+        };
+        let debug = format!("{credentials:?}");
+        assert!(!debug.contains("secret"));
+        assert!(debug.contains("REDACTED"));
+    }
+
+    #[test]
+    fn retry_policy_defaults_to_single_attempt() {
+        assert_eq!(RetryPolicy::NO_RETRY.max_attempts, 1);
+    }
+}

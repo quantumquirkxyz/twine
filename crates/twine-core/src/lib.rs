@@ -1,6 +1,7 @@
 //! Chain-agnostic domain primitives for Twine.
 #![forbid(unsafe_code)]
 
+pub mod adapter;
 pub mod backtest;
 pub mod buyer;
 pub mod contracts;
@@ -13,6 +14,10 @@ pub mod report;
 pub mod sku;
 pub mod store;
 
+pub use adapter::{
+    negotiate_api_version, Adapter, AdapterError, AdapterRequest, AdapterResponse, ApiVersion,
+    CompatibilityError, Credentials, IdempotencyKey, RetryPolicy, VersionRange,
+};
 pub use backtest::{
     BacktestError, BacktestFill, BacktestResult, BacktestRunner, DataSnapshot, LeakageChecks,
     MarketBar, OrderingChecks, ReproducibilityMetadata, Strategy, StrategyAction, StrategyContext,
