@@ -136,6 +136,7 @@ pub struct BacktestFill {
 pub struct BacktestResult {
     pub schema_version: u16,
     pub experiment_id: String,
+    pub strategy_id: String,
     pub input_digest: String,
     pub snapshot_digest: String,
     pub reproducibility: ReproducibilityMetadata,
@@ -274,14 +275,14 @@ impl BacktestRunner {
                 actual: fixture_digest.to_owned(),
             });
         }
-        if snapshot.snapshot_digest.is_empty() {
-            return Err(BacktestError::DataUnavailable);
-        }
         if snapshot.bars.len() > MAX_SNAPSHOT_BARS {
             return Err(BacktestError::ResourceLimitExceeded {
                 resource: "bars",
                 limit: MAX_SNAPSHOT_BARS,
             });
+        }
+        if snapshot.snapshot_digest.is_empty() {
+            return Err(BacktestError::DataUnavailable);
         }
         Self::validate_snapshot(input, snapshot)?;
 
@@ -346,6 +347,7 @@ impl BacktestRunner {
         let mut result = BacktestResult {
             schema_version: BACKTEST_RESULT_SCHEMA_VERSION,
             experiment_id: input.experiment_id.clone(),
+            strategy_id: input.strategy_id.clone(),
             input_digest: input.input_digest.clone(),
             snapshot_digest: snapshot.snapshot_digest.clone(),
             reproducibility: ReproducibilityMetadata {
@@ -479,6 +481,7 @@ impl BacktestResult {
         struct DigestInput<'a> {
             schema_version: u16,
             experiment_id: &'a str,
+            strategy_id: &'a str,
             input_digest: &'a str,
             snapshot_digest: &'a str,
             reproducibility: &'a ReproducibilityMetadata,
@@ -490,6 +493,7 @@ impl BacktestResult {
         let encoded = serde_json::to_vec(&DigestInput {
             schema_version: self.schema_version,
             experiment_id: &self.experiment_id,
+            strategy_id: &self.strategy_id,
             input_digest: &self.input_digest,
             snapshot_digest: &self.snapshot_digest,
             reproducibility: &self.reproducibility,

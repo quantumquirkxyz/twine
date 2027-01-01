@@ -86,9 +86,10 @@ fn fixed_snapshot_replays_to_the_same_result_digest() {
 
     assert_eq!(first, second);
     assert!(first.equivalent_to(&second));
+    assert_eq!(first.strategy_id, "test-strategy");
     assert_eq!(
         first.output_digest,
-        "ef92b4e93f954664974d854ed55f16d716cb677dc7a8f4fe5f7f32d783ba1166"
+        "8ee404d0be46b849353bc76fac54ae13e5eeba5712573938f2571c2a5718dae3"
     );
     assert!(first.validate());
     assert_eq!(first.bars_processed, 2);
@@ -132,6 +133,31 @@ fn unavailable_snapshot_fails_explicitly_before_strategy_execution() {
             &BuyOnFirstBar
         ),
         Err(BacktestError::DataUnavailable)
+    ));
+}
+
+#[test]
+fn oversized_snapshot_is_rejected_as_a_resource_limit() {
+    let data = DataSnapshot::new(
+        "bars-too-large",
+        vec![
+            MarketBar {
+                epoch_seconds: 100,
+                instrument: "BTC".to_owned(),
+                price_minor: 10_000,
+            };
+            100_001
+        ],
+        100,
+    );
+    let experiment = input(&snapshot());
+
+    assert!(matches!(
+        BacktestRunner::run(&experiment, &data, "fixture", &BuyOnFirstBar),
+        Err(BacktestError::ResourceLimitExceeded {
+            resource: "bars",
+            ..
+        })
     ));
 }
 
