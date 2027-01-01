@@ -30,3 +30,10 @@ maps wire failures to safe typed errors, and records redacted audit entries.
 Provider-specific reads remain behind a small, deterministic seam and can be
 tested with fixtures. A future live adapter would be a separate approved
 implementation; this adapter cannot be used to submit funds-moving operations.
+
+## Alternatives
+
+- Extend the Solana adapter: rejected because it would couple the reference
+  contract to one venue.
+- Add transaction submission: rejected because this ticket must remain
+  read-only and cannot introduce live-funds authority.
