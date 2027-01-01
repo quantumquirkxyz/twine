@@ -1,5 +1,5 @@
 {
-  "status": "completed",
+  "status": "blocked",
   "loopId": "review-fix-loop-49-pr-77",
   "operationId": "review-fix-loop-49-pr-77",
   "ledgerRef": "https://github.com/quantumquirkxyz/twine/pull/77",
@@ -43,6 +43,6 @@
     ".agents/skills/platform/artifacts/implement/49.json",
     ".agents/skills/platform/artifacts/implement/49.md"
   ],
-  "nextConsumer": "ship-subissue",
+  "nextConsumer": "review-pr",
   "recoveryPolicy": "Do not repeat identical repair. Obtain CI database evidence and either implement the remaining issue scope or create a named follow-up issue before review."
 }
