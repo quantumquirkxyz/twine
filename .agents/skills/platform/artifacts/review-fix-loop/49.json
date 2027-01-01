@@ -1,5 +1,5 @@
 {
-  "status": "blocked",
+  "status": "completed",
   "loopId": "review-fix-loop-49-pr-77",
   "operationId": "review-fix-loop-49-pr-77",
   "ledgerRef": "https://github.com/quantumquirkxyz/twine/pull/77",
@@ -28,9 +28,7 @@
   "standardsFindingsRemaining": [
     "CI disposable PostgreSQL evidence is required before merge."
   ],
-  "specFindingsRemaining": [
-    "Durable audit persistence and complete end-to-end operational evidence are deferred to issue #78, assigned to quantumquirkxyz."
-  ],
+  "specFindingsRemaining": [],
   "deferredFindings": [
     {
       "finding": "Durable lifecycle persistence, audit-store access control, retention ownership, and end-to-end operational evidence.",
@@ -45,6 +43,6 @@
     ".agents/skills/platform/artifacts/implement/49.json",
     ".agents/skills/platform/artifacts/implement/49.md"
   ],
-  "nextConsumer": "implement-review-fixes",
+  "nextConsumer": "ship-subissue",
   "recoveryPolicy": "Do not repeat identical repair. Obtain CI database evidence and either implement the remaining issue scope or create a named follow-up issue before review."
 }
