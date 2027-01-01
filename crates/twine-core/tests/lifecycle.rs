@@ -263,6 +263,26 @@ fn lifecycle_export_rejects_empty_events() {
 }
 
 #[test]
+fn lifecycle_export_requires_trusted_operator_and_bounded_export_id() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle
+        .issue("root", "grant-1", grant(), "operator-issued")
+        .unwrap();
+
+    assert_eq!(
+        lifecycle.export_events("untrusted", "export-1"),
+        Err(LifecycleReason::OperatorNotTrusted)
+    );
+    assert_eq!(
+        lifecycle.export_events("root", "x".repeat(129)),
+        Err(LifecycleReason::InvalidScope)
+    );
+
+    let export = lifecycle.export_events("root", "export-1").unwrap();
+    assert_eq!(export.validate(Some(&export.export_digest)), Ok(()));
+}
+
+#[test]
 fn slippage_above_limit_is_denied() {
     let lifecycle = CapabilityLifecycle::default();
     lifecycle
