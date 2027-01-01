@@ -18,8 +18,8 @@ Capabilities are explicit. A capability mismatch is returned as the stable
 `invalid_retry_policy`, `conflict`, `rate_limited`, and `unavailable`.
 Retryability is part of the error contract: only transient rate-limit and
 availability failures may be retried, and retries preserve the idempotency key.
-Clients record the API version, idempotency key, outcome, HTTP status, attempt
-count, and duration in redacted audit metadata.
+Clients record the API version, idempotency key, outcome, HTTP status when an
+HTTP response exists, attempt count, and duration in redacted audit metadata.
 
 The `twine-ethereum` reference adapter exposes bounded, read-only Sepolia
 market-data reads as `{ instrument, value_minor, observed_block }`. `value_minor`
