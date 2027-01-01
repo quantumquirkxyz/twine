@@ -257,6 +257,23 @@ fn lifecycle_export_validates_digest_and_schema_version() {
 }
 
 #[test]
+fn lifecycle_export_can_be_redacted_and_revalidated() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle
+        .issue("root", "grant-1", grant(), "operator-issued")
+        .unwrap();
+    let export = lifecycle.export_events("root", "export-1").unwrap();
+
+    let redacted = export.redacted("audit-salt").unwrap();
+    assert_ne!(redacted.events, export.events);
+    assert_ne!(redacted.export_digest, export.export_digest);
+    assert_eq!(redacted.validate(Some(&redacted.export_digest)), Ok(()));
+    assert!(!serde_json::to_string(&redacted)
+        .unwrap()
+        .contains("grant-1"));
+}
+
+#[test]
 fn lifecycle_export_rejects_empty_events() {
     let export = LifecycleAuditExport::new("export-empty", vec![]);
     assert_eq!(export.validate(None), Err(LifecycleReason::InvalidScope));
