@@ -93,7 +93,7 @@ pub struct CommandScope {
 }
 
 impl CommandScope {
-    fn is_bounded(&self) -> bool {
+    pub(crate) fn is_bounded(&self) -> bool {
         bounded(&self.agent_id, MAX_SCOPE_BYTES)
             && bounded(&self.strategy_id, MAX_SCOPE_BYTES)
             && bounded(&self.account, MAX_SCOPE_BYTES)
@@ -721,7 +721,7 @@ pub struct CapabilityGrant {
 }
 
 impl CapabilityGrant {
-    fn is_bounded(&self) -> bool {
+    pub(crate) fn is_bounded(&self) -> bool {
         bounded(&self.agent_id, MAX_SCOPE_BYTES)
             && bounded(&self.strategy_id, MAX_SCOPE_BYTES)
             && bounded(&self.account, MAX_SCOPE_BYTES)
@@ -729,7 +729,7 @@ impl CapabilityGrant {
             && bounded(&self.action, MAX_IDENTIFIER_BYTES)
     }
 
-    fn allows(&self, scope: &CommandScope, action: &str, now: u64) -> bool {
+    pub(crate) fn allows(&self, scope: &CommandScope, action: &str, now: u64) -> bool {
         !self.revoked
             && self.expires_at_epoch_seconds > now
             && self.agent_id == scope.agent_id
@@ -739,7 +739,7 @@ impl CapabilityGrant {
             && self.action == action
     }
 
-    fn identity_allows(&self, scope: &CommandScope, action: &str) -> bool {
+    pub(crate) fn identity_allows(&self, scope: &CommandScope, action: &str) -> bool {
         self.agent_id == scope.agent_id
             && self.strategy_id == scope.strategy_id
             && self.account == scope.account
