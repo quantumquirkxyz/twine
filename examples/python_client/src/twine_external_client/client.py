@@ -97,6 +97,20 @@ class TwineClient:
         self._bearer_token = bearer_token
         self.audit_log: list[dict[str, Any]] = []
 
+    @classmethod
+    def from_url(
+        cls,
+        base_url: str,
+        *,
+        timeout_seconds: float = 5.0,
+        bearer_token: str | None = None,
+    ) -> "TwineClient":
+        return cls(
+            UrllibTransport(base_url),
+            timeout_seconds=timeout_seconds,
+            bearer_token=bearer_token,
+        )
+
     def submit(self, request: AdapterRequest) -> dict[str, Any]:
         started = monotonic()
         body = json.dumps(request.to_wire(), separators=(",", ":")).encode("utf-8")

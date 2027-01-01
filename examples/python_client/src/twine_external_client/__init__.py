@@ -7,6 +7,7 @@ from .client import (
     HttpTransport,
     RetryPolicy,
     TwineClient,
+    UrllibTransport,
 )
 
 __all__ = [
@@ -16,4 +17,5 @@ __all__ = [
     "HttpTransport",
     "RetryPolicy",
     "TwineClient",
+    "UrllibTransport",
 ]
