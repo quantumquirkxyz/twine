@@ -35,7 +35,8 @@ revision. Use `BacktestResult::equivalent_to` for strict comparison; it
 validates both results and compares every versioned field and digest.
 
 If data is unavailable or altered, keep the run as an explicit failure
-(`StaleSnapshot`, `FixtureMismatch`, or the relevant validation error). Do not
+(`DataUnavailable`, `StaleSnapshot`, `FixtureMismatch`, or the relevant
+validation error). Do not
 substitute a different snapshot or infer a result.
 
 ## Boundaries

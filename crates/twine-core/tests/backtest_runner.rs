@@ -89,7 +89,7 @@ fn fixed_snapshot_replays_to_the_same_result_digest() {
     assert_eq!(first.strategy_id, "test-strategy");
     assert_eq!(
         first.output_digest,
-        "8ee404d0be46b849353bc76fac54ae13e5eeba5712573938f2571c2a5718dae3"
+        "b6a57c223123ca6a91d4f6d3c447484fdfdd963fdd22b7eee78b239d9ef3d88d"
     );
     assert!(first.validate());
     assert_eq!(first.bars_processed, 2);

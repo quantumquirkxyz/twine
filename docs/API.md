@@ -169,7 +169,8 @@ provenance before execution.
 
 Each action is filled at the current bar's integer price and receives the
 experiment's integer commission, slippage, and fixed costs. `BacktestResult`
-contains the experiment and `strategy_id`, input and snapshot identities,
+Version 2 of `BacktestResult` contains the experiment and `strategy_id`, input
+and snapshot identities,
 embedded clock/seed/cost/assumption/provenance metadata, fills, explicit
 ordering/leakage checks, and a deterministic output digest. An unavailable
 snapshot is represented by `DataSnapshot::unavailable` and fails with

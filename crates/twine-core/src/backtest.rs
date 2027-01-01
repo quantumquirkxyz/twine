@@ -8,7 +8,7 @@ use std::fmt;
 use crate::contracts::{ExecutionMode, OrderSide};
 use crate::experiment::ExperimentInput;
 
-pub const BACKTEST_RESULT_SCHEMA_VERSION: u16 = 1;
+pub const BACKTEST_RESULT_SCHEMA_VERSION: u16 = 2;
 pub const MAX_SNAPSHOT_BARS: usize = 100_000;
 pub const MAX_ACTIONS_PER_BAR: usize = 1_024;
 pub const MAX_RESULT_FILLS: usize = 1_000_000;
