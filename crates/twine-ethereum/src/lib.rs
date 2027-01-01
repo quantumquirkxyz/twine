@@ -18,6 +18,13 @@ pub struct ReadOnlyCapabilities {
     pub supports_live_funds: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MarketData {
+    pub instrument: String,
+    pub value: String,
+    pub observed_block: u64,
+}
+
 impl ReadOnlyCapabilities {
     pub const SEPOLIA: Self = Self {
         supports_market_data: true,
@@ -193,6 +200,29 @@ impl<T> EthereumSepoliaAdapter<T> {
         )?;
         result.as_str().map(str::to_owned).ok_or_else(|| {
             AdapterError::MalformedResponse("eth_call result must be a string".to_owned())
+        })
+    }
+
+    pub fn read_market_data(
+        &mut self,
+        instrument: &str,
+        address: &str,
+        data: &str,
+    ) -> Result<MarketData, AdapterError>
+    where
+        T: RpcTransport,
+    {
+        if instrument.trim().is_empty() {
+            return Err(AdapterError::MalformedResponse(
+                "market-data instrument must not be empty".to_owned(),
+            ));
+        }
+        let value = self.contract_call(address, data)?;
+        let observed_block = self.latest_block_number()?;
+        Ok(MarketData {
+            instrument: instrument.to_owned(),
+            value,
+            observed_block,
         })
     }
 
