@@ -227,9 +227,12 @@ impl CapabilityLifecycle {
             root_operator: root_operator.into(),
         }
     }
-    fn next_sequence(state: &mut LifecycleState) -> u64 {
-        state.next_sequence += 1;
-        state.next_sequence
+    fn next_sequence(state: &mut LifecycleState) -> Result<u64, LifecycleReason> {
+        state.next_sequence = state
+            .next_sequence
+            .checked_add(1)
+            .ok_or(LifecycleReason::InvalidScope)?;
+        Ok(state.next_sequence)
     }
 
     pub fn issue(
@@ -259,7 +262,7 @@ impl CapabilityLifecycle {
             return Err(LifecycleReason::CapabilityAlreadyExists);
         }
         state.grants.insert(grant_id.clone(), grant);
-        let sequence = Self::next_sequence(&mut state);
+        let sequence = Self::next_sequence(&mut state)?;
         state.events.push(LifecycleEvent::CapabilityIssued {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
@@ -312,7 +315,7 @@ impl CapabilityLifecycle {
         state
             .parent_grants
             .insert(grant_id.clone(), parent_grant_id.to_owned());
-        let sequence = Self::next_sequence(&mut state);
+        let sequence = Self::next_sequence(&mut state)?;
         state.events.push(LifecycleEvent::CapabilityDelegated {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
@@ -368,7 +371,7 @@ impl CapabilityLifecycle {
                 }
             }
         }
-        let sequence = Self::next_sequence(&mut state);
+        let sequence = Self::next_sequence(&mut state)?;
         state.events.push(LifecycleEvent::CapabilityRevoked {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
@@ -465,7 +468,7 @@ impl CapabilityLifecycle {
             return Err(LifecycleReason::ApprovalAlreadyRecorded);
         }
         action.approvals.push(approval.clone());
-        let sequence = Self::next_sequence(&mut state);
+        let sequence = Self::next_sequence(&mut state)?;
         state.events.push(LifecycleEvent::ApprovalRecorded {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
@@ -498,7 +501,7 @@ impl CapabilityLifecycle {
             return Err(LifecycleReason::InvalidScope);
         }
         state.kill_switches.insert(switch_id.clone());
-        let sequence = Self::next_sequence(&mut state);
+        let sequence = Self::next_sequence(&mut state)?;
         state.events.push(LifecycleEvent::KillSwitchActivated {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
@@ -597,7 +600,7 @@ impl CapabilityLifecycle {
         {
             return Self::reject(&mut state, action_id, reason);
         }
-        let sequence = Self::next_sequence(&mut state);
+        let sequence = Self::next_sequence(&mut state)?;
         state.events.push(LifecycleEvent::ActionAuthorized {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
@@ -658,7 +661,7 @@ impl CapabilityLifecycle {
         action_id: &str,
         reason: LifecycleReason,
     ) -> Result<(), LifecycleReason> {
-        let sequence = Self::next_sequence(state);
+        let sequence = Self::next_sequence(state)?;
         state.events.push(LifecycleEvent::ActionRejected {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
