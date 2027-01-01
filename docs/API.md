@@ -73,8 +73,10 @@ tamper-evident export bound to an export ID and a SHA-256 digest. Consumers
 should retain the export digest in their audit store and pass it to
 `LifecycleAuditExport::validate` as the trusted digest; a digest mismatch,
 schema-version mismatch, empty event list, or tampered record fails closed.
-Event persistence, access control, retention, redaction, and export integrity
-remain responsibilities of the consuming audit store.
+`LifecycleAuditExport::redacted` creates a separately digested export with
+operator-controlled identifiers replaced by salted deterministic tokens.
+Event persistence, access control, and durable retention remain responsibilities
+of the consuming audit store.
 
 ## Deterministic experiment inputs
 
