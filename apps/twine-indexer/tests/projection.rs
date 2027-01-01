@@ -2,22 +2,9 @@ use serde_json::json;
 use sqlx::{postgres::PgConnection, Connection, PgPool};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-fn configured_database_url() -> Option<String> {
-    match std::env::var("DATABASE_URL") {
-        Ok(database_url) => Some(database_url),
-        Err(std::env::VarError::NotPresent) => {
-            eprintln!("skipping projection integration test: DATABASE_URL is not configured");
-            None
-        }
-        Err(error) => panic!("DATABASE_URL is invalid: {error}"),
-    }
-}
-
 #[tokio::test]
 async fn migration_and_event_identity_are_idempotent() -> Result<(), Box<dyn std::error::Error>> {
-    let Some(database_url) = configured_database_url() else {
-        return Ok(());
-    };
+    let database_url = std::env::var("DATABASE_URL")?;
     let pool = PgPool::connect(&database_url).await?;
     sqlx::migrate!("./migrations").run(&pool).await?;
 
@@ -92,9 +79,7 @@ async fn migration_and_event_identity_are_idempotent() -> Result<(), Box<dyn std
 #[tokio::test]
 async fn advisory_lease_allows_only_one_indexer_for_a_cluster_program_pair(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let Some(database_url) = configured_database_url() else {
-        return Ok(());
-    };
+    let database_url = std::env::var("DATABASE_URL")?;
     let nonce = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     let lock_key = format!("twine-indexer-lease-test-{nonce}");
 
@@ -144,9 +129,7 @@ async fn advisory_lease_allows_only_one_indexer_for_a_cluster_program_pair(
 #[tokio::test]
 async fn terminating_lease_backend_rolls_back_projection_and_allows_takeover(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let Some(database_url) = configured_database_url() else {
-        return Ok(());
-    };
+    let database_url = std::env::var("DATABASE_URL")?;
     let pool = PgPool::connect(&database_url).await?;
     sqlx::migrate!("./migrations").run(&pool).await?;
 
