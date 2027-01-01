@@ -16,7 +16,7 @@
     "skipped": [],
     "notes": "The readiness contract remains deny-by-default and does not enable live funds. Full workspace validation passed against a disposable PostgreSQL database."
   },
-  "commitSha": "fa27ec4a09225966e9ac7d8136c4051987b832b3",
+  "commitSha": "b3c7aa19099e4bbb02a6dc4a0e97aaf691c89cc5",
   "branch": "feat/issue-51-controlled-live-trading-readiness",
   "nextConsumer": "publish-open-pr",
   "blockedBy": [],
