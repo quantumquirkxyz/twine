@@ -91,7 +91,10 @@ fn scoped_lifecycle_requires_approval_and_records_reasoned_rejection() {
             "independent-review",
         )
         .unwrap();
-    assert_eq!(lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None), Ok(()));
+    assert_eq!(
+        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
+        Ok(())
+    );
     assert!(lifecycle.events().unwrap().iter().any(|event| matches!(
         event,
         LifecycleEvent::ActionRejected {
@@ -111,7 +114,9 @@ fn revocation_and_kill_switch_block_retries_and_emit_evidence() {
         .register_action(action(ApprovalRequirement::none()))
         .unwrap();
     lifecycle.register_trusted_operator("operator-1").unwrap();
-    lifecycle.revoke("operator-1", "grant-1", "incident-revocation").unwrap();
+    lifecycle
+        .revoke("operator-1", "grant-1", "incident-revocation")
+        .unwrap();
     assert_eq!(
         lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
         Err(LifecycleReason::CapabilityRevoked)
@@ -212,7 +217,9 @@ fn lifecycle_export_rejects_empty_events() {
 #[test]
 fn slippage_above_limit_is_denied() {
     let lifecycle = CapabilityLifecycle::default();
-    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .issue("grant-1", grant(), "operator-issued")
+        .unwrap();
     lifecycle
         .register_action(action(ApprovalRequirement::none()))
         .unwrap();
@@ -226,7 +233,9 @@ fn slippage_above_limit_is_denied() {
 #[test]
 fn slippage_at_or_below_limit_is_allowed() {
     let lifecycle = CapabilityLifecycle::default();
-    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .issue("grant-1", grant(), "operator-issued")
+        .unwrap();
     lifecycle
         .register_action(action(ApprovalRequirement::none()))
         .unwrap();
@@ -241,7 +250,9 @@ fn slippage_at_or_below_limit_is_allowed() {
 #[test]
 fn leverage_above_limit_is_denied() {
     let lifecycle = CapabilityLifecycle::default();
-    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .issue("grant-1", grant(), "operator-issued")
+        .unwrap();
     lifecycle
         .register_action(action(ApprovalRequirement::none()))
         .unwrap();
@@ -255,7 +266,9 @@ fn leverage_above_limit_is_denied() {
 #[test]
 fn loss_above_limit_is_denied() {
     let lifecycle = CapabilityLifecycle::default();
-    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .issue("grant-1", grant(), "operator-issued")
+        .unwrap();
     lifecycle
         .register_action(action(ApprovalRequirement::none()))
         .unwrap();
@@ -269,7 +282,9 @@ fn loss_above_limit_is_denied() {
 #[test]
 fn stale_data_above_max_age_is_denied() {
     let lifecycle = CapabilityLifecycle::default();
-    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .issue("grant-1", grant(), "operator-issued")
+        .unwrap();
     lifecycle
         .register_action(action(ApprovalRequirement::none()))
         .unwrap();
@@ -283,15 +298,15 @@ fn stale_data_above_max_age_is_denied() {
 #[test]
 fn exposure_at_limit_is_denied() {
     let lifecycle = CapabilityLifecycle::default();
-    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .issue("grant-1", grant(), "operator-issued")
+        .unwrap();
     lifecycle
         .register_action(action(ApprovalRequirement::none()))
         .unwrap();
     lifecycle.register_trusted_role("trader").unwrap();
     // Fill exposure to the limit.
-    lifecycle
-        .update_exposure("paper-account", 10_000)
-        .unwrap();
+    lifecycle.update_exposure("paper-account", 10_000).unwrap();
     assert_eq!(
         lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
         Err(LifecycleReason::ExposureDenied)
@@ -301,7 +316,9 @@ fn exposure_at_limit_is_denied() {
 #[test]
 fn concurrency_limit_is_per_action() {
     let lifecycle = CapabilityLifecycle::default();
-    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .issue("grant-1", grant(), "operator-issued")
+        .unwrap();
     lifecycle
         .register_action(action(ApprovalRequirement::none()))
         .unwrap();
@@ -323,7 +340,9 @@ fn concurrency_limit_is_per_action() {
 #[test]
 fn kill_switch_blocks_retry_after_activation() {
     let lifecycle = CapabilityLifecycle::default();
-    lifecycle.issue("grant-1", grant(), "operator-issued").unwrap();
+    lifecycle
+        .issue("grant-1", grant(), "operator-issued")
+        .unwrap();
     lifecycle
         .register_action(action(ApprovalRequirement::none()))
         .unwrap();

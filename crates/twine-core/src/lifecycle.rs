@@ -505,8 +505,7 @@ impl CapabilityLifecycle {
             return Self::reject(&mut state, action_id, LifecycleReason::ActionConsumed);
         }
         let active_count = state.active_actions.get(action_id).copied().unwrap_or(0);
-        if action.max_concurrent_actions > 0 && active_count >= action.max_concurrent_actions
-        {
+        if action.max_concurrent_actions > 0 && active_count >= action.max_concurrent_actions {
             return Self::reject(&mut state, action_id, LifecycleReason::ExposureDenied);
         }
         let current_exposure = state
@@ -523,7 +522,8 @@ impl CapabilityLifecycle {
             }
         }
         if let Some(leverage) = leverage_ratio_basis_points {
-            if action.max_leverage_ratio_basis_points > 0 && leverage > action.max_leverage_ratio_basis_points
+            if action.max_leverage_ratio_basis_points > 0
+                && leverage > action.max_leverage_ratio_basis_points
             {
                 return Self::reject(&mut state, action_id, LifecycleReason::LeverageDenied);
             }
@@ -572,11 +572,16 @@ impl CapabilityLifecycle {
             action_id: action_id.to_owned(),
         });
         state.consumed_actions.insert(action_id.to_owned());
-        *state.active_actions.entry(action_id.to_owned()).or_insert(0) += 1;
+        *state
+            .active_actions
+            .entry(action_id.to_owned())
+            .or_insert(0) += 1;
         let new_exposure = current_exposure
             .checked_add(1)
             .ok_or(LifecycleReason::InvalidScope)?;
-        state.exposure_by_account.insert(action_account, new_exposure);
+        state
+            .exposure_by_account
+            .insert(action_account, new_exposure);
         Ok(())
     }
 
