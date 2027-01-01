@@ -505,6 +505,13 @@ fn concurrent_authorizations_use_the_configured_action_limit() {
         ),
         Err(LifecycleReason::ConcurrencyLimitDenied)
     );
+    assert!(matches!(
+        lifecycle.events("root").unwrap().last(),
+        Some(LifecycleEvent::ActionRejected {
+            reason: LifecycleReason::ConcurrencyLimitDenied,
+            ..
+        })
+    ));
 }
 
 #[test]
