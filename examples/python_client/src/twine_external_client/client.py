@@ -5,18 +5,32 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 import json
 from time import monotonic
+from time import sleep
 from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
 SUBMIT_PATH = "/v1/adapters/submit"
+MAX_RESPONSE_BYTES = 1_048_576
 
 
 @dataclass(frozen=True)
 class ApiVersion:
     major: int = 1
     minor: int = 0
+
+
+@dataclass(frozen=True)
+class VersionRange:
+    minimum: ApiVersion
+    maximum: ApiVersion
+
+    def supports(self, version: ApiVersion) -> bool:
+        return (
+            version.major == self.minimum.major
+            and self.minimum.minor <= version.minor <= self.maximum.minor
+        )
 
 
 @dataclass(frozen=True)
@@ -63,13 +77,19 @@ class UrllibTransport:
         )
         try:
             with urlopen(request, timeout=timeout_seconds) as response:
-                return response.status, response.read()
+                body = response.read(MAX_RESPONSE_BYTES + 1)
+                if len(body) > MAX_RESPONSE_BYTES:
+                    raise ClientError("response_too_large", "HTTP response exceeds size limit")
+                return response.status, body
         except HTTPError as error:
             return error.code, error.read()
-        except URLError as error:
-            raise ClientError("transport_unavailable", str(error.reason), retryable=True) from error
         except TimeoutError as error:
             raise ClientError("timeout", "HTTP request timed out", retryable=True) from error
+        except URLError as error:
+            reason = str(error.reason)
+            if "timed out" in reason.lower():
+                raise ClientError("timeout", "HTTP request timed out", retryable=True) from error
+            raise ClientError("transport_unavailable", reason, retryable=True) from error
 
 
 class ClientError(Exception):
@@ -89,12 +109,14 @@ class TwineClient:
         *,
         timeout_seconds: float = 5.0,
         bearer_token: str | None = None,
+        supported_versions: VersionRange = VersionRange(ApiVersion(), ApiVersion()),
     ) -> None:
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
         self._transport = transport
         self._timeout_seconds = timeout_seconds
         self._bearer_token = bearer_token
+        self._supported_versions = supported_versions
         self.audit_log: list[dict[str, Any]] = []
 
     @classmethod
@@ -123,18 +145,29 @@ class TwineClient:
             headers["Authorization"] = f"Bearer {self._bearer_token}"
 
         try:
-            status, raw_response = self._transport.post(
-                SUBMIT_PATH, body, headers, self._timeout_seconds
-            )
+            attempts = max(1, request.retry_policy.max_attempts)
+            for attempt in range(attempts):
+                try:
+                    status, raw_response = self._transport.post(
+                        SUBMIT_PATH, body, headers, self._timeout_seconds
+                    )
+                    break
+                except ClientError as error:
+                    if not error.retryable or attempt + 1 == attempts:
+                        raise
+                    sleep(request.retry_policy.backoff_millis / 1000)
             payload = self._decode_json(raw_response)
             if status >= 400:
                 self._raise_wire_error(status, payload)
             if not isinstance(payload, dict) or "api_version" not in payload or "event" not in payload:
                 raise ClientError("malformed_response", "success response is missing api_version or event")
+            response_version = ApiVersion(**payload["api_version"])
+            if not self._supported_versions.supports(response_version):
+                raise ClientError("unsupported_version", "server returned an incompatible API version")
             self._record_audit(request, "success", status, started)
             return payload
         except ClientError as error:
-            self._record_audit(request, error.code, None, started)
+            self._record_audit(request, error.code, getattr(error, "http_status", None), started)
             raise
 
     @staticmethod
@@ -151,11 +184,13 @@ class TwineClient:
         message = payload.get("error")
         if not isinstance(code, str) or not isinstance(message, str):
             raise ClientError("malformed_response", f"HTTP {status} error is missing code or error")
-        raise ClientError(
+        error = ClientError(
             code,
             message,
             retryable=code in {"rate_limited", "unavailable"} or status == 429,
         )
+        error.http_status = status
+        raise error
 
     def _record_audit(
         self, request: AdapterRequest, outcome: str, status: int | None, started: float

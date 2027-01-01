@@ -8,6 +8,7 @@ from .client import (
     RetryPolicy,
     TwineClient,
     UrllibTransport,
+    VersionRange,
 )
 
 __all__ = [
@@ -18,4 +19,5 @@ __all__ = [
     "RetryPolicy",
     "TwineClient",
     "UrllibTransport",
+    "VersionRange",
 ]
