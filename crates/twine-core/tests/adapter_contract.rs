@@ -33,9 +33,7 @@ fn idempotency_conflicts_preserve_the_client_key() {
 
 #[test]
 fn credentials_never_leak_through_debug_evidence() {
-    let credentials = Credentials {
-        token: "do-not-log".to_owned(),
-    };
+    let credentials = Credentials::new("do-not-log".to_owned());
 
     assert!(!format!("{credentials:?}").contains("do-not-log"));
 }

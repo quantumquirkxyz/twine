@@ -72,9 +72,23 @@ impl RetryPolicy {
 pub struct IdempotencyKey(pub String);
 
 /// Credentials are opaque to the contract and must never be serialized.
+///
+/// Transport layers may call [`Credentials::token`] to place the value in an
+/// authorization header; callers must not log or JSON-serialize it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Credentials {
-    pub token: String,
+    token: String,
+}
+
+impl Credentials {
+    pub fn new(token: String) -> Self {
+        Self { token }
+    }
+
+    /// Returns the raw bearer value for transport-layer use only.
+    pub fn token(&self) -> &str {
+        &self.token
+    }
 }
 
 impl fmt::Debug for Credentials {
@@ -164,9 +178,7 @@ mod tests {
 
     #[test]
     fn credentials_debug_output_is_redacted() {
-        let credentials = Credentials {
-            token: "secret".to_owned(),
-        };
+        let credentials = Credentials::new("secret".to_owned());
         let debug = format!("{credentials:?}");
         assert!(!debug.contains("secret"));
         assert!(debug.contains("REDACTED"));
