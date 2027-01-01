@@ -267,6 +267,52 @@ pub trait HttpClient {
     ) -> Result<Vec<u8>, AdapterError>;
 }
 
+/// A paper implementation of the [`Adapter`] seam for local verification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PaperAdapter;
+
+impl PaperAdapter {
+    pub const fn new() -> Self {
+        Self
+    }
+}
+
+impl Default for PaperAdapter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Adapter for PaperAdapter {
+    fn supported_versions(&self) -> VersionRange {
+        VersionRange::CURRENT
+    }
+
+    fn submit(
+        &self,
+        request: AdapterRequest,
+        _credentials: Option<&Credentials>,
+    ) -> Result<AdapterResponse, AdapterError> {
+        if !self.supported_versions().supports(request.api_version) {
+            return Err(AdapterError::UnsupportedVersion {
+                requested: request.api_version,
+                supported: self.supported_versions(),
+            });
+        }
+
+        let event = Event::CommandAccepted {
+            schema_version: request.command.schema_version,
+            command_id: request.command.command_id.clone(),
+            correlation_id: request.command.correlation_id.clone(),
+        };
+
+        Ok(AdapterResponse {
+            api_version: request.api_version,
+            event,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
