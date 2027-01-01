@@ -90,12 +90,18 @@ class UrllibTransport:
             with urlopen(request, timeout=timeout_seconds) as response:
                 body = response.read(MAX_RESPONSE_BYTES + 1)
                 if len(body) > MAX_RESPONSE_BYTES:
-                    raise ClientError("response_too_large", "HTTP response exceeds size limit")
+                    error = ClientError("response_too_large", "HTTP response exceeds size limit")
+                    error.http_status = response.status
+                    raise error
                 return response.status, body
         except HTTPError as error:
             body = error.read(MAX_RESPONSE_BYTES + 1)
             if len(body) > MAX_RESPONSE_BYTES:
-                raise ClientError("response_too_large", "HTTP error response exceeds size limit")
+                client_error = ClientError(
+                    "response_too_large", "HTTP error response exceeds size limit"
+                )
+                client_error.http_status = error.code
+                raise client_error
             return error.code, body
         except TimeoutError as error:
             raise ClientError("timeout", "HTTP request timed out", retryable=True) from error
@@ -181,15 +187,17 @@ class TwineClient:
                         SUBMIT_PATH, body, headers, self._timeout_seconds
                     )
                     if len(raw_response) > MAX_RESPONSE_BYTES:
-                        raise ClientError("response_too_large", "HTTP response exceeds size limit")
+                        error = ClientError("response_too_large", "HTTP response exceeds size limit")
+                        error.http_status = status
+                        raise error
                     if status in {429, 503} and attempt + 1 < attempts:
-                        self._raise_wire_error(status, self._decode_json(raw_response))
+                        self._raise_wire_error(status, self._decode_json(raw_response, status))
                     break
                 except ClientError as error:
                     if not error.retryable or attempt + 1 == attempts:
                         raise
                     sleep(request.retry_policy.backoff_millis / 1000)
-            payload = self._decode_json(raw_response)
+            payload = self._decode_json(raw_response, status)
             if status >= 400:
                 self._raise_wire_error(status, payload)
             if not isinstance(payload, dict) or "api_version" not in payload or "event" not in payload:
@@ -216,11 +224,13 @@ class TwineClient:
             raise ClientError("transport_error", "HTTP transport failed", retryable=True) from error
 
     @staticmethod
-    def _decode_json(raw_response: bytes) -> Any:
+    def _decode_json(raw_response: bytes, status: int | None = None) -> Any:
         try:
             return json.loads(raw_response)
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise ClientError("malformed_response", "server returned invalid JSON") from error
+            client_error = ClientError("malformed_response", "server returned invalid JSON")
+            client_error.http_status = status
+            raise client_error from error
 
     def _raise_wire_error(self, status: int, payload: Any) -> None:
         if not isinstance(payload, dict):
