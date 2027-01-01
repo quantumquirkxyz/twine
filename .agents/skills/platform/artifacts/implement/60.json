@@ -1,0 +1,35 @@
+{
+  "status": "partial",
+  "changes": [
+    "Added issue-specific approved engineering preflight.",
+    "Added lifecycle audit export authorization and bounded-ID contract coverage.",
+    "Added an explicit ConcurrencyLimitDenied reason and fail-closed rejection evidence."
+  ],
+  "validation": {
+    "acceptanceCriteriaMet": true,
+    "commands": [
+      "cargo fmt --all -- --check",
+      "cargo test -p twine-core",
+      "cargo test --workspace"
+    ],
+    "skipped": [
+      "Independent verifier: not available in this session.",
+      "Mutation testing: not configured for this Rust workspace.",
+      "Security scan: no repository security scanner command identified."
+    ],
+    "notes": "twine-core passed. Workspace test execution reached apps/twine-api/tests/shared_state.rs and failed with Error: NotPresent; the failure is recorded as an environment-dependent gate failure."
+  },
+  "commitSha": "4e70ed71c8ab104afd14929b975360b0addc0c44",
+  "branch": "feat/issue-60-operational-audit-failure-tests",
+  "nextConsumer": "publish-open-pr",
+  "blockedBy": [
+    "gate-ci workspace test failure: twine-api shared_state test returned NotPresent",
+    "independent verifier evidence is still required before publication"
+  ],
+  "riskRemaining": "Workspace CI is not fully green; no live-funds authority was introduced.",
+  "qualityGateResults": {
+    "gateIde": "pass",
+    "gatePreCommit": "pass",
+    "gateCi": "fail"
+  }
+}
