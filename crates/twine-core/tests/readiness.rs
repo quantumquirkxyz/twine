@@ -249,8 +249,33 @@ fn readiness_gate_rejects_mixed_modes_and_unlinked_evidence() {
     );
 }
 
+#[test]
+fn readiness_gate_rejects_rehearsals_outside_package_mode() {
+    let mut package = package_with_rehearsals(ReadinessMode::Paper);
+    package.rehearsals[0].mode = ReadinessMode::Shadow;
+    package.refresh_digest();
+
+    assert_eq!(
+        ReadinessGate::validate_rehearsals(&package),
+        Err(ReadinessReason::InvalidScope)
+    );
+}
+
+#[test]
+fn readiness_gate_rejects_rehearsal_evidence_without_artifact_identity() {
+    let mut package = package_with_rehearsals(ReadinessMode::Paper);
+    package.linked_evidence[0].artifact_digest.clear();
+    package.refresh_digest();
+
+    assert_eq!(
+        ReadinessGate::validate_rehearsals(&package),
+        Err(ReadinessReason::EvidenceIncomplete)
+    );
+}
+
 fn package_with_rehearsals(mode: ReadinessMode) -> ReadinessEvidencePackage {
     let mut package = package();
+    package.scope.mode = mode.clone();
     package.set_rehearsals(rehearsals(mode));
     package
 }
