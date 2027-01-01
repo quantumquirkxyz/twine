@@ -24,11 +24,7 @@ impl PostgresLifecycleAuditStore {
             .and_then(|fields| fields.keys().next())
             .cloned()
             .context("lifecycle event has no variant")?;
-        let sequence = payload
-            .get(&event_type)
-            .and_then(|value| value.get("sequence"))
-            .and_then(serde_json::Value::as_u64)
-            .context("lifecycle event has no sequence")?;
+        let sequence = find_sequence(&payload).context("lifecycle event has no sequence")?;
         let digest = sha256_hex(&serde_json::to_vec(event)?);
         let mut tx = self.pool.begin().await?;
         sqlx::query(
@@ -85,4 +81,52 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
+}
+
+fn find_sequence(value: &serde_json::Value) -> Option<u64> {
+    match value {
+        serde_json::Value::Object(fields) => fields
+            .get("sequence")
+            .and_then(serde_json::Value::as_u64)
+            .or_else(|| fields.values().find_map(find_sequence)),
+        serde_json::Value::Array(values) => values.iter().find_map(find_sequence),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use twine_core::LifecycleEvent;
+
+    #[tokio::test]
+    async fn postgres_round_trip_replays_after_store_restart() -> Result<()> {
+        let url = std::env::var("DATABASE_URL")
+            .context("DATABASE_URL must point to a disposable test database")?;
+        let pool = PgPool::connect(&url).await?;
+        sqlx::migrate!("./migrations").run(&pool).await?;
+        let anchor = format!(
+            "integration-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        );
+        let adapter = PostgresLifecycleAuditStore::new(pool.clone(), anchor);
+        adapter
+            .append(&LifecycleEvent::ExposureUpdated {
+                schema_version: 1,
+                sequence: 1,
+                account: "postgres-account".into(),
+                delta: 1,
+            })
+            .await?;
+        let restored = LifecycleAuditStore::new(10).map_err(|error| anyhow::anyhow!(error))?;
+        adapter.replay_into(&restored).await?;
+        assert!(!restored
+            .snapshot()
+            .map_err(|error| anyhow::anyhow!(error))?
+            .is_empty());
+        pool.close().await;
+        Ok(())
+    }
 }
