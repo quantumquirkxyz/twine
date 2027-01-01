@@ -27,6 +27,7 @@ pub enum LifecycleReason {
     UnknownAction,
     ActionExpired,
     ActionConsumed,
+    OperatorNotTrusted,
     ExposureDenied,
     SlippageDenied,
     LeverageDenied,
@@ -203,9 +204,15 @@ struct LifecycleState {
 
 /// In-process lifecycle registry. Production callers should place the same
 /// transitions behind their durable transaction/event store.
-#[derive(Default)]
 pub struct CapabilityLifecycle {
     state: Mutex<LifecycleState>,
+    root_operator: String,
+}
+
+impl Default for CapabilityLifecycle {
+    fn default() -> Self {
+        Self::new("root")
+    }
 }
 
 fn lifecycle_id_bounded(value: &str) -> bool {
@@ -213,6 +220,12 @@ fn lifecycle_id_bounded(value: &str) -> bool {
 }
 
 impl CapabilityLifecycle {
+    pub fn new(root_operator: impl Into<String>) -> Self {
+        Self {
+            state: Mutex::new(LifecycleState::default()),
+            root_operator: root_operator.into(),
+        }
+    }
     fn next_sequence(state: &mut LifecycleState) -> u64 {
         state.next_sequence += 1;
         state.next_sequence
@@ -382,26 +395,36 @@ impl CapabilityLifecycle {
         Ok(())
     }
 
-    pub fn register_trusted_role(&self, role: &str) -> Result<(), LifecycleReason> {
-        if !lifecycle_id_bounded(role) {
+    pub fn register_trusted_role(&self, operator: &str, role: &str) -> Result<(), LifecycleReason> {
+        if !lifecycle_id_bounded(operator) || !lifecycle_id_bounded(role) {
             return Err(LifecycleReason::InvalidScope);
         }
         let mut state = self
             .state
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
+        if operator != self.root_operator && !state.trusted_operators.contains(operator) {
+            return Err(LifecycleReason::OperatorNotTrusted);
+        }
         state.trusted_roles.insert(role.to_owned());
         Ok(())
     }
 
-    pub fn register_trusted_operator(&self, operator: &str) -> Result<(), LifecycleReason> {
-        if !lifecycle_id_bounded(operator) {
+    pub fn register_trusted_operator(
+        &self,
+        actor: &str,
+        operator: &str,
+    ) -> Result<(), LifecycleReason> {
+        if !lifecycle_id_bounded(actor) || !lifecycle_id_bounded(operator) {
             return Err(LifecycleReason::InvalidScope);
         }
         let mut state = self
             .state
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
+        if actor != self.root_operator && !state.trusted_operators.contains(actor) {
+            return Err(LifecycleReason::OperatorNotTrusted);
+        }
         state.trusted_operators.insert(operator.to_owned());
         Ok(())
     }
