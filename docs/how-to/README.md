@@ -12,6 +12,7 @@ Problem-oriented documentation for quirk Skills. Use these guides when you have 
 - [Skill Lab](skill-lab.md) — Skill validation and testing
 - [Skill Style](skill-style.md) — Style guide for editing and adding skills
 - [Controlled live-trading readiness](live-readiness.md) — Readiness evidence boundary
+- [Reproducible backtesting](reproducible-backtesting.md) — Fixed-input research replay
 
 ## How to use
 
