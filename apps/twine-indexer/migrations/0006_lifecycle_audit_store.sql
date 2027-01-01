@@ -37,3 +37,4 @@ AS $$
 $$;
 
 REVOKE ALL ON FUNCTION export_lifecycle_audit(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION export_lifecycle_audit(TEXT) TO twine;
