@@ -41,7 +41,7 @@ fn action(requirement: ApprovalRequirement) -> RiskAction {
         max_slippage_basis_points: 50,
         max_leverage_ratio_basis_points: 100,
         max_loss_minor: 1_000,
-        max_concurrent_actions: 5,
+        max_concurrent_actions: 1,
         stale_data_max_age_seconds: 300,
     }
 }
@@ -340,6 +340,30 @@ fn concurrency_limit_is_per_action() {
         Err(LifecycleReason::ActionConsumed)
     );
     lifecycle.complete_action("action-1").unwrap();
+}
+
+#[test]
+fn concurrent_authorizations_use_the_configured_action_limit() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle
+        .issue("grant-1", grant(), "operator-issued")
+        .unwrap();
+    let mut configured = action(ApprovalRequirement::none());
+    configured.max_concurrent_actions = 2;
+    lifecycle.register_action(configured).unwrap();
+
+    assert_eq!(
+        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
+        Ok(())
+    );
+    assert_eq!(
+        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
+        Ok(())
+    );
+    assert_eq!(
+        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
+        Err(LifecycleReason::ExposureDenied)
+    );
 }
 
 #[test]

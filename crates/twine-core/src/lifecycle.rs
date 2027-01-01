@@ -530,7 +530,7 @@ impl CapabilityLifecycle {
             .get(action_id)
             .ok_or(LifecycleReason::UnknownAction)?;
         let action_account = action.scope.account.clone();
-        if state.consumed_actions.contains(action_id) {
+        if action.max_concurrent_actions <= 1 && state.consumed_actions.contains(action_id) {
             return Self::reject(&mut state, action_id, LifecycleReason::ActionConsumed);
         }
         let active_count = state.active_actions.get(action_id).copied().unwrap_or(0);
