@@ -1,5 +1,5 @@
 {
-  "status": "partial",
+  "status": "completed",
   "changes": [
     "crates/twine-core/src/adapter.rs",
     "crates/twine-core/src/lib.rs",
@@ -16,18 +16,16 @@
     "skipped": [
       "No mutation testing or independent verifier was available in the repository harness."
     ],
-    "notes": "Focused adapter tests and compilation pass. Workspace tests are partial because apps/twine-api/tests/shared_state.rs requires DATABASE_URL."
+    "notes": "Focused adapter tests and the full workspace suite pass with DATABASE_URL pointing to the disposable local Postgres test database."
   },
   "commitSha": "02f1918f3d10690f9b1a2894ebf8a6b9c69a04a5",
   "branch": "feat/issue-61-adapter-client-compatibility",
   "nextConsumer": "publish-open-pr",
-  "blockedBy": [
-    "Workspace integration test requires DATABASE_URL for a disposable test database."
-  ],
+  "blockedBy": [],
   "riskRemaining": "HTTP transport integration and database-backed workspace test remain outside this isolated core seam.",
   "qualityGateResults": {
     "gateIde": "pass",
     "gatePreCommit": "pass",
-    "gateCi": "fail"
+    "gateCi": "pass"
   }
 }
