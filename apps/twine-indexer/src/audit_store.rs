@@ -67,16 +67,34 @@ impl PostgresLifecycleAuditStore {
     }
 
     pub async fn replay_into(&self, store: &LifecycleAuditStore) -> Result<()> {
-        let rows = sqlx::query_as::<_, (serde_json::Value,)>(
-            "SELECT payload FROM export_lifecycle_audit($1)",
+        let rows = sqlx::query_as::<_, (i64, serde_json::Value, String)>(
+            "SELECT sequence, payload, event_digest FROM lifecycle_audit_events
+             WHERE anchor_id = $1 ORDER BY sequence",
         )
         .bind(&self.anchor_id)
         .fetch_all(&self.pool)
         .await?;
+        let mut digest_chain = String::new();
+        for (_, payload, stored_digest) in &rows {
+            let computed = sha256_hex(&serde_json::to_vec(payload)?);
+            if &computed != stored_digest {
+                anyhow::bail!("persisted lifecycle event digest mismatch");
+            }
+            digest_chain.push_str(stored_digest);
+        }
+        let anchor_digest: String = sqlx::query_scalar(
+            "SELECT export_digest FROM lifecycle_audit_anchors WHERE anchor_id = $1",
+        )
+        .bind(&self.anchor_id)
+        .fetch_one(&self.pool)
+        .await?;
+        if anchor_digest != digest_chain {
+            anyhow::bail!("persisted lifecycle export anchor mismatch");
+        }
         let encoded = serde_json::to_vec(
             &rows
                 .into_iter()
-                .map(|(payload,)| payload)
+                .map(|(_, payload, _)| payload)
                 .collect::<Vec<_>>(),
         )?;
         store
@@ -157,6 +175,13 @@ mod tests {
             .fetch_one(&pool)
             .await?;
         assert_eq!(exported, 1);
+        sqlx::query(
+            "UPDATE lifecycle_audit_events SET payload = '{\"tampered\":true}' WHERE anchor_id = $1",
+        )
+        .bind(&adapter.anchor_id)
+        .execute(&pool)
+        .await?;
+        assert!(adapter.replay_into(&restored).await.is_err());
         pool.close().await;
         Ok(())
     }
