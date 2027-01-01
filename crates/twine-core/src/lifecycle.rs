@@ -455,7 +455,10 @@ impl CapabilityLifecycle {
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
         if !state.trusted_roles.contains(&approval.role) {
-            return Err(LifecycleReason::InvalidScope);
+            return Err(LifecycleReason::ApprovalRoleDenied);
+        }
+        if !state.trusted_operators.contains(&approval.approver_id) {
+            return Err(LifecycleReason::OperatorNotTrusted);
         }
         let action = state
             .actions

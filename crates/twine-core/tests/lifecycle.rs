@@ -63,6 +63,12 @@ fn scoped_lifecycle_requires_approval_and_records_reasoned_rejection() {
         .unwrap();
     lifecycle.register_trusted_role("root", "trader").unwrap();
     lifecycle
+        .register_trusted_operator("root", "operator-a")
+        .unwrap();
+    lifecycle
+        .register_trusted_operator("root", "operator-b")
+        .unwrap();
+    lifecycle
         .register_trusted_operator("root", "operator-1")
         .unwrap();
 
