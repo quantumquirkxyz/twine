@@ -38,12 +38,21 @@ fn action(requirement: ApprovalRequirement) -> RiskAction {
         approvals: vec![],
         exposure_minor: 1,
         max_exposure_minor: 10_000,
-        max_slippage_basis_points: 50,
-        max_leverage_ratio_basis_points: 100,
-        max_loss_minor: 1_000,
+        max_slippage_basis_points: 0,
+        max_leverage_ratio_basis_points: 0,
+        max_loss_minor: 0,
         max_concurrent_actions: 1,
-        stale_data_max_age_seconds: 300,
+        stale_data_max_age_seconds: 0,
     }
+}
+
+fn risk_action(requirement: ApprovalRequirement) -> RiskAction {
+    let mut action = action(requirement);
+    action.max_slippage_basis_points = 50;
+    action.max_leverage_ratio_basis_points = 100;
+    action.max_loss_minor = 1_000;
+    action.stale_data_max_age_seconds = 300;
+    action
 }
 
 #[test]
@@ -260,11 +269,19 @@ fn slippage_above_limit_is_denied() {
         .issue("root", "grant-1", grant(), "operator-issued")
         .unwrap();
     lifecycle
-        .register_action("root", action(ApprovalRequirement::none()))
+        .register_action("root", risk_action(ApprovalRequirement::none()))
         .unwrap();
     lifecycle.register_trusted_role("root", "trader").unwrap();
     assert_eq!(
-        lifecycle.authorize("action-1", "grant-1", 1_000, Some(75), None, None, None),
+        lifecycle.authorize(
+            "action-1",
+            "grant-1",
+            1_000,
+            Some(75),
+            Some(100),
+            Some(1_000),
+            Some(300)
+        ),
         Err(LifecycleReason::SlippageDenied)
     );
 }
@@ -276,11 +293,19 @@ fn slippage_at_or_below_limit_is_allowed() {
         .issue("root", "grant-1", grant(), "operator-issued")
         .unwrap();
     lifecycle
-        .register_action("root", action(ApprovalRequirement::none()))
+        .register_action("root", risk_action(ApprovalRequirement::none()))
         .unwrap();
     lifecycle.register_trusted_role("root", "trader").unwrap();
     assert_eq!(
-        lifecycle.authorize("action-1", "grant-1", 1_000, Some(50), None, None, None),
+        lifecycle.authorize(
+            "action-1",
+            "grant-1",
+            1_000,
+            Some(50),
+            Some(100),
+            Some(1_000),
+            Some(300)
+        ),
         Ok(())
     );
     lifecycle.complete_action("root", "action-1").unwrap();
@@ -293,11 +318,19 @@ fn leverage_above_limit_is_denied() {
         .issue("root", "grant-1", grant(), "operator-issued")
         .unwrap();
     lifecycle
-        .register_action("root", action(ApprovalRequirement::none()))
+        .register_action("root", risk_action(ApprovalRequirement::none()))
         .unwrap();
     lifecycle.register_trusted_role("root", "trader").unwrap();
     assert_eq!(
-        lifecycle.authorize("action-1", "grant-1", 1_000, None, Some(150), None, None),
+        lifecycle.authorize(
+            "action-1",
+            "grant-1",
+            1_000,
+            Some(50),
+            Some(150),
+            Some(1_000),
+            Some(300)
+        ),
         Err(LifecycleReason::LeverageDenied)
     );
 }
@@ -309,11 +342,19 @@ fn loss_above_limit_is_denied() {
         .issue("root", "grant-1", grant(), "operator-issued")
         .unwrap();
     lifecycle
-        .register_action("root", action(ApprovalRequirement::none()))
+        .register_action("root", risk_action(ApprovalRequirement::none()))
         .unwrap();
     lifecycle.register_trusted_role("root", "trader").unwrap();
     assert_eq!(
-        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, Some(1_500), None),
+        lifecycle.authorize(
+            "action-1",
+            "grant-1",
+            1_000,
+            Some(50),
+            Some(100),
+            Some(1_500),
+            Some(300)
+        ),
         Err(LifecycleReason::LossLimitDenied)
     );
 }
@@ -325,11 +366,19 @@ fn stale_data_above_max_age_is_denied() {
         .issue("root", "grant-1", grant(), "operator-issued")
         .unwrap();
     lifecycle
-        .register_action("root", action(ApprovalRequirement::none()))
+        .register_action("root", risk_action(ApprovalRequirement::none()))
         .unwrap();
     lifecycle.register_trusted_role("root", "trader").unwrap();
     assert_eq!(
-        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, Some(400)),
+        lifecycle.authorize(
+            "action-1",
+            "grant-1",
+            1_000,
+            Some(50),
+            Some(100),
+            Some(1_000),
+            Some(400)
+        ),
         Err(LifecycleReason::StaleDataDenied)
     );
 }

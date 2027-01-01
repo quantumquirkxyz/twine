@@ -679,10 +679,16 @@ impl CapabilityLifecycle {
         if new_exposure > action.max_exposure_minor {
             return Self::reject(&mut state, action_id, LifecycleReason::ExposureDenied);
         }
+        if action.max_slippage_basis_points > 0 && slippage_basis_points.is_none() {
+            return Self::reject(&mut state, action_id, LifecycleReason::SlippageDenied);
+        }
         if let Some(slippage) = slippage_basis_points {
             if action.max_slippage_basis_points > 0 && slippage > action.max_slippage_basis_points {
                 return Self::reject(&mut state, action_id, LifecycleReason::SlippageDenied);
             }
+        }
+        if action.max_leverage_ratio_basis_points > 0 && leverage_ratio_basis_points.is_none() {
+            return Self::reject(&mut state, action_id, LifecycleReason::LeverageDenied);
         }
         if let Some(leverage) = leverage_ratio_basis_points {
             if action.max_leverage_ratio_basis_points > 0
@@ -691,10 +697,16 @@ impl CapabilityLifecycle {
                 return Self::reject(&mut state, action_id, LifecycleReason::LeverageDenied);
             }
         }
+        if action.max_loss_minor > 0 && loss_minor.is_none() {
+            return Self::reject(&mut state, action_id, LifecycleReason::LossLimitDenied);
+        }
         if let Some(loss) = loss_minor {
             if action.max_loss_minor > 0 && loss > action.max_loss_minor {
                 return Self::reject(&mut state, action_id, LifecycleReason::LossLimitDenied);
             }
+        }
+        if action.stale_data_max_age_seconds > 0 && data_age_seconds.is_none() {
+            return Self::reject(&mut state, action_id, LifecycleReason::StaleDataDenied);
         }
         if let Some(age) = data_age_seconds {
             if action.stale_data_max_age_seconds > 0 && age > action.stale_data_max_age_seconds {
