@@ -50,7 +50,7 @@ pub use paper::{
 pub use product::{Product, ProductError, MAX_PRODUCT_NAME_BYTES};
 pub use readiness::{
     ApprovalRecord, EvidenceChecklist, EvidenceRecord, ReadinessEvidencePackage, ReadinessGate,
-    ReadinessMode, ReadinessReason, ReadinessRole, ReadinessScope, ResidualRisk,
+    ReadinessMode, ReadinessReason, ReadinessRole, ReadinessScope, RehearsalResult, ResidualRisk,
     READINESS_DEPLOYMENT_TARGET, READINESS_SCHEMA_VERSION,
 };
 pub use report::{InventoryReport, ProductReport, ReportError};
