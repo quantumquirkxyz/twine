@@ -42,6 +42,7 @@ pub enum LifecycleReason {
     ApprovalAlreadyRecorded,
     ApprovalQuorumNotMet,
     IndependentReviewRequired,
+    ExportLimitExceeded,
     InvalidScope,
 }
 
@@ -959,10 +960,11 @@ impl CapabilityLifecycle {
             .state
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
-        if operator != self.root_operator && !state.trusted_operators.contains(operator)
-            || state.events.len() > MAX_LIFECYCLE_EXPORT_EVENTS
-        {
+        if operator != self.root_operator && !state.trusted_operators.contains(operator) {
             return Err(LifecycleReason::OperatorNotTrusted);
+        }
+        if state.events.len() > MAX_LIFECYCLE_EXPORT_EVENTS {
+            return Err(LifecycleReason::ExportLimitExceeded);
         }
         Ok(LifecycleAuditExport::new(export_id, state.events.clone()))
     }

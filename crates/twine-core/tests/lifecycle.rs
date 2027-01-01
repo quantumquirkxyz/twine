@@ -283,6 +283,21 @@ fn lifecycle_export_requires_trusted_operator_and_bounded_export_id() {
 }
 
 #[test]
+fn lifecycle_export_fails_closed_when_retention_bound_is_exceeded() {
+    let lifecycle = CapabilityLifecycle::default();
+    for sequence in 0..=twine_core::MAX_LIFECYCLE_EXPORT_EVENTS {
+        lifecycle
+            .update_exposure("root", "paper-account", if sequence % 2 == 0 { 1 } else { -1 })
+            .unwrap();
+    }
+
+    assert_eq!(
+        lifecycle.export_events("root", "export-too-large"),
+        Err(LifecycleReason::ExportLimitExceeded)
+    );
+}
+
+#[test]
 fn lifecycle_failure_injection_rejects_tampered_retry_and_records_telemetry() {
     let lifecycle = CapabilityLifecycle::default();
     lifecycle
