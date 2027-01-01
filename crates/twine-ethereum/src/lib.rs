@@ -37,7 +37,7 @@ pub struct MarketData {
 pub struct FailureAudit {
     pub method: String,
     pub code: String,
-    pub request_id: u64,
+    pub request_id: Option<u64>,
     pub timeout_millis: u64,
 }
 
@@ -210,7 +210,7 @@ impl<T> EthereumSepoliaAdapter<T> {
         self.last_failure = Some(FailureAudit {
             method: method.to_owned(),
             code: code.to_owned(),
-            request_id: self.request_id.saturating_sub(1),
+            request_id: self.request_id.checked_sub(1),
             timeout_millis: self.timeout_millis,
         });
     }
@@ -562,7 +562,7 @@ mod tests {
             Some(&FailureAudit {
                 method: "eth_chainId".to_owned(),
                 code: "transport".to_owned(),
-                request_id: 1,
+                request_id: Some(1),
                 timeout_millis: 275,
             })
         );
@@ -590,7 +590,7 @@ mod tests {
             Some(&FailureAudit {
                 method: "eth_call".to_owned(),
                 code: "invalid_market_data".to_owned(),
-                request_id: 4,
+                request_id: Some(4),
                 timeout_millis: 500,
             })
         );
