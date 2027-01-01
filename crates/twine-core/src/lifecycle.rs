@@ -173,6 +173,22 @@ pub enum LifecycleEvent {
         action_id: String,
         reason: LifecycleReason,
     },
+    ActionCompleted {
+        schema_version: u16,
+        sequence: u64,
+        action_id: String,
+    },
+    ExposureUpdated {
+        schema_version: u16,
+        sequence: u64,
+        account: String,
+        delta: i64,
+    },
+    ActionRegistered {
+        schema_version: u16,
+        sequence: u64,
+        action_id: String,
+    },
 }
 
 impl LifecycleEvent {
@@ -184,7 +200,10 @@ impl LifecycleEvent {
             | Self::ApprovalRecorded { schema_version, .. }
             | Self::KillSwitchActivated { schema_version, .. }
             | Self::ActionAuthorized { schema_version, .. }
-            | Self::ActionRejected { schema_version, .. } => *schema_version,
+            | Self::ActionRejected { schema_version, .. }
+            | Self::ActionCompleted { schema_version, .. }
+            | Self::ExposureUpdated { schema_version, .. }
+            | Self::ActionRegistered { schema_version, .. } => *schema_version,
         }
     }
 }
@@ -431,7 +450,14 @@ impl CapabilityLifecycle {
         if state.actions.contains_key(&action.action_id) {
             return Err(LifecycleReason::ActionAlreadyExists);
         }
-        state.actions.insert(action.action_id.clone(), action);
+        let action_id = action.action_id.clone();
+        state.actions.insert(action_id.clone(), action);
+        let sequence = Self::next_sequence(&mut state)?;
+        state.events.push(LifecycleEvent::ActionRegistered {
+            schema_version: LIFECYCLE_SCHEMA_VERSION,
+            sequence,
+            action_id,
+        });
         Ok(())
     }
 
@@ -728,11 +754,17 @@ impl CapabilityLifecycle {
         if count == 0 {
             return Err(LifecycleReason::UnknownAction);
         }
+        let sequence = Self::next_sequence(&mut state)?;
         if count == 1 {
             state.active_actions.remove(action_id);
         } else {
             *state.active_actions.get_mut(action_id).unwrap() -= 1;
         }
+        state.events.push(LifecycleEvent::ActionCompleted {
+            schema_version: LIFECYCLE_SCHEMA_VERSION,
+            sequence,
+            action_id: action_id.to_owned(),
+        });
         Ok(())
     }
 
@@ -756,9 +788,16 @@ impl CapabilityLifecycle {
         let new_value = current
             .checked_add_signed(delta)
             .ok_or(LifecycleReason::InvalidScope)?;
+        let sequence = Self::next_sequence(&mut state)?;
         state
             .exposure_by_account
             .insert(account.to_owned(), new_value);
+        state.events.push(LifecycleEvent::ExposureUpdated {
+            schema_version: LIFECYCLE_SCHEMA_VERSION,
+            sequence,
+            account: account.to_owned(),
+            delta,
+        });
         Ok(())
     }
 
@@ -850,7 +889,10 @@ impl LifecycleAuditExport {
                 | LifecycleEvent::ApprovalRecorded { sequence, .. }
                 | LifecycleEvent::KillSwitchActivated { sequence, .. }
                 | LifecycleEvent::ActionAuthorized { sequence, .. }
-                | LifecycleEvent::ActionRejected { sequence, .. } => *sequence,
+                | LifecycleEvent::ActionRejected { sequence, .. }
+                | LifecycleEvent::ActionCompleted { sequence, .. }
+                | LifecycleEvent::ExposureUpdated { sequence, .. }
+                | LifecycleEvent::ActionRegistered { sequence, .. } => *sequence,
             };
             if sequence != (index as u64) + 1 {
                 return Err(LifecycleReason::InvalidScope);
