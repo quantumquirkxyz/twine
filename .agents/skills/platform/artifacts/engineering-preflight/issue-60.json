@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "1.0",
+  "artifactType": "EngineeringPreflightArtifact",
+  "artifactId": "issue-60-operational-audit-failure-tests",
+  "status": "approved",
+  "scope": "Issue #60: add independently verifiable operational audit review/export and fail-closed failure-path evidence in twine-core. No live-funds authority, deployment, credential, or production configuration changes.",
+  "traceability": [
+    {
+      "stage": "requirement",
+      "evidence": ["https://github.com/quantumquirkxyz/twine/issues/60", "O2 tracer bullet in parent spec #49"],
+      "owner": "quantumquirkxyz",
+      "status": "ready"
+    },
+    {
+      "stage": "architecture-design",
+      "evidence": ["docs/adr/0010-risk-and-audit-evidence.md", "docs/adr/0012-live-readiness-gate.md", "crates/twine-core/src/lifecycle.rs"],
+      "owner": "quantumquirkxyz",
+      "status": "ready"
+    },
+    {
+      "stage": "qa-security-operations",
+      "evidence": ["crates/twine-core/tests/lifecycle.rs", "crates/twine-core/tests/contracts_pipeline.rs", "existing fail-closed lifecycle implementation"],
+      "owner": "quantumquirkxyz",
+      "status": "ready"
+    },
+    {
+      "stage": "implementation",
+      "evidence": ["twine-core lifecycle audit export and authorization seam"],
+      "owner": "quantumquirkxyz",
+      "status": "ready"
+    },
+    {
+      "stage": "gates",
+      "evidence": ["cargo fmt --all -- --check", "cargo test -p twine-core", "cargo test --workspace"],
+      "owner": "quantumquirkxyz",
+      "status": "ready"
+    },
+    {
+      "stage": "review",
+      "evidence": ["small, independently reviewable commits; no live-funds authority introduced"],
+      "owner": "quantumquirkxyz",
+      "status": "ready"
+    },
+    {
+      "stage": "release",
+      "evidence": ["No release or publication performed by implement"],
+      "owner": "quantumquirkxyz",
+      "status": "not-applicable"
+    }
+  ],
+  "verificationAfter": "Re-run the listed gates and independently verify the final commit, changed-file set, and test evidence before publication.",
+  "exception": {
+    "kind": "not-applicable",
+    "rationale": "This is an approved bounded source change within twine-core; no exception is needed.",
+    "approver": "quantumquirkxyz (project owner)",
+    "expiresAt": "2027-01-31T23:59:59Z",
+    "postVerification": "Required before publication."
+  },
+  "fixedPoint": {
+    "repository": "quantumquirkxyz/twine",
+    "branch": "main",
+    "commit": "5975227aa9114053af6e59ac16fa050e68864762"
+  }
+}
