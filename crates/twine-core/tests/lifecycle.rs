@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use twine_core::{
     Approval, ApprovalRequirement, CapabilityGrant, CapabilityLifecycle, CommandScope,
-    ExecutionMode, LifecycleEvent, LifecycleReason, RiskAction,
+    ExecutionMode, LifecycleAuditExport, LifecycleEvent, LifecycleReason, RiskAction,
 };
 
 fn scope() -> CommandScope {
@@ -171,4 +171,38 @@ fn duplicate_action_and_unbounded_capability_fail_closed() {
         lifecycle.issue("unbounded", unbounded, "operator-issued"),
         Err(LifecycleReason::InvalidScope)
     );
+}
+
+#[test]
+fn lifecycle_export_validates_digest_and_schema_version() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle
+        .issue("grant-1", grant(), "operator-issued")
+        .unwrap();
+    let events = lifecycle.events().unwrap();
+    let export = LifecycleAuditExport::new("export-1", events.clone());
+
+    assert_eq!(export.validate(None), Ok(()));
+    assert_eq!(export.validate(Some(&export.export_digest)), Ok(()));
+
+    // Tampered digest fails closed.
+    let mut tampered = export.clone();
+    tampered.export_digest = "0".repeat(64);
+    assert_eq!(tampered.validate(None), Err(LifecycleReason::InvalidScope));
+    assert_eq!(
+        tampered.validate(Some(&export.export_digest)),
+        Err(LifecycleReason::InvalidScope)
+    );
+
+    // Wrong trusted digest fails closed.
+    assert_eq!(
+        export.validate(Some("wrong-digest")),
+        Err(LifecycleReason::InvalidScope)
+    );
+}
+
+#[test]
+fn lifecycle_export_rejects_empty_events() {
+    let export = LifecycleAuditExport::new("export-empty", vec![]);
+    assert_eq!(export.validate(None), Err(LifecycleReason::InvalidScope));
 }

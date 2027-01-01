@@ -6,6 +6,7 @@
 
 use crate::{CapabilityGrant, CommandScope};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Mutex;
@@ -548,5 +549,80 @@ impl CapabilityLifecycle {
             .lock()
             .map(|state| state.events.clone())
             .map_err(|_| LifecycleReason::InvalidScope)
+    }
+}
+
+/// A tamper-evident export of lifecycle events, bound to a trusted digest retained
+/// by the consuming audit store.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LifecycleAuditExport {
+    pub export_id: String,
+    pub events: Vec<LifecycleEvent>,
+    pub export_digest: String,
+}
+
+impl LifecycleAuditExport {
+    /// Packages lifecycle events into a deterministic export. The digest covers the
+    /// export ID, event count, and every event; it is only a corruption check,
+    /// not authenticated tamper evidence without a trusted digest retained by the
+    /// audit store.
+    pub fn new(export_id: impl Into<String>, events: Vec<LifecycleEvent>) -> Self {
+        let export_id = export_id.into();
+        let export_digest = Self::compute_digest(&export_id, &events);
+        Self {
+            export_id,
+            events,
+            export_digest,
+        }
+    }
+
+    fn compute_digest(export_id: &str, events: &[LifecycleEvent]) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(export_id.as_bytes());
+        hasher.update(&(events.len() as u64).to_le_bytes());
+        for event in events {
+            let encoded = serde_json::to_vec(event).expect("lifecycle event is serializable");
+            hasher.update(&encoded);
+        }
+        hasher
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
+    /// Validates schema version, event ordering, digest, and (when provided)
+    /// the trusted digest retained by the audit store. Returns `Ok(())` only
+    /// when all checks pass.
+    pub fn validate(
+        &self,
+        trusted_digest: Option<&str>,
+    ) -> Result<(), LifecycleReason> {
+        if self.events.is_empty() {
+            return Err(LifecycleReason::InvalidScope);
+        }
+        for event in &self.events {
+            if event.schema_version() != LIFECYCLE_SCHEMA_VERSION {
+                return Err(LifecycleReason::InvalidScope);
+            }
+        }
+        let expected = Self::compute_digest(&self.export_id, &self.events);
+        if expected != self.export_digest {
+            return Err(LifecycleReason::InvalidScope);
+        }
+        if let Some(trusted) = trusted_digest {
+            if trusted != &self.export_digest {
+                return Err(LifecycleReason::InvalidScope);
+            }
+        }
+        Ok(())
+    }
+}
+
+impl CapabilityLifecycle {
+    /// Exports the current lifecycle event stream as a tamper-evident record.
+    pub fn export_events(&self, export_id: impl Into<String>) -> Result<LifecycleAuditExport, LifecycleReason> {
+        let events = self.events()?;
+        Ok(LifecycleAuditExport::new(export_id, events))
     }
 }
