@@ -11,6 +11,7 @@ use std::fmt;
 
 pub const READINESS_SCHEMA_VERSION: u16 = 1;
 pub const MAX_READINESS_ID_BYTES: usize = 128;
+pub const READINESS_DEPLOYMENT_TARGET: &str = "kubernetes/linux/self-hosted";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -47,6 +48,7 @@ impl ReadinessScope {
     fn validate(&self) -> Result<(), ReadinessReason> {
         if self.live_enabled
             || self.max_order_notional_minor == 0
+            || self.deployment_target != READINESS_DEPLOYMENT_TARGET
             || [
                 &self.deployment_target,
                 &self.strategy_id,
