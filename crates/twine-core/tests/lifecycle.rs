@@ -104,13 +104,17 @@ fn scoped_lifecycle_requires_approval_and_records_reasoned_rejection() {
         lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
         Ok(())
     );
-    assert!(lifecycle.events().unwrap().iter().any(|event| matches!(
-        event,
-        LifecycleEvent::ActionRejected {
-            reason: LifecycleReason::IndependentReviewRequired,
-            ..
-        }
-    )));
+    assert!(lifecycle
+        .events("root")
+        .unwrap()
+        .iter()
+        .any(|event| matches!(
+            event,
+            LifecycleEvent::ActionRejected {
+                reason: LifecycleReason::IndependentReviewRequired,
+                ..
+            }
+        )));
 }
 
 #[test]
@@ -141,10 +145,14 @@ fn revocation_and_kill_switch_block_retries_and_emit_evidence() {
         lifecycle.authorize("action-1", "grant-2", 1_000, None, None, None, None),
         Err(LifecycleReason::KillSwitchActive)
     );
-    assert!(lifecycle.events().unwrap().iter().any(|event| matches!(
-        event,
-        LifecycleEvent::KillSwitchActivated { switch_id, .. } if switch_id == "global"
-    )));
+    assert!(lifecycle
+        .events("root")
+        .unwrap()
+        .iter()
+        .any(|event| matches!(
+            event,
+            LifecycleEvent::KillSwitchActivated { switch_id, .. } if switch_id == "global"
+        )));
 }
 
 #[test]
@@ -197,7 +205,7 @@ fn lifecycle_export_validates_digest_and_schema_version() {
     lifecycle
         .issue("grant-1", grant(), "operator-issued")
         .unwrap();
-    let events = lifecycle.events().unwrap();
+    let events = lifecycle.events("root").unwrap();
     let export = LifecycleAuditExport::new("export-1", events.clone());
 
     assert_eq!(export.validate(None), Ok(()));

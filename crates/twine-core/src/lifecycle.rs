@@ -390,6 +390,7 @@ impl CapabilityLifecycle {
         if !lifecycle_id_bounded(&action.action_id)
             || !lifecycle_id_bounded(&action.action)
             || action.expires_at_epoch_seconds == 0
+            || !action.approvals.is_empty()
         {
             return Err(LifecycleReason::InvalidScope);
         }
@@ -615,10 +616,11 @@ impl CapabilityLifecycle {
             action_id: action_id.to_owned(),
         });
         state.consumed_actions.insert(action_id.to_owned());
-        *state
+        let active = state
             .active_actions
             .entry(action_id.to_owned())
-            .or_insert(0) += 1;
+            .or_insert(0);
+        *active = active.checked_add(1).ok_or(LifecycleReason::InvalidScope)?;
         state
             .exposure_by_account
             .insert(action_account, new_exposure);
@@ -679,11 +681,19 @@ impl CapabilityLifecycle {
         Err(reason)
     }
 
-    pub fn events(&self) -> Result<Vec<LifecycleEvent>, LifecycleReason> {
+    pub fn events(&self, operator: &str) -> Result<Vec<LifecycleEvent>, LifecycleReason> {
+        if !lifecycle_id_bounded(operator) {
+            return Err(LifecycleReason::InvalidScope);
+        }
         self.state
             .lock()
-            .map(|state| state.events.clone())
             .map_err(|_| LifecycleReason::InvalidScope)
+            .and_then(|state| {
+                if operator != self.root_operator && !state.trusted_operators.contains(operator) {
+                    return Err(LifecycleReason::OperatorNotTrusted);
+                }
+                Ok(state.events.clone())
+            })
     }
 }
 
