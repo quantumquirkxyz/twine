@@ -29,21 +29,32 @@ impl PostgresLifecycleAuditStore {
         let mut tx = self.pool.begin().await?;
         sqlx::query(
             "INSERT INTO lifecycle_audit_events
-             (sequence, schema_version, event_type, payload, event_digest)
-             VALUES ($1,$2,$3,$4,$5)
-             ON CONFLICT (sequence) DO UPDATE SET payload = EXCLUDED.payload
-             WHERE lifecycle_audit_events.event_digest = EXCLUDED.event_digest",
+             (anchor_id, sequence, schema_version, event_type, payload, event_digest)
+             VALUES ($1,$2,$3,$4,$5,$6)
+             ON CONFLICT (anchor_id, sequence) DO NOTHING",
         )
+        .bind(&self.anchor_id)
         .bind(i64::try_from(sequence)?)
         .bind(i16::try_from(event.schema_version())?)
         .bind(event_type)
         .bind(payload)
         .bind(&digest)
         .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        let stored_digest: Option<String> = sqlx::query_scalar(
+            "SELECT event_digest FROM lifecycle_audit_events WHERE anchor_id = $1 AND sequence = $2",
+        )
+        .bind(&self.anchor_id)
+        .bind(i64::try_from(sequence)?)
+        .fetch_one(&mut *tx)
         .await?;
+        if stored_digest.as_deref() != Some(&digest) {
+            anyhow::bail!("conflicting lifecycle event at sequence {sequence}");
+        }
         sqlx::query(
             "INSERT INTO lifecycle_audit_anchors (anchor_id, event_count, export_digest)
-             SELECT $1, COUNT(*), COALESCE(MAX(event_digest), '')
+             SELECT $1, COUNT(*), COALESCE(string_agg(event_digest, '' ORDER BY sequence), '')
              FROM lifecycle_audit_events
              ON CONFLICT (anchor_id) DO UPDATE
              SET event_count = EXCLUDED.event_count, export_digest = EXCLUDED.export_digest",
