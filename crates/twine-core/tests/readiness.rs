@@ -138,6 +138,23 @@ fn readiness_release_decision_is_fail_closed() {
 }
 
 #[test]
+fn readiness_release_decision_requires_separate_approval() {
+    let mut package = package();
+    assert_eq!(
+        ReadinessGate::release_decision(&package, 1_000),
+        Err(ReadinessReason::ApprovalQuorumNotMet)
+    );
+
+    package.set_release_approval(ApprovalRecord {
+        approver_id: "release-reviewer".to_owned(),
+        role: ReadinessRole::SecurityReviewer,
+        package_digest: String::new(),
+        expires_at_epoch_seconds: 1_400,
+    });
+    assert_eq!(ReadinessGate::release_decision(&package, 1_000), Ok(()));
+}
+
+#[test]
 fn readiness_gate_rejects_expired_package() {
     let package = package();
     assert_eq!(
