@@ -29,7 +29,12 @@ fn idempotency_conflicts_preserve_the_client_key() {
         idempotency_key: key.clone(),
     };
 
-    assert_eq!(error, AdapterError::Conflict { idempotency_key: key });
+    assert_eq!(
+        error,
+        AdapterError::Conflict {
+            idempotency_key: key
+        }
+    );
 }
 
 #[test]

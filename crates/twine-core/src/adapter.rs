@@ -140,7 +140,10 @@ impl AdapterError {
     /// Returns true when the error describes a transient condition that a
     /// client may retry, subject to its [`RetryPolicy`].
     pub fn is_retryable(&self) -> bool {
-        matches!(self, AdapterError::RateLimited { .. } | AdapterError::Unavailable)
+        matches!(
+            self,
+            AdapterError::RateLimited { .. } | AdapterError::Unavailable
+        )
     }
 }
 
@@ -379,14 +382,12 @@ mod tests {
                 input_snapshot_digest: "snap-digest".to_owned(),
                 nonce: 1,
                 expires_at_epoch_seconds: u64::MAX,
-                command: crate::contracts::Command::SubmitOrder(
-                    crate::contracts::SubmitOrder {
-                        instrument: "INSTR".to_owned(),
-                        side: crate::contracts::OrderSide::Buy,
-                        quantity: 1,
-                        limit_price_minor: None,
-                    },
-                ),
+                command: crate::contracts::Command::SubmitOrder(crate::contracts::SubmitOrder {
+                    instrument: "INSTR".to_owned(),
+                    side: crate::contracts::OrderSide::Buy,
+                    quantity: 1,
+                    limit_price_minor: None,
+                }),
             },
         };
         assert_eq!(request.retry_policy.max_attempts, 3);
