@@ -137,6 +137,19 @@ fn unavailable_snapshot_fails_explicitly_before_strategy_execution() {
 }
 
 #[test]
+fn malformed_empty_digest_is_not_treated_as_unavailable() {
+    let data = snapshot();
+    let experiment = input(&data);
+    let mut malformed = data.clone();
+    malformed.snapshot_digest.clear();
+
+    assert!(matches!(
+        BacktestRunner::run(&experiment, &malformed, "fixture", &BuyOnFirstBar),
+        Err(BacktestError::StaleSnapshot { .. })
+    ));
+}
+
+#[test]
 fn oversized_snapshot_is_rejected_as_a_resource_limit() {
     let data = DataSnapshot::new(
         "bars-too-large",

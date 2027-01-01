@@ -32,11 +32,11 @@ pub struct DataSnapshot {
 impl DataSnapshot {
     /// Represent a source that could not provide a fixed snapshot.
     ///
-    /// The empty digest is an explicit unavailable-data marker and cannot
-    /// collide with a validated snapshot digest.
-    pub fn unavailable(snapshot_id: impl Into<String>) -> Self {
+    /// Empty identity and digest are the explicit unavailable-data marker and
+    /// cannot collide with a validated snapshot.
+    pub fn unavailable(_snapshot_id: impl Into<String>) -> Self {
         Self {
-            snapshot_id: snapshot_id.into(),
+            snapshot_id: String::new(),
             snapshot_digest: String::new(),
             bars: Vec::new(),
             cadence_seconds: 0,
@@ -292,7 +292,7 @@ impl BacktestRunner {
                 limit: MAX_SNAPSHOT_TEXT_BYTES,
             });
         }
-        if snapshot.snapshot_digest.is_empty() {
+        if snapshot.snapshot_id.is_empty() && snapshot.snapshot_digest.is_empty() {
             return Err(BacktestError::DataUnavailable);
         }
         Self::validate_snapshot(input, snapshot)?;
