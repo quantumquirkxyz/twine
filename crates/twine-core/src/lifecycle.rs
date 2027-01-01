@@ -508,10 +508,7 @@ impl CapabilityLifecycle {
             action_id: action_id.to_owned(),
         });
         state.consumed_actions.insert(action_id.to_owned());
-        *state
-            .exposure_by_account
-            .entry(action_account)
-            .or_insert(0) += 1;
+        *state.exposure_by_account.entry(action_account).or_insert(0) += 1;
         Ok(())
     }
 
@@ -524,8 +521,12 @@ impl CapabilityLifecycle {
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
         let current = state.exposure_by_account.get(account).copied().unwrap_or(0);
-        let new_value = current.checked_add_signed(delta).ok_or(LifecycleReason::InvalidScope)?;
-        state.exposure_by_account.insert(account.to_owned(), new_value);
+        let new_value = current
+            .checked_add_signed(delta)
+            .ok_or(LifecycleReason::InvalidScope)?;
+        state
+            .exposure_by_account
+            .insert(account.to_owned(), new_value);
         Ok(())
     }
 
@@ -594,10 +595,7 @@ impl LifecycleAuditExport {
     /// Validates schema version, event ordering, digest, and (when provided)
     /// the trusted digest retained by the audit store. Returns `Ok(())` only
     /// when all checks pass.
-    pub fn validate(
-        &self,
-        trusted_digest: Option<&str>,
-    ) -> Result<(), LifecycleReason> {
+    pub fn validate(&self, trusted_digest: Option<&str>) -> Result<(), LifecycleReason> {
         if self.events.is_empty() {
             return Err(LifecycleReason::InvalidScope);
         }
@@ -621,7 +619,10 @@ impl LifecycleAuditExport {
 
 impl CapabilityLifecycle {
     /// Exports the current lifecycle event stream as a tamper-evident record.
-    pub fn export_events(&self, export_id: impl Into<String>) -> Result<LifecycleAuditExport, LifecycleReason> {
+    pub fn export_events(
+        &self,
+        export_id: impl Into<String>,
+    ) -> Result<LifecycleAuditExport, LifecycleReason> {
         let events = self.events()?;
         Ok(LifecycleAuditExport::new(export_id, events))
     }
