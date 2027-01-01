@@ -2,13 +2,38 @@
 
 All request and response bodies use JSON unless a report is explicitly requested as CSV.
 
-## Foundation command/event contracts
+## External adapter contract
+
+The versioned adapter boundary uses `ApiVersion { major, minor }` and accepts
+minor versions only within the advertised range for the same major version.
+Requests carry a non-empty `idempotency_key`, an explicit timeout at the
+transport boundary, and a bounded `RetryPolicy`; adapters validate these fields
+and negotiate compatibility before executing a command. Credentials are
+transport-only opaque values and are never serialized or included in audit
+records.
+
+Capabilities are explicit. A capability mismatch is returned as the stable
+`capability_mismatch` wire error, while unsupported versions use
+`unsupported_version`. Other stable wire error codes include `invalid_request`,
+`invalid_retry_policy`, `conflict`, `rate_limited`, and `unavailable`.
+Retryability is part of the error contract: only transient rate-limit and
+availability failures may be retried, and retries preserve the idempotency key.
+Clients record the API version, idempotency key, outcome, HTTP status when an
+HTTP response exists, attempt count, and duration in redacted audit metadata.
+Provider failure audits include an RPC request ID when an RPC request was sent;
+preflight compatibility and capability failures have no RPC request ID.
 
 The `twine-ethereum` reference adapter exposes bounded, read-only Sepolia
 market-data reads as `{ instrument, value_minor, observed_block }`. `value_minor`
 is the validated integer result of an injected contract read at the recorded
 block; the adapter never
 interprets it as an order or submits a transaction.
+Provider failures retain the RPC method, stable failure code, request ID, and
+configured timeout in `FailureAudit`. The adapter reports market-data support
+and explicitly reports `supports_live_funds: false`; there is no signer,
+credential-custody, or transaction-submission path.
+
+## Foundation command/event contracts
 
 The Rust `twine-core::contracts` module defines the versioned control-plane
 envelope used by proposals and downstream decisions. A command includes

@@ -1,0 +1,141 @@
+{
+  "status": "completed",
+  "operationId": "issue-50-20270101",
+  "changes": [
+    "Strengthened the Rust adapter request contract with pre-execution idempotency, retry-policy, and version validation.",
+    "Added a stable capability_mismatch wire error.",
+    "Enriched Ethereum Sepolia failure audits with RPC request ID and configured timeout metadata.",
+    "Hardened the Python external client against invalid request identity and retry bounds and recorded retry attempts.",
+    "Added contract and failure-path tests and documented the adapter boundary."
+  ],
+  "payload": {
+    "operationId": "issue-50-20270101",
+    "fixedPoint": {
+      "commit": "2b132bf6bbf3228186146c051a98414f25b25e3e",
+      "ref": "feat/issue-50-connectivity-adapter-contracts",
+      "sourceRef": "origin/main",
+      "sourceDigest": "git:c49e40108d7ea1a514d3ab2b244d57d98fefc3cc"
+    },
+    "changedFiles": [
+      {
+        "path": "crates/twine-core/src/adapter.rs",
+        "beforeDigest": "sha256:02a1a62f9c4cfe93dee3ab1a41dc64e0df92fa56c4cfc8b6e8a0aca4c18e21b5",
+        "afterDigest": "sha256:0be6cf41a42cb58f92b8014d0b7a7b503837f7526ba45cd4610208af36065f69"
+      },
+      {
+        "path": "crates/twine-ethereum/src/lib.rs",
+        "beforeDigest": "sha256:1b60b55009e574235b6a061427918c8a67882fef254eddf2a20f94dd387352db",
+        "afterDigest": "sha256:1ab78924ebf4e7369adc879638730455ebbe2bf948a3f118450fc47ca0855ebb"
+      },
+      {
+        "path": "examples/python_client/src/twine_external_client/client.py",
+        "beforeDigest": "sha256:27b5b1091618dd31b953fe138fd0eac00b99ef324a55a088852216f32366f2b5",
+        "afterDigest": "sha256:6e697f6312b0ad44da9ee66f982de64b7cbde6897585c2845e7591f4805ee08e"
+      },
+      {
+        "path": "examples/python_client/tests/test_client.py",
+        "beforeDigest": "sha256:98531e4245ece0ddf31076d254549537689788b4dd4e484fd05cf0d3029289ad",
+        "afterDigest": "sha256:e82afb690a158128f9e197a6d34a8d5ebb89a7987c348bb3f9572a804bb12f35"
+      },
+      {
+        "path": "docs/API.md",
+        "beforeDigest": "sha256:8c3146543ce6c113246d87a00720b491d9ee7c92119ffce0439b2b10124177e8",
+        "afterDigest": "sha256:6907ee642be50e525d27844d44384a7a38bcc1231a078a2c552589d00c9bab3a"
+      }
+    ],
+    "commandProvenance": [
+      {
+        "argv": ["cargo", "fmt", "--all", "--", "--check"],
+        "cwd": "/home/quantumquirkxyz/twine",
+        "resolvedExecutable": "cargo",
+        "version": "cargo 1.101.0",
+        "exitStatus": 0,
+        "outputDigest": "not-retained",
+        "timestamp": "2027-01-01"
+      },
+      {
+        "argv": ["cargo", "test", "--workspace", "--all-targets", "--locked"],
+        "cwd": "/home/quantumquirkxyz/twine",
+        "resolvedExecutable": "cargo",
+        "version": "cargo 1.101.0",
+        "environment": "disposable PostgreSQL 16 at 127.0.0.1:55432",
+        "exitStatus": 0,
+        "outputDigest": "not-retained",
+        "timestamp": "2027-01-01"
+      },
+      {
+        "argv": ["python3", "-m", "unittest", "discover", "-s", "examples/python_client/tests", "-v"],
+        "cwd": "/home/quantumquirkxyz/twine",
+        "resolvedExecutable": "python3",
+        "version": "Python 3.14.4",
+        "environment": "PYTHONPATH=examples/python_client/src",
+        "exitStatus": 0,
+        "outputDigest": "not-retained",
+        "timestamp": "2027-01-01"
+      },
+      {
+        "argv": ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "clippy::correctness", "-D", "clippy::suspicious", "-A", "clippy::pedantic"],
+        "cwd": "/home/quantumquirkxyz/twine",
+        "resolvedExecutable": "cargo",
+        "version": "cargo 1.101.0",
+        "exitStatus": 0,
+        "outputDigest": "not-retained",
+        "timestamp": "2027-01-01"
+      },
+      {
+        "argv": ["scripts/verify-paper-isolation.sh"],
+        "cwd": "/home/quantumquirkxyz/twine",
+        "resolvedExecutable": "scripts/verify-paper-isolation.sh",
+        "version": "repository script",
+        "environment": "digest-pinned Alpine image; fixture trusted audit digest",
+        "exitStatus": 0,
+        "outputDigest": "not-retained",
+        "timestamp": "2027-01-01"
+      }
+    ]
+  },
+  "validation": {
+    "acceptanceCriteriaMet": true,
+    "commands": [
+      "cargo fmt --all -- --check",
+      "cargo test --workspace --all-targets --locked",
+      "cargo test --manifest-path programs/Cargo.toml --workspace --locked",
+      "cargo test --manifest-path examples/banking_system/Cargo.toml",
+      "cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic",
+      "PYTHONPATH=examples/python_client/src python3 -m unittest discover -s examples/python_client/tests -v",
+      "npm run build (apps/twine-web)",
+      "scripts/verify-paper-isolation.sh"
+    ],
+    "skipped": [
+      "Live Ethereum Sepolia RPC: intentionally skipped; injected transport keeps contract tests deterministic and network-independent.",
+      "Mutation testing: no repository mutation runner is configured."
+    ],
+    "coverage": {
+      "denominator": "focused adapter, client, workspace, and isolation test suites",
+      "result": "all executed tests passed; no numeric coverage tool configured"
+    },
+    "mutationEvidence": "unavailable: no mutation runner configured",
+    "securityEvidence": "credentials remain transport-only and redacted; no signer, private-key, transaction, or live-funds path added; paper isolation passed",
+    "performanceEvidence": "not measured; this change adds bounded validation and audit metadata only",
+    "notes": "Pre-existing untracked build artifacts were not modified or included."
+  },
+  "qualityGateResults": {
+    "gateIde": "pass",
+    "gatePreCommit": "pass",
+    "gateCi": "pass"
+  },
+  "commitSha": "2b132bf6bbf3228186146c051a98414f25b25e3e",
+  "branch": "feat/issue-50-connectivity-adapter-contracts",
+  "nextConsumer": "publish-open-pr",
+  "blockedBy": [],
+  "riskRemaining": "Clippy and existing workspace builds retain pre-existing warnings; no live provider call was made.",
+  "independentVerifier": {
+    "identity": "repository CI-equivalent command suite",
+    "result": "pass",
+    "fixedPoint": "2b132bf6bbf3228186146c051a98414f25b25e3e"
+  },
+  "approvals": {
+    "scope": "user-requested issue #50 implementation",
+    "publication": "not requested; handoff only"
+  }
+}

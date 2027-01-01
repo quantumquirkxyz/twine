@@ -24,6 +24,10 @@ types. Its capability report explicitly sets `supports_live_funds` to false.
 The `examples/python_client` package is the external HTTP/JSON client reference.
 It preserves API version and idempotency identity, applies a caller timeout,
 maps wire failures to safe typed errors, and records redacted audit entries.
+Read requests negotiate the supported major/minor API range and the
+`market_data` capability before any RPC call. Unsupported versions and
+capabilities fail closed. Every provider or response-shape failure records the
+RPC method, stable failure code, request ID, and timeout in `FailureAudit`.
 
 ## Consequences
 

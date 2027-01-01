@@ -16,6 +16,10 @@ output digest. It never submits venue commands or grants live-funds authority.
 Twine is an open-source, Rust-first runtime and control plane for building,
 testing, and deploying auditable AI-assisted trading systems.
 
+Adapter integrations negotiate version and capability contracts before
+execution, retain bounded failure-audit metadata, and keep live-funds authority
+out of the external client boundary.
+
 The current Solana inventory application is Twine's first domain vertical and
 reference implementation for authoritative state, event indexing, policy
 enforcement, and auditability. Solana is the first adapter and reference
