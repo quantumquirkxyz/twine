@@ -224,8 +224,10 @@ impl<T> EthereumSepoliaAdapter<T> {
             self.record_failure("eth_chainId", "invalid_quantity");
             error
         })?;
-        let chain_id =
-            u64::try_from(chain_id).map_err(|_| AdapterError::InvalidHex(chain_id.to_string()))?;
+        let chain_id = u64::try_from(chain_id).map_err(|_| {
+            self.record_failure("eth_chainId", "quantity_overflow");
+            AdapterError::InvalidHex(chain_id.to_string())
+        })?;
         if chain_id != SEPOLIA_CHAIN_ID {
             self.record_failure("eth_chainId", "wrong_chain");
             return Err(AdapterError::WrongChain {
@@ -246,7 +248,10 @@ impl<T> EthereumSepoliaAdapter<T> {
                 self.record_failure("eth_blockNumber", "invalid_quantity");
                 error
             })?;
-        u64::try_from(block_number).map_err(|_| AdapterError::InvalidHex(block_number.to_string()))
+        u64::try_from(block_number).map_err(|_| {
+            self.record_failure("eth_blockNumber", "quantity_overflow");
+            AdapterError::InvalidHex(block_number.to_string())
+        })
     }
 
     pub fn native_balance(&mut self, address: &str) -> Result<u128, AdapterError>
@@ -300,6 +305,7 @@ impl<T> EthereumSepoliaAdapter<T> {
             ],
         )?;
         let value = result.as_str().map(str::to_owned).ok_or_else(|| {
+            self.record_failure("eth_call", "invalid_result_shape");
             AdapterError::MalformedResponse("eth_call result must be a string".to_owned())
         })?;
         validate_hex_data(&value, "market-data value").map_err(|error| {
@@ -362,6 +368,7 @@ impl<T> EthereumSepoliaAdapter<T> {
         let value = self.contract_call_at(address, data, &block_tag)?;
         let value_minor =
             u128::from_str_radix(value.trim_start_matches("0x"), 16).map_err(|_| {
+                self.record_failure("eth_call", "invalid_market_data_quantity");
                 AdapterError::MalformedResponse("market-data value is not numeric".to_owned())
             })?;
         Ok(MarketData {
@@ -624,5 +631,55 @@ mod tests {
             }
         );
         assert!(adapter.last_failure_audit().is_none());
+    }
+
+    #[test]
+    fn malformed_result_shape_is_audited() {
+        let mut adapter = EthereumSepoliaAdapter::new(
+            FixtureTransport::new(&[
+                r#"{"jsonrpc":"2.0","id":1,"result":"0xaa36a7"}"#,
+                r#"{"jsonrpc":"2.0","id":2,"result":"0xaa36a7"}"#,
+                r#"{"jsonrpc":"2.0","id":3,"result":"0x10"}"#,
+                r#"{"jsonrpc":"2.0","id":4,"result":17}"#,
+            ]),
+            500,
+        );
+
+        let error = adapter
+            .read_market_data("ETH/USD", "0x1234", "0xab")
+            .expect_err("non-string results must fail");
+
+        assert!(matches!(error, AdapterError::MalformedResponse(_)));
+        assert_eq!(
+            adapter
+                .last_failure_audit()
+                .map(|audit| audit.code.as_str()),
+            Some("invalid_result_shape")
+        );
+    }
+
+    #[test]
+    fn numeric_overflow_is_audited() {
+        let mut adapter = EthereumSepoliaAdapter::new(
+            FixtureTransport::new(&[
+                r#"{"jsonrpc":"2.0","id":1,"result":"0xaa36a7"}"#,
+                r#"{"jsonrpc":"2.0","id":2,"result":"0xaa36a7"}"#,
+                r#"{"jsonrpc":"2.0","id":3,"result":"0x10"}"#,
+                r#"{"jsonrpc":"2.0","id":4,"result":"0xffffffffffffffffffffffffffffffff00"}"#,
+            ]),
+            500,
+        );
+
+        let error = adapter
+            .read_market_data("ETH/USD", "0x1234", "0xab")
+            .expect_err("values above u128 must fail");
+
+        assert!(matches!(error, AdapterError::MalformedResponse(_)));
+        assert_eq!(
+            adapter
+                .last_failure_audit()
+                .map(|audit| audit.code.as_str()),
+            Some("invalid_market_data_quantity")
+        );
     }
 }
