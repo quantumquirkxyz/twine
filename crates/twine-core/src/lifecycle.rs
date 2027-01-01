@@ -530,6 +530,55 @@ impl CapabilityLifecycle {
         loss_minor: Option<u64>,
         data_age_seconds: Option<u64>,
     ) -> Result<(), LifecycleReason> {
+        self.authorize_internal(
+            action_id,
+            action_id,
+            grant_id,
+            now,
+            slippage_basis_points,
+            leverage_ratio_basis_points,
+            loss_minor,
+            data_age_seconds,
+        )
+    }
+
+    pub fn authorize_attempt(
+        &self,
+        action_id: &str,
+        attempt_id: &str,
+        grant_id: &str,
+        now: u64,
+        slippage_basis_points: Option<u64>,
+        leverage_ratio_basis_points: Option<u64>,
+        loss_minor: Option<u64>,
+        data_age_seconds: Option<u64>,
+    ) -> Result<(), LifecycleReason> {
+        if !lifecycle_id_bounded(attempt_id) {
+            return Err(LifecycleReason::InvalidScope);
+        }
+        self.authorize_internal(
+            action_id,
+            &format!("{action_id}:{attempt_id}"),
+            grant_id,
+            now,
+            slippage_basis_points,
+            leverage_ratio_basis_points,
+            loss_minor,
+            data_age_seconds,
+        )
+    }
+
+    fn authorize_internal(
+        &self,
+        action_id: &str,
+        replay_key: &str,
+        grant_id: &str,
+        now: u64,
+        slippage_basis_points: Option<u64>,
+        leverage_ratio_basis_points: Option<u64>,
+        loss_minor: Option<u64>,
+        data_age_seconds: Option<u64>,
+    ) -> Result<(), LifecycleReason> {
         if !lifecycle_id_bounded(action_id) || !lifecycle_id_bounded(grant_id) {
             return Err(LifecycleReason::InvalidScope);
         }
@@ -542,7 +591,7 @@ impl CapabilityLifecycle {
             .get(action_id)
             .ok_or(LifecycleReason::UnknownAction)?;
         let action_account = action.scope.account.clone();
-        if action.max_concurrent_actions <= 1 && state.consumed_actions.contains(action_id) {
+        if state.consumed_actions.contains(replay_key) {
             return Self::reject(&mut state, action_id, LifecycleReason::ActionConsumed);
         }
         let active_count = state.active_actions.get(action_id).copied().unwrap_or(0);
@@ -615,7 +664,7 @@ impl CapabilityLifecycle {
             sequence,
             action_id: action_id.to_owned(),
         });
-        state.consumed_actions.insert(action_id.to_owned());
+        state.consumed_actions.insert(replay_key.to_owned());
         let active = state
             .active_actions
             .entry(action_id.to_owned())

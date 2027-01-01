@@ -73,7 +73,16 @@ fn scoped_lifecycle_requires_approval_and_records_reasoned_rejection() {
         .unwrap();
 
     assert_eq!(
-        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
+        lifecycle.authorize_attempt(
+            "action-1",
+            "attempt-1",
+            "grant-1",
+            1_000,
+            None,
+            None,
+            None,
+            None
+        ),
         Err(LifecycleReason::IndependentReviewRequired)
     );
     lifecycle
@@ -327,7 +336,16 @@ fn exposure_at_limit_is_denied() {
     // Fill exposure to the limit.
     lifecycle.update_exposure("paper-account", 10_000).unwrap();
     assert_eq!(
-        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
+        lifecycle.authorize_attempt(
+            "action-1",
+            "attempt-1",
+            "grant-1",
+            1_000,
+            None,
+            None,
+            None,
+            None
+        ),
         Err(LifecycleReason::ExposureDenied)
     );
 }
@@ -367,15 +385,42 @@ fn concurrent_authorizations_use_the_configured_action_limit() {
     lifecycle.register_action(configured).unwrap();
 
     assert_eq!(
-        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
+        lifecycle.authorize_attempt(
+            "action-1",
+            "attempt-1",
+            "grant-1",
+            1_000,
+            None,
+            None,
+            None,
+            None
+        ),
         Ok(())
     );
     assert_eq!(
-        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
+        lifecycle.authorize_attempt(
+            "action-1",
+            "attempt-2",
+            "grant-1",
+            1_000,
+            None,
+            None,
+            None,
+            None
+        ),
         Ok(())
     );
     assert_eq!(
-        lifecycle.authorize("action-1", "grant-1", 1_000, None, None, None, None),
+        lifecycle.authorize_attempt(
+            "action-1",
+            "attempt-3",
+            "grant-1",
+            1_000,
+            None,
+            None,
+            None,
+            None
+        ),
         Err(LifecycleReason::ExposureDenied)
     );
 }
