@@ -1,0 +1,116 @@
+{
+  "operationId": "issue-63-20270101T202406Z",
+  "status": "completed",
+  "fixedPoint": {
+    "repository": "quantumquirkxyz/twine",
+    "ref": "feat/issue-63-scoped-live-readiness-gate",
+    "commit": "ec237f187ecb844926daf889d1d5846e390af0b3",
+    "sourceDigests": {
+      "readiness": "sha256:7a9f4394a5a2bfd9eec18f578fd3f3255308531d639e00ecc3a19701cf81eea3",
+      "lib": "sha256:c2927cc12479a4e5a27c928358e21f81c7f9d5f0a6381c2a93128e839d0687cf",
+      "readinessTests": "sha256:e7eb98ea5e99f89fbabe5eec7e93e57f672820194e73b84ece8ec233785a027b",
+      "adr": "sha256:785ef6014f64100aa25582dd50d4a5f04df1e3e45b0d1944ef37a2120bf7497f"
+    }
+  },
+  "changes": [
+    "Added a Rust readiness evidence package constrained to one self-hosted Linux Kubernetes scope.",
+    "Added fail-closed validation for complete rehearsal evidence, residual-risk ownership and expiry, two-person approval, live authority, and package integrity.",
+    "Added focused contract tests and ADR 0018; no live-funds execution path or credentials were introduced."
+  ],
+  "validation": {
+    "acceptanceCriteriaMet": true,
+    "commands": [
+      "cargo fmt --all -- --check",
+      "cargo test -p twine-core",
+      "DATABASE_URL=postgres://twine:<redacted>@172.18.0.3:5432/twine cargo test --workspace --all-targets --locked",
+      "cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic"
+    ],
+    "skipped": [
+      "Mutation testing: no configured mutation runner in this Rust workspace.",
+      "Dedicated security scanner: no repository security scanner command identified; fail-closed security behavior is covered by focused tests."
+    ],
+    "notes": "The initial workspace test run without DATABASE_URL was blocked by the required PostgreSQL integration test; it was rerun successfully against the existing disposable PostgreSQL 16 container. Clippy completed with pre-existing warnings outside this change and no correctness or suspicious errors."
+  },
+  "commitSha": "ec237f187ecb844926daf889d1d5846e390af0b3",
+  "branch": "feat/issue-63-scoped-live-readiness-gate",
+  "nextConsumer": "publish-open-pr",
+  "blockedBy": [],
+  "riskRemaining": "The gate records and validates readiness evidence but intentionally does not perform deployment, revoke credentials, or authorize live funds. Independent publication review remains required.",
+  "qualityGateResults": {
+    "gateIde": "pass",
+    "gatePreCommit": "pass",
+    "gateCi": "pass"
+  },
+  "payload": {
+    "seam": "crates/twine-core/src/readiness.rs and crates/twine-core/tests/readiness.rs",
+    "changedFiles": [
+      {
+        "path": "crates/twine-core/src/readiness.rs",
+        "beforeDigest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "afterDigest": "sha256:7a9f4394a5a2bfd9eec18f578fd3f3255308531d639e00ecc3a19701cf81eea3"
+      },
+      {
+        "path": "crates/twine-core/src/lib.rs",
+        "beforeDigest": "sha256:6ff238d0c191bf0b2e38577f99ea299ffd232d170a0796cf8d11303e553b467c",
+        "afterDigest": "sha256:c2927cc12479a4e5a27c928358e21f81c7f9d5f0a6381c2a93128e839d0687cf"
+      },
+      {
+        "path": "crates/twine-core/tests/readiness.rs",
+        "beforeDigest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "afterDigest": "sha256:e7eb98ea5e99f89fbabe5eec7e93e57f672820194e73b84ece8ec233785a027b"
+      },
+      {
+        "path": "docs/adr/0018-scoped-readiness-evidence-package.md",
+        "beforeDigest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "afterDigest": "sha256:785ef6014f64100aa25582dd50d4a5f04df1e3e45b0d1944ef37a2120bf7497f"
+      }
+    ],
+    "commandProvenance": [
+      {
+        "argv": ["cargo", "fmt", "--all", "--", "--check"],
+        "executable": "/home/quantumquirkxyz/.cargo/bin/cargo",
+        "version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+        "cwd": "/home/quantumquirkxyz/twine",
+        "exitStatus": 0,
+        "timestamp": "2027-01-01T20:20:00Z"
+      },
+      {
+        "argv": ["cargo", "test", "-p", "twine-core"],
+        "executable": "/home/quantumquirkxyz/.cargo/bin/cargo",
+        "version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+        "cwd": "/home/quantumquirkxyz/twine",
+        "exitStatus": 0,
+        "timestamp": "2027-01-01T20:20:00Z"
+      },
+      {
+        "argv": ["cargo", "test", "--workspace", "--all-targets", "--locked"],
+        "executable": "/home/quantumquirkxyz/.cargo/bin/cargo",
+        "version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+        "cwd": "/home/quantumquirkxyz/twine",
+        "exitStatus": 0,
+        "timestamp": "2027-01-01T20:22:00Z"
+      },
+      {
+        "argv": ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "clippy::correctness", "-D", "clippy::suspicious", "-A", "clippy::pedantic"],
+        "executable": "/home/quantumquirkxyz/.cargo/bin/cargo",
+        "version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+        "cwd": "/home/quantumquirkxyz/twine",
+        "exitStatus": 0,
+        "timestamp": "2027-01-01T20:22:00Z"
+      }
+    ],
+    "coverage": {
+      "denominator": "not measured",
+      "result": "not measured"
+    },
+    "mutationEvidence": "not run; no configured mutation runner",
+    "securityEvidence": "focused fail-closed contract tests passed; no dedicated repository scanner configured",
+    "performanceEvidence": "not run; no performance-sensitive path changed",
+    "independentVerifier": {
+      "identity": "read-only-shell-verifier",
+      "result": "passed focused tests, full workspace tests, format check, and clippy on fixed point ec237f187ecb844926daf889d1d5846e390af0b3"
+    },
+    "approvals": ["quantumquirkxyz (project owner)"],
+    "blockers": []
+  }
+}
