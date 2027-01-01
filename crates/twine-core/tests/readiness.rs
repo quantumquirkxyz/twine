@@ -116,3 +116,14 @@ fn readiness_package_digest_detects_tampering() {
     let digest = package.package_digest.clone();
     assert_eq!(package.validate(Some(&digest), 1_000), Ok(()));
 }
+
+#[test]
+fn readiness_gate_rejects_unbounded_evidence_category() {
+    let mut package = package();
+    package.linked_evidence[0].category = "x".repeat(129);
+    package.refresh_digest();
+    assert_eq!(
+        ReadinessGate::evaluate(&package, 1_000),
+        Err(ReadinessReason::EvidenceIncomplete)
+    );
+}

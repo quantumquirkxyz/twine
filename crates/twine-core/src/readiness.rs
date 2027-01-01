@@ -278,7 +278,8 @@ impl ReadinessGate {
 fn has_required_evidence(package: &ReadinessEvidencePackage) -> bool {
     REQUIRED_EVIDENCE.iter().all(|category| {
         package.linked_evidence.iter().any(|record| {
-            record.category == *category
+            bounded(&record.category)
+                && record.category == *category
                 && bounded(&record.evidence_id)
                 && bounded(&record.artifact_digest)
                 && bounded(&record.source)
