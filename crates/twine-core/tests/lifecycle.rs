@@ -74,6 +74,12 @@ fn scoped_lifecycle_requires_approval_and_records_reasoned_rejection() {
     lifecycle
         .register_trusted_operator("root", "operator-1")
         .unwrap();
+    lifecycle
+        .register_trusted_role("operator-a", "trader")
+        .unwrap();
+    lifecycle
+        .register_trusted_role("operator-b", "trader")
+        .unwrap();
 
     assert_eq!(
         lifecycle.authorize_attempt(

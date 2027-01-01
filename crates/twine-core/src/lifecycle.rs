@@ -217,6 +217,7 @@ struct LifecycleState {
     active_actions: BTreeMap<String, u64>,
     kill_switches: BTreeSet<String>,
     trusted_roles: BTreeSet<String>,
+    role_operators: BTreeMap<String, BTreeSet<String>>,
     trusted_operators: BTreeSet<String>,
     exposure_by_account: BTreeMap<String, u64>,
     events: Vec<LifecycleEvent>,
@@ -473,6 +474,11 @@ impl CapabilityLifecycle {
             return Err(LifecycleReason::OperatorNotTrusted);
         }
         state.trusted_roles.insert(role.to_owned());
+        state
+            .role_operators
+            .entry(role.to_owned())
+            .or_default()
+            .insert(operator.to_owned());
         Ok(())
     }
 
@@ -521,6 +527,13 @@ impl CapabilityLifecycle {
         }
         if !state.trusted_operators.contains(&approval.approver_id) {
             return Err(LifecycleReason::OperatorNotTrusted);
+        }
+        if !state
+            .role_operators
+            .get(&approval.role)
+            .is_some_and(|operators| operators.contains(&approval.approver_id))
+        {
+            return Err(LifecycleReason::ApprovalRoleDenied);
         }
         let action = state
             .actions
@@ -715,6 +728,7 @@ impl CapabilityLifecycle {
         {
             return Self::reject(&mut state, action_id, reason);
         }
+        let sequence = Self::next_sequence(&mut state)?;
         let next_active = state
             .active_actions
             .get(action_id)
@@ -725,7 +739,6 @@ impl CapabilityLifecycle {
         state
             .active_actions
             .insert(action_id.to_owned(), next_active);
-        let sequence = Self::next_sequence(&mut state)?;
         state.events.push(LifecycleEvent::ActionAuthorized {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
