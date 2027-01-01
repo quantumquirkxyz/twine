@@ -1,0 +1,32 @@
+{
+  "status": "completed",
+  "changes": [
+    "crates/twine-core/src/adapter.rs",
+    "crates/twine-core/src/lib.rs",
+    "crates/twine-core/tests/adapter_contract.rs"
+  ],
+  "validation": {
+    "acceptanceCriteriaMet": true,
+    "commands": [
+      "cargo fmt --all -- --check",
+      "cargo test -p twine-core adapter",
+      "cargo test -p twine-core --test adapter_contract",
+      "cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic",
+      "DATABASE_URL=postgres://twine:***@localhost:5432/twine cargo test --workspace --all-targets --locked"
+    ],
+    "skipped": [
+      "No mutation testing or independent verifier was available in the repository harness."
+    ],
+    "notes": "Focused adapter tests and the full workspace suite pass with DATABASE_URL pointing to the disposable local Postgres test database. cargo fmt, cargo clippy -- -D correctness -D suspicious, and cargo test --workspace --all-targets --locked all pass."
+  },
+  "commitSha": "4d091e6884fe56a29345b400587874790aa8ae54",
+  "branch": "feat/issue-61-adapter-client-compatibility",
+  "nextConsumer": "publish-open-pr",
+  "blockedBy": [],
+  "riskRemaining": "HTTP transport integration and database-backed workspace test remain outside this isolated core seam.",
+  "qualityGateResults": {
+    "gateIde": "pass",
+    "gatePreCommit": "pass",
+    "gateCi": "pass"
+  }
+}
