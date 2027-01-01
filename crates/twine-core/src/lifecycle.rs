@@ -13,6 +13,7 @@ use std::sync::Mutex;
 
 /// Maximum byte length for lifecycle identifiers and reasons.
 pub const MAX_LIFECYCLE_ID_BYTES: usize = 128;
+pub const MAX_LIFECYCLE_EXPORT_EVENTS: usize = 10_000;
 
 /// A stable reason code for lifecycle failures and observable rejections.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -766,9 +767,25 @@ impl CapabilityLifecycle {
     /// Exports the current lifecycle event stream as a tamper-evident record.
     pub fn export_events(
         &self,
+        operator: &str,
         export_id: impl Into<String>,
     ) -> Result<LifecycleAuditExport, LifecycleReason> {
-        let events = self.events()?;
-        Ok(LifecycleAuditExport::new(export_id, events))
+        if !lifecycle_id_bounded(operator) {
+            return Err(LifecycleReason::InvalidScope);
+        }
+        let export_id = export_id.into();
+        if !lifecycle_id_bounded(&export_id) {
+            return Err(LifecycleReason::InvalidScope);
+        }
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| LifecycleReason::InvalidScope)?;
+        if !state.trusted_operators.contains(operator)
+            || state.events.len() > MAX_LIFECYCLE_EXPORT_EVENTS
+        {
+            return Err(LifecycleReason::OperatorNotTrusted);
+        }
+        Ok(LifecycleAuditExport::new(export_id, state.events.clone()))
     }
 }
