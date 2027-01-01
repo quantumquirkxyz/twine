@@ -146,14 +146,12 @@ mod tests {
         )
         .execute(&pool)
         .await?;
-        sqlx::query("SET ROLE twine_audit_unprivileged")
-            .execute(&pool)
-            .await?;
-        let direct = sqlx::query("SELECT COUNT(*) FROM lifecycle_audit_events")
-            .execute(&pool)
-            .await;
-        assert!(direct.is_err(), "direct table access must fail closed");
-        sqlx::query("RESET ROLE").execute(&pool).await?;
+        let has_direct_access: bool = sqlx::query_scalar(
+            "SELECT has_table_privilege('twine_audit_unprivileged', 'lifecycle_audit_events', 'SELECT')",
+        )
+        .fetch_one(&pool)
+        .await?;
+        assert!(!has_direct_access, "direct table access must fail closed");
         let exported: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM export_lifecycle_audit($1)")
             .bind(adapter.anchor_id.clone())
             .fetch_one(&pool)
