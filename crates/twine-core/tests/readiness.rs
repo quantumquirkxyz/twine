@@ -49,6 +49,7 @@ fn package() -> ReadinessEvidencePackage {
             expires_at_epoch_seconds: 1_400,
         },
     ];
+    package.refresh_digest();
     package
 }
 
@@ -78,25 +79,25 @@ fn readiness_gate_requires_scoped_evidence_and_two_person_quorum() {
 
 #[test]
 fn readiness_gate_fails_closed_for_incomplete_or_live_scopes() {
-    let mut package = package();
-    package.evidence.emergency_shutdown = false;
+    let mut incomplete = package();
+    incomplete.evidence.emergency_shutdown = false;
     assert_eq!(
-        ReadinessGate::evaluate(&package, 1_000),
+        ReadinessGate::evaluate(&incomplete, 1_000),
         Err(ReadinessReason::EvidenceIncomplete)
     );
 
-    let mut package = package();
-    package.scope.live_enabled = true;
+    let mut live_scope = package();
+    live_scope.scope.live_enabled = true;
     assert_eq!(
-        ReadinessGate::evaluate(&package, 1_000),
+        ReadinessGate::evaluate(&live_scope, 1_000),
         Err(ReadinessReason::LiveAuthorityDenied)
     );
 }
 
 #[test]
 fn readiness_gate_rejects_expired_risk_and_duplicate_approvers() {
-    let mut package = package();
-    package.approvals = vec![
+    let mut duplicate_approver = package();
+    duplicate_approver.approvals = vec![
         ApprovalRecord {
             approver_id: "owner".to_owned(),
             role: "project_owner".to_owned(),
@@ -109,26 +110,14 @@ fn readiness_gate_rejects_expired_risk_and_duplicate_approvers() {
         },
     ];
     assert_eq!(
-        ReadinessGate::evaluate(&package, 1_000),
+        ReadinessGate::evaluate(&duplicate_approver, 1_000),
         Err(ReadinessReason::IndependentReviewRequired)
     );
 
-    let mut package = package();
-    package.residual_risks[0].expires_at_epoch_seconds = 1_500;
-    package.approvals = vec![
-        ApprovalRecord {
-            approver_id: "owner".to_owned(),
-            role: "project_owner".to_owned(),
-            expires_at_epoch_seconds: 1_400,
-        },
-        ApprovalRecord {
-            approver_id: "security".to_owned(),
-            role: "security_reviewer".to_owned(),
-            expires_at_epoch_seconds: 1_400,
-        },
-    ];
+    let mut expired_risk = package();
+    expired_risk.residual_risks[0].expires_at_epoch_seconds = 1_300;
     assert_eq!(
-        ReadinessGate::evaluate(&package, 1_600),
+        ReadinessGate::evaluate(&expired_risk, 1_400),
         Err(ReadinessReason::ResidualRiskExpired)
     );
 }
