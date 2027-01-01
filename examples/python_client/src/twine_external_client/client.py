@@ -154,6 +154,8 @@ class TwineClient:
                     status, raw_response = self._transport.post(
                         SUBMIT_PATH, body, headers, self._timeout_seconds
                     )
+                    if len(raw_response) > MAX_RESPONSE_BYTES:
+                        raise ClientError("response_too_large", "HTTP response exceeds size limit")
                     if status in {429, 503} and attempt + 1 < attempts:
                         self._raise_wire_error(status, self._decode_json(raw_response))
                     break
