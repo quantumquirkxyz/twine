@@ -29,11 +29,11 @@
     "gatePreCommit": "pass",
     "gateCi": "fail"
   },
-  "commitSha": "1a3c865201ea7273b7386310e1d1b43e6fa64e58",
+  "commitSha": "24850bc",
   "branch": "feat/issue-49-operations-risk-authorization-observability",
   "blockedBy": [
     "The existing lifecycle implementation still delegates durable persistence, redaction, and production audit-store retention to consumers.",
-    "Workspace shared-state test requires an environment variable not present locally."
+    "Local workspace integration tests require DATABASE_URL; CI must provide a disposable PostgreSQL database."
   ],
   "riskRemaining": "Issue #49's broader audit-store responsibilities (durable retention and redaction) are not implemented in twine-core; this branch only closes the concrete retention-boundary observability gap.",
   "nextConsumer": "review-pr",
