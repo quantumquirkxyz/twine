@@ -223,9 +223,14 @@ fn lifecycle_id_bounded(value: &str) -> bool {
 
 impl CapabilityLifecycle {
     pub fn new(root_operator: impl Into<String>) -> Self {
+        let root_operator = root_operator.into();
         Self {
             state: Mutex::new(LifecycleState::default()),
-            root_operator: root_operator.into(),
+            root_operator: if lifecycle_id_bounded(&root_operator) {
+                root_operator
+            } else {
+                String::new()
+            },
         }
     }
     fn next_sequence(state: &mut LifecycleState) -> Result<u64, LifecycleReason> {
@@ -344,7 +349,7 @@ impl CapabilityLifecycle {
             .state
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
-        if !state.trusted_operators.contains(operator) {
+        if operator != self.root_operator && !state.trusted_operators.contains(operator) {
             return Err(LifecycleReason::InvalidScope);
         }
         let grant = state
@@ -513,7 +518,7 @@ impl CapabilityLifecycle {
             .state
             .lock()
             .map_err(|_| LifecycleReason::InvalidScope)?;
-        if !state.trusted_operators.contains(operator) {
+        if operator != self.root_operator && !state.trusted_operators.contains(operator) {
             return Err(LifecycleReason::InvalidScope);
         }
         state.kill_switches.insert(switch_id.clone());
