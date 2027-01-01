@@ -1,0 +1,33 @@
+{
+  "status": "partial",
+  "changes": [
+    "Added LifecycleAuditStore with ordered append, snapshot/replay validation, export authorization, retention bounds, and redaction at the export boundary.",
+    "Added PostgreSQL lifecycle audit event and trusted-anchor tables with PUBLIC access revoked.",
+    "Added unit evidence for restart/replay ordering, redaction, unauthorized export, and retention/order failures."
+  ],
+  "validation": {
+    "acceptanceCriteriaMet": false,
+    "commands": [
+      "cargo fmt --all",
+      "cargo test -p twine-core",
+      "cargo test --workspace --all-targets --locked"
+    ],
+    "skipped": [
+      "PostgreSQL integration evidence was not runnable because DATABASE_URL was unset; the workspace command failed in apps/twine-api/tests/shared_state.rs."
+    ],
+    "notes": "twine-core tests passed (46 unit tests plus integration suites). Full workspace validation is partial because the disposable PostgreSQL test database was not available."
+  },
+  "commitSha": "e042c40ea74f2c13effa1e27e4ef008aa4d04c55",
+  "branch": "feat/issue-78-durable-audit-persistence",
+  "nextConsumer": "publish-open-pr",
+  "blockedBy": [
+    "Run PostgreSQL-backed integration tests with DATABASE_URL pointing to a disposable PostgreSQL 16 instance.",
+    "Run gate-ci in GitHub Actions before publication."
+  ],
+  "riskRemaining": "The core store is durable through validated snapshots, while PostgreSQL schema persistence is present but not yet exercised end-to-end in this environment.",
+  "qualityGateResults": {
+    "gateIde": "pass",
+    "gatePreCommit": "pass",
+    "gateCi": "fail"
+  }
+}

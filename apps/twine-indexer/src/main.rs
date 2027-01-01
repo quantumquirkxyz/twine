@@ -20,6 +20,7 @@ use std::{
 };
 use tokio::time::sleep;
 use tracing::{error, info, warn};
+mod audit_store;
 
 const PAGE_SIZE: usize = 1_000;
 const DEFAULT_MAX_SIGNATURES_PER_CYCLE: usize = 1_000;
