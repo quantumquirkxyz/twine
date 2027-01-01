@@ -122,6 +122,34 @@ pub struct AdapterRequest {
     pub command: CommandEnvelope,
 }
 
+impl AdapterRequest {
+    pub fn validate(&self, supported: VersionRange) -> Result<(), AdapterError> {
+        if self.idempotency_key.0.trim().is_empty() {
+            return Err(AdapterError::InvalidRequest {
+                code: "missing_idempotency_key".to_owned(),
+                message: "idempotency key must not be empty".to_owned(),
+            });
+        }
+        if self.retry_policy.max_attempts == 0 {
+            return Err(AdapterError::InvalidRequest {
+                code: "invalid_retry_policy".to_owned(),
+                message: "retry policy must allow at least one attempt".to_owned(),
+            });
+        }
+        negotiate_api_version(self.api_version, supported)
+            .map(|_| ())
+            .map_err(
+                |CompatibilityError::UnsupportedVersion {
+                     requested,
+                     supported,
+                 }| AdapterError::UnsupportedVersion {
+                    requested,
+                    supported,
+                },
+            )
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdapterResponse {
     pub api_version: ApiVersion,
@@ -134,6 +162,9 @@ pub enum AdapterError {
     InvalidRequest {
         code: String,
         message: String,
+    },
+    CapabilityMismatch {
+        capability: String,
     },
     UnsupportedVersion {
         requested: ApiVersion,
@@ -227,6 +258,11 @@ impl WireError {
                 code: code.clone(),
                 retry_after_millis: None,
             },
+            AdapterError::CapabilityMismatch { capability } => WireError {
+                error: format!("unsupported capability: {capability}"),
+                code: "capability_mismatch".to_owned(),
+                retry_after_millis: None,
+            },
             AdapterError::UnsupportedVersion { .. } => WireError {
                 error: "unsupported API version".to_owned(),
                 code: "unsupported_version".to_owned(),
@@ -317,12 +353,7 @@ impl Adapter for PaperAdapter {
         request: AdapterRequest,
         _credentials: Option<&Credentials>,
     ) -> Result<AdapterResponse, AdapterError> {
-        if !self.supported_versions().supports(request.api_version) {
-            return Err(AdapterError::UnsupportedVersion {
-                requested: request.api_version,
-                supported: self.supported_versions(),
-            });
-        }
+        request.validate(self.supported_versions())?;
 
         let event = Event::CommandAccepted {
             schema_version: request.command.schema_version,
@@ -340,6 +371,32 @@ impl Adapter for PaperAdapter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_command() -> CommandEnvelope {
+        CommandEnvelope {
+            schema_version: 1,
+            command_id: "command-1".to_owned(),
+            correlation_id: "correlation-1".to_owned(),
+            scope: crate::contracts::CommandScope {
+                agent_id: "agent".to_owned(),
+                strategy_id: "strategy".to_owned(),
+                account: "account".to_owned(),
+                venue: "venue".to_owned(),
+                mode: crate::contracts::ExecutionMode::Paper,
+                snapshot_id: "snapshot".to_owned(),
+            },
+            command_digest: "digest".to_owned(),
+            input_snapshot_digest: "snapshot-digest".to_owned(),
+            nonce: 1,
+            expires_at_epoch_seconds: u64::MAX,
+            command: crate::contracts::Command::SubmitOrder(crate::contracts::SubmitOrder {
+                instrument: "INSTR".to_owned(),
+                side: crate::contracts::OrderSide::Buy,
+                quantity: 1,
+                limit_price_minor: None,
+            }),
+        }
+    }
 
     #[test]
     fn negotiates_minor_versions_within_same_major() {
@@ -376,6 +433,42 @@ mod tests {
         assert!(AdapterError::Unavailable.is_retryable());
         assert!(!AdapterError::Unauthorized.is_retryable());
         assert!(!AdapterError::NotFound.is_retryable());
+    }
+
+    #[test]
+    fn request_validation_rejects_missing_identity_and_retry_budget() {
+        let mut request = AdapterRequest {
+            api_version: ApiVersion::CURRENT,
+            idempotency_key: IdempotencyKey(String::new()),
+            retry_policy: RetryPolicy::NO_RETRY,
+            command: test_command(),
+        };
+        assert!(matches!(
+            request.validate(VersionRange::CURRENT),
+            Err(AdapterError::InvalidRequest {
+                code,
+                ..
+            }) if code == "missing_idempotency_key"
+        ));
+
+        request.idempotency_key = IdempotencyKey("request-1".to_owned());
+        request.retry_policy.max_attempts = 0;
+        assert!(matches!(
+            request.validate(VersionRange::CURRENT),
+            Err(AdapterError::InvalidRequest {
+                code,
+                ..
+            }) if code == "invalid_retry_policy"
+        ));
+    }
+
+    #[test]
+    fn capability_mismatch_has_stable_wire_code() {
+        let wire = WireError::from_adapter_error(&AdapterError::CapabilityMismatch {
+            capability: "market_data".to_owned(),
+        });
+        assert_eq!(wire.code, "capability_mismatch");
+        assert_eq!(wire.error, "unsupported capability: market_data");
     }
 
     #[test]
