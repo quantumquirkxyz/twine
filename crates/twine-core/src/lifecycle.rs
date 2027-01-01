@@ -10,6 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Mutex;
 
+/// Maximum byte length for lifecycle identifiers and reasons.
+pub const MAX_LIFECYCLE_ID_BYTES: usize = 128;
+
 /// A stable reason code for lifecycle failures and observable rejections.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -186,6 +189,10 @@ pub struct CapabilityLifecycle {
     state: Mutex<LifecycleState>,
 }
 
+fn lifecycle_id_bounded(value: &str) -> bool {
+    !value.is_empty() && value.len() <= MAX_LIFECYCLE_ID_BYTES
+}
+
 impl CapabilityLifecycle {
     fn next_sequence(state: &mut LifecycleState) -> u64 {
         state.next_sequence += 1;
@@ -198,11 +205,16 @@ impl CapabilityLifecycle {
         grant: CapabilityGrant,
         reason: impl Into<String>,
     ) -> Result<(), LifecycleReason> {
-        if !grant.is_bounded() || grant.expires_at_epoch_seconds == 0 || grant.revoked {
-            return Err(LifecycleReason::InvalidScope);
-        }
         let grant_id = grant_id.into();
         let reason = reason.into();
+        if !lifecycle_id_bounded(&grant_id)
+            || !lifecycle_id_bounded(&reason)
+            || !grant.is_bounded()
+            || grant.expires_at_epoch_seconds == 0
+            || grant.revoked
+        {
+            return Err(LifecycleReason::InvalidScope);
+        }
         let mut state = self
             .state
             .lock()
@@ -231,6 +243,12 @@ impl CapabilityLifecycle {
     ) -> Result<(), LifecycleReason> {
         let grant_id = grant_id.into();
         let reason = reason.into();
+        if !lifecycle_id_bounded(parent_grant_id)
+            || !lifecycle_id_bounded(&grant_id)
+            || !lifecycle_id_bounded(&reason)
+        {
+            return Err(LifecycleReason::InvalidScope);
+        }
         let mut state = self
             .state
             .lock()
@@ -267,6 +285,10 @@ impl CapabilityLifecycle {
     }
 
     pub fn revoke(&self, grant_id: &str, reason: impl Into<String>) -> Result<(), LifecycleReason> {
+        let reason = reason.into();
+        if !lifecycle_id_bounded(grant_id) || !lifecycle_id_bounded(&reason) {
+            return Err(LifecycleReason::InvalidScope);
+        }
         let mut state = self
             .state
             .lock()
@@ -287,7 +309,10 @@ impl CapabilityLifecycle {
     }
 
     pub fn register_action(&self, action: RiskAction) -> Result<(), LifecycleReason> {
-        if action.action_id.is_empty() {
+        if !lifecycle_id_bounded(&action.action_id)
+            || !lifecycle_id_bounded(&action.action)
+            || action.expires_at_epoch_seconds == 0
+        {
             return Err(LifecycleReason::InvalidScope);
         }
         let mut state = self
@@ -306,6 +331,15 @@ impl CapabilityLifecycle {
         approval: Approval,
         reason: impl Into<String>,
     ) -> Result<(), LifecycleReason> {
+        if !lifecycle_id_bounded(&approval.approval_id)
+            || !lifecycle_id_bounded(&approval.approver_id)
+            || !lifecycle_id_bounded(&approval.role)
+            || !lifecycle_id_bounded(&approval.action_id)
+            || approval.expires_at_epoch_seconds == 0
+        {
+            return Err(LifecycleReason::InvalidScope);
+        }
+        let reason = reason.into();
         let mut state = self
             .state
             .lock()
@@ -339,6 +373,10 @@ impl CapabilityLifecycle {
         reason: impl Into<String>,
     ) -> Result<(), LifecycleReason> {
         let switch_id = switch_id.into();
+        let reason = reason.into();
+        if !lifecycle_id_bounded(&switch_id) || !lifecycle_id_bounded(&reason) {
+            return Err(LifecycleReason::InvalidScope);
+        }
         let mut state = self
             .state
             .lock()
@@ -360,6 +398,9 @@ impl CapabilityLifecycle {
         grant_id: &str,
         now: u64,
     ) -> Result<(), LifecycleReason> {
+        if !lifecycle_id_bounded(action_id) || !lifecycle_id_bounded(grant_id) {
+            return Err(LifecycleReason::InvalidScope);
+        }
         let mut state = self
             .state
             .lock()
