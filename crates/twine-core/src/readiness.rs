@@ -112,15 +112,18 @@ pub struct EvidenceRecord {
 }
 
 impl EvidenceChecklist {
-    fn is_complete(&self) -> bool {
-        self.deployment_rollback
-            && self.key_compromise
-            && self.partial_fill
-            && self.duplicate_submission
-            && self.chain_reorganization
-            && self.emergency_shutdown
-            && self.observability
-            && self.incident_response
+    fn category_complete(&self, category: &str) -> bool {
+        match category {
+            "deployment_rollback" => self.deployment_rollback,
+            "key_compromise" => self.key_compromise,
+            "partial_fill" => self.partial_fill,
+            "duplicate_submission" => self.duplicate_submission,
+            "chain_reorganization" => self.chain_reorganization,
+            "emergency_shutdown" => self.emergency_shutdown,
+            "observability" => self.observability,
+            "incident_response" => self.incident_response,
+            _ => false,
+        }
     }
 }
 
@@ -212,6 +215,13 @@ impl ReadinessEvidencePackage {
 pub struct ReadinessGate;
 
 impl ReadinessGate {
+    pub fn release_decision(
+        package: &ReadinessEvidencePackage,
+        now: u64,
+    ) -> Result<(), ReadinessReason> {
+        Self::evaluate(package, now)
+    }
+
     pub fn evaluate(package: &ReadinessEvidencePackage, now: u64) -> Result<(), ReadinessReason> {
         package.scope.validate()?;
         if package.package_digest != package.computed_digest() {
@@ -222,17 +232,15 @@ impl ReadinessGate {
             || !bounded(&package.owner_id)
             || package.created_at_epoch_seconds > package.expires_at_epoch_seconds
             || package.expires_at_epoch_seconds <= now
-            || !package.evidence.is_complete()
+            || !has_required_evidence(package)
             || !has_required_evidence(package)
             || package.residual_risks.is_empty()
         {
-            return Err(
-                if !package.evidence.is_complete() || !has_required_evidence(package) {
-                    ReadinessReason::EvidenceIncomplete
-                } else {
-                    ReadinessReason::InvalidScope
-                },
-            );
+            return Err(if !has_required_evidence(package) {
+                ReadinessReason::EvidenceIncomplete
+            } else {
+                ReadinessReason::InvalidScope
+            });
         }
 
         for risk in &package.residual_risks {
@@ -280,17 +288,18 @@ impl ReadinessGate {
 
 fn has_required_evidence(package: &ReadinessEvidencePackage) -> bool {
     REQUIRED_EVIDENCE.iter().all(|category| {
-        package.linked_evidence.iter().any(|record| {
-            bounded(&record.category)
-                && record.category == *category
-                && bounded(&record.evidence_id)
-                && bounded(&record.artifact_digest)
-                && bounded(&record.source)
-                && bounded(&record.reviewer_id)
-                && bounded(&record.review_artifact_digest)
-                && record.reviewed_at_epoch_seconds > 0
-                && record.independently_reviewed
-        })
+        package.evidence.category_complete(category)
+            && package.linked_evidence.iter().any(|record| {
+                bounded(&record.category)
+                    && record.category == *category
+                    && bounded(&record.evidence_id)
+                    && bounded(&record.artifact_digest)
+                    && bounded(&record.source)
+                    && bounded(&record.reviewer_id)
+                    && bounded(&record.review_artifact_digest)
+                    && record.reviewed_at_epoch_seconds > 0
+                    && record.independently_reviewed
+            })
     })
 }
 
