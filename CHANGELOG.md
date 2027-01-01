@@ -18,3 +18,9 @@
   digest validation, replay checks, and fail-closed expiry handling.
 - Added the `twine-core::contracts::DecisionPipeline` highest-seam API for
   fail-closed policy, risk, capability, authorization, and audit evaluation.
+- Add `twine_core::CapabilityLifecycle` for scoped capability issuance,
+  constrained delegation, expiry, revocation with cascading delegation
+  invalidation, approval quorum and independent review, kill switches, replay
+  protection, risk-limit controls (exposure, concurrency, slippage, leverage,
+  loss limits), and tamper-evident `LifecycleAuditExport`. No live-funds
+  authority is introduced.

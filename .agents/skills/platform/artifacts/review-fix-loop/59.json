@@ -1,0 +1,43 @@
+{
+  "status": "completed",
+  "loopId": "review-fix-loop-pr75-issue59",
+  "operationId": "review-fix-loop-75-ac52d5c",
+  "fixedPoint": "b67b27364192952b4f33de522860a56af61b90bc",
+  "revisionFence": "e700290",
+  "prNumber": 75,
+  "branch": "feat/issue-59-capability-lifecycle-risk-controls",
+  "standardsFindings": 0,
+  "specFindings": 0,
+  "validation": {
+    "cargoFmt": "pass",
+    "lifecycleTests": "15 passed",
+    "workspaceTests": "pass before final audit-only fix",
+    "remoteCi": "pending at final local checkpoint"
+  },
+  "nextConsumer": "ship-subissue",
+  "recoveryPolicy": "fixed-point fenced; no unresolved findings",
+  "checkpoint": {
+    "state": "completed",
+    "head": "e700290"
+  },
+  "checkpoints": [
+    {
+      "state": "planned",
+      "fixedPoint": "b67b273"
+    },
+    {
+      "state": "implemented",
+      "head": "ac52d5c"
+    },
+    {
+      "state": "reconciled",
+      "head": "e700290"
+    },
+    {
+      "state": "completed",
+      "standardsFindings": 0,
+      "specFindings": 0
+    }
+  ],
+  "blockers": []
+}
