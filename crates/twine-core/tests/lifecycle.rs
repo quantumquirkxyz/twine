@@ -234,9 +234,6 @@ fn lifecycle_export_validates_digest_and_schema_version() {
     lifecycle
         .issue("root", "grant-1", grant(), "operator-issued")
         .unwrap();
-    lifecycle
-        .register_action("root", action(ApprovalRequirement::none()))
-        .unwrap();
     let events = lifecycle.events("root").unwrap();
     let export = LifecycleAuditExport::new("export-1", events.clone());
 
