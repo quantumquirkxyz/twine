@@ -2,6 +2,15 @@
 
 All request and response bodies use JSON unless a report is explicitly requested as CSV.
 
+## Readiness evidence contract
+
+`twine_core::readiness::ReadinessEvidencePackage` is a deny-by-default,
+paper-only readiness record. It contains one bounded strategy/account/venue
+scope, linked independently reviewed evidence for every rehearsal category,
+named residual-risk owners, and approvals from the named project owner and
+security reviewer. Approval records bind to the package digest and expire.
+`ReadinessGate` never enables live-funds execution.
+
 ## External adapter contract
 
 The versioned adapter boundary uses `ApiVersion { major, minor }` and accepts

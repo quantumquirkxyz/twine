@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add a deny-by-default, paper-only readiness evidence package with linked
+  rehearsal evidence, named approvals, expiry, residual-risk ownership, and
+  package-integrity validation.
 - Add a bounded, versioned deterministic experiment-input identity contract for
   backtest and paper research runs.
 - Add a read-only Ethereum Sepolia market-data adapter reference and Python

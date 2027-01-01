@@ -245,6 +245,11 @@ partial-fill and duplicate-submission behavior, chain reorganization handling,
 emergency shutdown, observability, and incident procedures. Passing a test or
 closing an issue is not itself approval to enable live authority.
 
+`twine_core::readiness::ReadinessGate` requires each rehearsal category to be
+linked to independently reviewed evidence, binds approvals to the package
+digest and named project owner, and rejects tampered packages. This contract
+records readiness only; it has no live execution mode.
+
 ## Deployment topology
 
 A production deployment should separate the API, indexer, and database operationally. Use a managed PostgreSQL service with migrations and backups, shared challenge/rate-limit storage for multiple API replicas, a dedicated RPC provider, TLS termination, secret management, structured logs, metrics, and alerting. Localnet remains the default developer environment until a real program ID and deployment process are approved.

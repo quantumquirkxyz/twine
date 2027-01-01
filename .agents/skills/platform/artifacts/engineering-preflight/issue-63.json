@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "1.0",
+  "artifactType": "EngineeringPreflightArtifact",
+  "artifactId": "issue-63-scoped-live-readiness-gate",
+  "status": "approved",
+  "scope": "Issue #63: define a scoped, deny-by-default readiness evidence package and approval gate in twine-core. No live-funds authority, credentials, deployment operation, or production configuration changes.",
+  "traceability": [
+    {
+      "stage": "requirement",
+      "evidence": ["https://github.com/quantumquirkxyz/twine/issues/63", "E1 tracer bullet in parent spec #51"],
+      "owner": "quantumquirkxyz",
+      "status": "ready"
+    },
+    {
+      "stage": "architecture-design",
+      "evidence": ["docs/adr/0012-live-readiness-gate.md", "docs/adr/0018-scoped-readiness-evidence-package.md", "crates/twine-core/src/readiness.rs"],
+      "owner": "quantumquirkxyz",
+      "status": "ready"
+    },
+    {
+      "stage": "qa-security-operations",
+      "evidence": ["crates/twine-core/tests/readiness.rs", "existing fail-closed lifecycle implementation"],
+      "owner": "quantumquirkxyz",
+      "status": "ready"
+    },
+    {
+      "stage": "implementation",
+      "evidence": ["twine-core readiness evidence package and approval gate"],
+      "owner": "quantumquirkxyz",
+      "status": "ready"
+    },
+    {
+      "stage": "gates",
+      "evidence": ["cargo fmt --all -- --check", "cargo test -p twine-core", "cargo test --workspace", "cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic"],
+      "owner": "quantumquirkxyz",
+      "status": "ready"
+    },
+    {
+      "stage": "review",
+      "evidence": ["small, independently reviewable commits; no live-funds authority introduced"],
+      "owner": "quantumquirkxyz",
+      "status": "ready"
+    },
+    {
+      "stage": "release",
+      "evidence": ["No release or publication performed by implement"],
+      "owner": "quantumquirkxyz",
+      "status": "not-applicable"
+    }
+  ],
+  "verificationAfter": "Re-run the listed gates and independently verify the final commit, changed-file set, and test evidence before publication.",
+  "exception": {
+    "kind": "not-applicable",
+    "rationale": "This is an approved bounded source change within twine-core; no exception is needed.",
+    "approver": "quantumquirkxyz (project owner)",
+    "expiresAt": "2027-01-31T23:59:59Z",
+    "postVerification": "Required before publication."
+  },
+  "fixedPoint": {
+    "repository": "quantumquirkxyz/twine",
+    "branch": "main",
+    "commit": "02ee853b3b08dfbd120938b62ce01172c6564136"
+  }
+}

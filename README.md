@@ -45,6 +45,11 @@ Runtime](docs/ROADMAP.md). The first product milestone is the later
 operations, venue and agent connectivity, and controlled live-trading
 readiness.
 
+The Rust core also exposes a deny-by-default readiness evidence gate. It
+requires linked rehearsal evidence, named owner and security-reviewer
+approvals, bounded expiry, residual-risk ownership, and digest integrity; it
+does not enable live-funds execution.
+
 ## Workspace
 
 | Path | Responsibility |

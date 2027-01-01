@@ -10,6 +10,7 @@ pub mod inventory;
 pub mod lifecycle;
 pub mod paper;
 pub mod product;
+pub mod readiness;
 pub mod report;
 pub mod sku;
 pub mod store;
@@ -47,6 +48,11 @@ pub use paper::{
     PaperAdapterError, PaperExecution, PaperSimulationInput, SolanaPaperAdapter, SOLANA_PAPER_VENUE,
 };
 pub use product::{Product, ProductError, MAX_PRODUCT_NAME_BYTES};
+pub use readiness::{
+    ApprovalRecord, EvidenceChecklist, EvidenceRecord, ReadinessEvidencePackage, ReadinessGate,
+    ReadinessMode, ReadinessReason, ReadinessRole, ReadinessScope, ResidualRisk,
+    READINESS_DEPLOYMENT_TARGET, READINESS_SCHEMA_VERSION,
+};
 pub use report::{InventoryReport, ProductReport, ReportError};
 pub use sku::{Sku, SkuError, MAX_SKU_BYTES};
 pub use store::{Store, StoreError, WalletAddress, MAX_MANAGERS};
