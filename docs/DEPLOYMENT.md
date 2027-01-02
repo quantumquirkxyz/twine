@@ -2,8 +2,8 @@
 
 ## Local API with Kiri and host processes
 
-Install Kiri 0.3.4 first using the official installer; verify the installer
-against the SHA-256 published for the 0.3.4 release. On Ubuntu:
+Install Kiri 0.4.0 first using the official installer; verify the installer
+against the SHA-256 published for the 0.4.0 release. On Ubuntu:
 
 ```sh
 curl -fsSL https://runkiri.com/install.sh -o /tmp/kiri-install.sh

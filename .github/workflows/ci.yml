@@ -27,9 +27,9 @@ jobs:
         uses: actions/checkout@v7
       - name: Install Kiri
         env:
-          # Kiri 0.3.4 release installer SHA-256, verified against the
+          # Kiri 0.4.0 release installer SHA-256, verified against the
           # release checksum record.
-          KIRI_VERSION: 0.3.4
+          KIRI_VERSION: 0.4.0
         run: |
           curl -fsSL https://runkiri.com/install.sh -o /tmp/kiri-install.sh
           echo "2fbd8ab5ba85df8b29cae0871fd10ef46c04da79914e6069b91587340e27dacc  /tmp/kiri-install.sh" | sha256sum -c -

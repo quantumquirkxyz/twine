@@ -45,7 +45,7 @@ The checked-in program ID is a development placeholder. Generate and deploy a pr
 
 ## Local API and indexer processes
 
-Install and verify Kiri 0.3.4 as described in
+Install and verify Kiri 0.4.0 as described in
 [`DEPLOYMENT.md`](DEPLOYMENT.md#local-api-with-kiri-and-host-processes) before
 starting disposable services.
 
