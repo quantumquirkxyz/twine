@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 160" role="img" aria-labelledby="title desc">
 <title id="title">twine</title><desc id="desc">Animated Twine logo and wordmark</desc>
 <style>
-.logo { transform-box: fill-box; transform-origin: center; animation: float 3s ease-in-out infinite; }
+.logo { transform-box: fill-box; transform-origin: center; animation: spin 4s linear infinite; }
 .letter { font: 700 64px sans-serif; fill: #111; opacity: 0; animation: reveal .7s cubic-bezier(.2,.8,.2,1) forwards; }
 .letter:nth-of-type(1) { animation-delay: .15s; } .letter:nth-of-type(2) { animation-delay: .25s; } .letter:nth-of-type(3) { animation-delay: .35s; } .letter:nth-of-type(4) { animation-delay: .45s; } .letter:nth-of-type(5) { animation-delay: .55s; }
-@keyframes float { 0%,100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-6px) rotate(3deg); } }
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @keyframes reveal { from { opacity: 0; transform: translateX(38px) rotate(8deg); } to { opacity: 1; transform: translateX(0) rotate(0); } }
 </style>
 <g class="logo" transform="translate(10 10) scale(.112)"><g transform="translate(0.000000,1254.000000) scale(0.100000,-0.100000)"
