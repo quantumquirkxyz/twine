@@ -29,7 +29,9 @@ jobs:
         env:
           KIRI_VERSION: 0.3.4
         run: |
-          curl -fsSL https://runkiri.com/install.sh | bash
+          curl -fsSL https://runkiri.com/install.sh -o /tmp/kiri-install.sh
+          echo "2fbd8ab5ba85df8b29cae0871fd10ef46c04da79914e6069b91587340e27dacc  /tmp/kiri-install.sh" | sha256sum -c -
+          bash /tmp/kiri-install.sh
           kiri --version | grep -F "kiri ${KIRI_VERSION}"
       - name: Start PostgreSQL with Kiri
         run: |

@@ -2,6 +2,16 @@
 
 ## Local API with Kiri and host processes
 
+Install Kiri 0.3.4 first using the official installer; verify the installer
+against the SHA-256 published for that release. On Ubuntu:
+
+```sh
+curl -fsSL https://runkiri.com/install.sh -o /tmp/kiri-install.sh
+echo "2fbd8ab5ba85df8b29cae0871fd10ef46c04da79914e6069b91587340e27dacc  /tmp/kiri-install.sh" | sha256sum -c -
+bash /tmp/kiri-install.sh
+kiri --version
+```
+
 1. Copy `.env.example` to `.env`.
 2. Set `JWT_SECRET` to a cryptographically random secret of at least 32 bytes and
    set a non-empty `POSTGRES_PASSWORD`.
