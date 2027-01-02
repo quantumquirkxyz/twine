@@ -63,6 +63,7 @@ The indexer currently reconciles the full filtered Product PDA set every 60 seco
 ## Shared API state
 
 The API and indexer share the PostgreSQL migration set. Wallet challenges are stored with expiry and atomic consumption; rate-limit counters are stored in `api_rate_limits` and shared across API replicas. The current rate limiter uses the direct TCP peer IP and deliberately does not trust arbitrary forwarded headers. If deploying behind a reverse proxy, configure a trusted network edge and ensure the API is not directly reachable from untrusted clients.
+
 ## Local CI gate
 
 Run the Rust gate with the same disposable PostgreSQL setup used by GitHub CI:
