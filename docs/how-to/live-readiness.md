@@ -8,7 +8,28 @@ not a deployment instruction and it cannot grant live-funds authority.
 The normative scope and gate contract are defined in
 [ADR 0018](../adr/0018-scoped-readiness-evidence-package.md). In short, every
 package covers one strategy, one account, and one venue in an isolated
-self-hosted Linux Kubernetes deployment, and remains `paper` or `shadow`.
+ self-hosted Linux Kubernetes deployment, and remains `paper` or `shadow`.
+
+## Authority and approval boundary
+
+Readiness is an evidence decision, not an execution permission. The following
+roles are required before a package can pass:
+
+| Role | Authority | Required evidence |
+| --- | --- | --- |
+| Project owner | Owns the bounded strategy/account/venue scope and residual risks | Approval bound to the package digest and expiry |
+| Security reviewer | Independently reviews security, secrets, access, and incident controls | Distinct approval bound to the package digest and expiry |
+| Operations owner | Executes deployment, rollback, and shutdown rehearsals | Named owner in each rehearsal record |
+
+The project owner and security reviewer must be distinct people. Approvals do
+not transfer authority to an agent, adapter, deployer key, or venue account.
+Any approval, risk, or package expiry invalidates the decision and requires a
+fresh review. Revocation is immediate when a key is compromised, shutdown
+fails, evidence integrity changes, or an incident exceeds the approved
+residual-risk boundary.
+
+The package's maximum order notional is a test boundary only. It is not a
+live-funds limit and cannot be used to authorize a live command.
 
 ## Evidence and rehearsals
 
