@@ -1,17 +1,39 @@
 # Deployment
 
-## Local API with Docker
+## Local API with Kiri and host processes
 
-1. Copy `.env.example` to `.env`.
-2. Set `JWT_SECRET` to a cryptographically random secret of at least 32 bytes.
-3. Set `TWINE_RPC_URL` and `TWINE_PROGRAM_ID` for the target Solana cluster.
-4. Run:
+Install Kiri 0.4.0 first using the official installer; verify the installer
+against the SHA-256 published for the 0.4.0 release. On Ubuntu:
 
 ```sh
-docker compose up --build
+curl -fsSL https://runkiri.com/install.sh -o /tmp/kiri-install.sh
+echo "2fbd8ab5ba85df8b29cae0871fd10ef46c04da79914e6069b91587340e27dacc  /tmp/kiri-install.sh" | sha256sum -c -
+bash /tmp/kiri-install.sh
+kiri --version
 ```
 
-The API listens on port 3000 inside the container. The default compose mapping exposes it on host port 3000; override `TWINE_API_PORT` if needed.
+1. Copy `.env.example` to `.env`.
+2. Set `JWT_SECRET` to a cryptographically random secret of at least 32 bytes and
+   set a non-empty `POSTGRES_PASSWORD`.
+3. Set `TWINE_RPC_URL` and `TWINE_PROGRAM_ID` for the target Solana cluster.
+4. Start PostgreSQL with Kiri:
+
+```bash
+kiri run -d --name twine-db \
+  -e POSTGRES_DB=twine \
+  -e POSTGRES_USER=twine \
+  -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+  -p 5432:5432 postgres:16-alpine
+```
+
+5. Run the API and indexer as host processes:
+
+```bash
+cargo run -p twine-indexer &
+cargo run -p twine-api
+```
+
+The API listens on host port 3000. Kiri manages only the disposable PostgreSQL service.
 
 ## Deployment topology
 
@@ -78,7 +100,9 @@ signature; that can permanently skip history.
 - Apply least-privilege network policies and run containers as non-root (the supplied image does).
 - Back up operational configuration and document incident response.
 
-The supplied container configuration is a starting point, not a complete production security baseline.
+The local Kiri and host-process setup is a starting point, not a complete
+production security baseline. Kiri-managed services must run with least
+privilege and explicit network policy.
 
 
 ## Devnet deployment procedure and release gates

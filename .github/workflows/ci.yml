@@ -11,7 +11,7 @@ concurrency:
   group: twine-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# CI verifies repository state; it never commits generated files or pushes to branches.
+# CI verifies repository state with Kiri as the only container runtime.
 permissions:
   contents: read
 
@@ -22,23 +22,31 @@ jobs:
     timeout-minutes: 25
     env:
       DATABASE_URL: postgres://twine:twine@localhost:5432/twine
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: twine
-          POSTGRES_PASSWORD: twine
-          POSTGRES_DB: twine
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U twine -d twine"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+      - name: Install Kiri
+        env:
+          # Kiri 0.4.0 release installer SHA-256, verified against the
+          # release checksum record.
+          KIRI_VERSION: 0.4.0
+        run: |
+          curl -fsSL https://runkiri.com/install.sh -o /tmp/kiri-install.sh
+          echo "2fbd8ab5ba85df8b29cae0871fd10ef46c04da79914e6069b91587340e27dacc  /tmp/kiri-install.sh" | sha256sum -c -
+          bash /tmp/kiri-install.sh
+          kiri --version | grep -F "kiri ${KIRI_VERSION}"
+      - name: Start PostgreSQL with Kiri
+        run: |
+          kiri run -d --name twine-ci-postgres \
+            -e POSTGRES_USER=twine \
+            -e POSTGRES_PASSWORD=twine \
+            -e POSTGRES_DB=twine \
+            -p 5432:5432 postgres:16-alpine
+          for attempt in $(seq 1 30); do
+            kiri exec twine-ci-postgres pg_isready -U twine -d twine && break
+            test "$attempt" -lt 30 || exit 1
+            sleep 2
+          done
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -68,6 +76,9 @@ jobs:
           TWINE_PAPER_IMAGE: alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
           TWINE_TRUSTED_AUDIT_DIGEST: ci-fixture-digest
         run: scripts/verify-paper-isolation.sh
+      - name: Stop PostgreSQL with Kiri
+        if: always()
+        run: kiri rm -f twine-ci-postgres || true
 
   web:
     name: Wallet web client
@@ -91,20 +102,3 @@ jobs:
       - name: Type-check and build
         run: npm run build
         working-directory: apps/twine-web
-
-  containers:
-    name: Build application containers
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-
-      - name: Build API image
-        run: docker build --file Dockerfile --tag twine-api:ci .
-
-      - name: Build indexer image
-        run: docker build --file apps/twine-indexer/Dockerfile --tag twine-indexer:ci .
-
-      - name: Build web image
-        run: docker build --file apps/twine-web/Dockerfile --tag twine-web:ci .

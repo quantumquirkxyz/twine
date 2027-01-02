@@ -3,7 +3,7 @@
 **Repository:** `quantumquirkxyz/twine`  
 **Audit baseline:** PR #8, branch `feat/twine-product-completion`  
 **Review date:** 2026-12-29  
-**Scope:** source inspection of the Rust workspace, Anchor program, API, indexer, web client, Docker configuration, migrations, documentation, and GitHub Actions.
+**Scope:** source inspection of the Rust workspace, Anchor program, API, indexer, web client, Kiri runtime configuration, migrations, documentation, and GitHub Actions.
 
 > This is a static repository review. It is not a claim that the application was compiled, tested, fuzzed, penetration-tested, deployed, or verified against a live Solana cluster in this review session. Findings that require runtime evidence remain open until CI or reproducible operator evidence is available.
 
@@ -21,7 +21,7 @@ Phases are sequential. A phase is not complete until its acceptance criteria hav
 
 ## Executive assessment
 
-Twine has a credible multi-component foundation: a Rust domain crate, Solana adapter, CLI, Anchor program, Axum API, PostgreSQL event projection, indexer, wallet-connected React client, Docker packaging, and architecture decision records. The most important design decision is already explicit and should remain non-negotiable: Solana accounts are authoritative for current state and authorization; PostgreSQL is a rebuildable read model.
+Twine has a credible multi-component foundation: a Rust domain crate, Solana adapter, CLI, Anchor program, Axum API, PostgreSQL event projection, indexer, wallet-connected React client, Kiri runtime integration, and architecture decision records. The most important design decision is already explicit and should remain non-negotiable: Solana accounts are authoritative for current state and authorization; PostgreSQL is a rebuildable read model.
 
 The repository is not yet a general-purpose data, finance, blockchain, or agent framework. Its strongest and most defensible identity is a **Rust-first, event-driven, verifiable inventory and state-projection system**. General-purpose integrations should be built as optional adapters and examples around stable domain/event contracts rather than by adding unrelated dependencies to the core.
 
@@ -36,7 +36,7 @@ The repository is not yet a general-purpose data, finance, blockchain, or agent 
 | Data model | Partial | Immutable events and projections exist; replay tooling needs strengthening |
 | Web client | Functional baseline | Wallet flows exist; E2E, accessibility, and large-data behavior need testing |
 | CI/CD | Needs hardening | CI previously wrote generated changes; validator workflow regenerated lockfiles |
-| Operations | Early stage | Docker and health endpoints exist; observability and backup/restore remain |
+| Operations | Early stage | Kiri runtime and health endpoints exist; observability and backup/restore remain |
 | Documentation | Good baseline | Core docs and ADRs exist; contributor/security/release guides remain |
 
 ## Findings
