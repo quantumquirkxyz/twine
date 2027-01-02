@@ -1,8 +1,8 @@
 use twine_core::{
     AcceptanceEvidence, AuditEvent, AuditExport, AuthorizationGrant, CapabilityGrant, Command,
-    CommandEnvelope, CommandScope, DecisionOutcome, DecisionPipeline, Event, ExecutionMode,
-    ExecutionOutcome, NonceRegistry, OrderSide, PolicyDecision, RejectionReason, RiskDecision,
-    SubmitOrder, SupportedVersions, ValidationContext, CURRENT_SCHEMA_VERSION,
+    CommandEnvelope, CommandScope, DecisionPipeline, Event, ExecutionMode, ExecutionOutcome,
+    NonceRegistry, OrderSide, PolicyDecision, RiskDecision, SubmitOrder, SupportedVersions,
+    ValidationContext, CURRENT_SCHEMA_VERSION,
 };
 
 fn simulation_input(price_minor: u64) -> twine_core::PaperSimulationInput {
@@ -14,7 +14,7 @@ fn simulation_input(price_minor: u64) -> twine_core::PaperSimulationInput {
     )
 }
 
-fn approved_evaluation() -> (twine_core::PipelineEvaluation, NonceRegistry) {
+fn evaluation_with_policy(policy_allowed: bool) -> (twine_core::PipelineEvaluation, NonceRegistry) {
     let simulation = simulation_input(14_500);
     let mut command = CommandEnvelope {
         schema_version: CURRENT_SCHEMA_VERSION,
@@ -58,7 +58,7 @@ fn approved_evaluation() -> (twine_core::PipelineEvaluation, NonceRegistry) {
     };
     let policy = PolicyDecision {
         decision_id: "paper-policy".to_owned(),
-        allowed: true,
+        allowed: policy_allowed,
         command_digest: command.command_digest.clone(),
         input_snapshot_digest: command.input_snapshot_digest.clone(),
         scope: command.scope.clone(),
@@ -99,7 +99,7 @@ fn approved_evaluation() -> (twine_core::PipelineEvaluation, NonceRegistry) {
 
 #[test]
 fn approved_solana_paper_proposal_produces_simulated_fill_and_audit() {
-    let (evaluation, registry) = approved_evaluation();
+    let (evaluation, registry) = evaluation_with_policy(true);
     let expected = expected_paper_audit(&evaluation, 14_500);
     let trusted_digest = expected.computed_export_digest();
 
@@ -174,7 +174,7 @@ fn expected_paper_audit(
 
 #[test]
 fn paper_adapter_rejects_non_paper_mode() {
-    let (mut evaluation, registry) = approved_evaluation();
+    let (mut evaluation, registry) = evaluation_with_policy(true);
     evaluation.proposal.command.scope.mode = ExecutionMode::Backtest;
 
     let error = twine_core::SolanaPaperAdapter::new()
@@ -193,10 +193,7 @@ fn paper_adapter_rejects_non_paper_mode() {
 
 #[test]
 fn paper_adapter_rejects_policy_denied_proposal_before_simulation() {
-    let (mut evaluation, registry) = approved_evaluation();
-    evaluation.decision.outcome = DecisionOutcome::Rejected {
-        reason: RejectionReason::PolicyDenied,
-    };
+    let (evaluation, registry) = evaluation_with_policy(false);
 
     let error = twine_core::SolanaPaperAdapter::new()
         .execute(
@@ -214,7 +211,7 @@ fn paper_adapter_rejects_policy_denied_proposal_before_simulation() {
 
 #[test]
 fn paper_adapter_rejects_limit_price_and_malformed_decision() {
-    let (evaluation, registry) = approved_evaluation();
+    let (evaluation, registry) = evaluation_with_policy(true);
     let error = twine_core::SolanaPaperAdapter::new()
         .execute(
             &evaluation,
@@ -244,7 +241,7 @@ fn paper_adapter_rejects_limit_price_and_malformed_decision() {
 
 #[test]
 fn paper_adapter_rejects_incorrect_trusted_digest() {
-    let (evaluation, registry) = approved_evaluation();
+    let (evaluation, registry) = evaluation_with_policy(true);
     let wrong_digest = "0000000000000000000000000000000000000000000000000000000000000000";
 
     let error = twine_core::SolanaPaperAdapter::new()
@@ -262,7 +259,7 @@ fn paper_adapter_rejects_incorrect_trusted_digest() {
 
 #[test]
 fn paper_adapter_rejects_revoked_adapter() {
-    let (evaluation, registry) = approved_evaluation();
+    let (evaluation, registry) = evaluation_with_policy(true);
     let trusted_digest = expected_paper_audit(&evaluation, 14_500).computed_export_digest();
 
     let error = twine_core::SolanaPaperAdapter::new()
@@ -280,7 +277,7 @@ fn paper_adapter_rejects_revoked_adapter() {
 
 #[test]
 fn paper_scenario_replays_audit_export_and_rejects_tampering() {
-    let (evaluation, registry) = approved_evaluation();
+    let (evaluation, registry) = evaluation_with_policy(true);
     let expected = expected_paper_audit(&evaluation, 14_500);
     let trusted_digest = expected.computed_export_digest();
     let result = twine_core::SolanaPaperAdapter::new()
@@ -323,7 +320,7 @@ fn paper_scenario_replays_audit_export_and_rejects_tampering() {
 
 #[test]
 fn paper_executions_require_equivalent_replay_evidence() {
-    let (evaluation, registry) = approved_evaluation();
+    let (evaluation, registry) = evaluation_with_policy(true);
     let expected = expected_paper_audit(&evaluation, 14_500);
     let trusted_digest = expected.computed_export_digest();
     let adapter = twine_core::SolanaPaperAdapter::new();
@@ -353,7 +350,7 @@ fn paper_executions_require_equivalent_replay_evidence() {
 
 #[test]
 fn paper_replay_equivalence_rejects_tampered_audit_evidence() {
-    let (evaluation, registry) = approved_evaluation();
+    let (evaluation, registry) = evaluation_with_policy(true);
     let expected = expected_paper_audit(&evaluation, 14_500);
     let trusted_digest = expected.computed_export_digest();
     let adapter = twine_core::SolanaPaperAdapter::new();
