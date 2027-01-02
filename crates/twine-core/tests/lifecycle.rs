@@ -229,6 +229,18 @@ fn duplicate_action_and_unbounded_capability_fail_closed() {
 }
 
 #[test]
+fn exposure_that_cannot_be_released_is_rejected_at_registration() {
+    let lifecycle = CapabilityLifecycle::default();
+    let mut oversized = action(ApprovalRequirement::none());
+    oversized.exposure_minor = (i64::MAX as u64) + 1;
+
+    assert_eq!(
+        lifecycle.register_action("root", oversized),
+        Err(LifecycleReason::InvalidScope)
+    );
+}
+
+#[test]
 fn lifecycle_export_validates_digest_and_schema_version() {
     let lifecycle = CapabilityLifecycle::default();
     lifecycle
