@@ -927,9 +927,12 @@ impl CapabilityLifecycle {
             .ok_or(LifecycleReason::UnknownAction)?;
         let account = action.scope.account.clone();
         let exposure = action.exposure_minor;
-        let exposure_delta =
-            i64::try_from(exposure).map_err(|_| LifecycleReason::InvalidScope)?;
-        let current_exposure = state.exposure_by_account.get(&account).copied().unwrap_or(0);
+        let exposure_delta = i64::try_from(exposure).map_err(|_| LifecycleReason::InvalidScope)?;
+        let current_exposure = state
+            .exposure_by_account
+            .get(&account)
+            .copied()
+            .unwrap_or(0);
         let remaining_exposure = current_exposure
             .checked_sub(exposure)
             .ok_or(LifecycleReason::InvalidScope)?;
