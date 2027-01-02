@@ -40,6 +40,8 @@ for attempt in $(seq 1 30); do
 done
 
 export DATABASE_URL="$database_url"
+export TWINE_PAPER_IMAGE="${TWINE_PAPER_IMAGE:-alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab}"
+export TWINE_TRUSTED_AUDIT_DIGEST="${TWINE_TRUSTED_AUDIT_DIGEST:-local-ci-fixture-digest}"
 cargo fmt --all -- --check
 cargo test --workspace --all-targets --locked
 cargo clippy --workspace --all-targets --locked -- \
