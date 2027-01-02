@@ -937,14 +937,7 @@ impl CapabilityLifecycle {
         let remaining_exposure = current_exposure
             .checked_sub(exposure)
             .ok_or(LifecycleReason::InvalidScope)?;
-        let sequence = state
-            .next_sequence
-            .checked_add(1)
-            .ok_or(LifecycleReason::InvalidScope)?;
-        let exposure_sequence = sequence
-            .checked_add(1)
-            .ok_or(LifecycleReason::InvalidScope)?;
-        state.next_sequence = exposure_sequence;
+        let sequence = Self::next_sequence(&mut state)?;
         if count == 1 {
             state.active_actions.remove(action_id);
         } else {
@@ -958,6 +951,7 @@ impl CapabilityLifecycle {
         state
             .exposure_by_account
             .insert(account.clone(), remaining_exposure);
+        let exposure_sequence = Self::next_sequence(&mut state)?;
         state.events.push(LifecycleEvent::ExposureUpdated {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence: exposure_sequence,
