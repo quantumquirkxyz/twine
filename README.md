@@ -1,14 +1,5 @@
 <div align="center">
-  <table>
-    <tr>
-      <td valign="middle">
-        <img src="assets/Logo%20-%20twine.png" alt="twine logo" width="96">
-      </td>
-      <td valign="middle">
-        <h1>twine</h1>
-      </td>
-    </tr>
-  </table>
+  <img src="assets/twine-brand.svg" alt="twine logo and wordmark" width="420">
 </div>
 
 <p align="center">
