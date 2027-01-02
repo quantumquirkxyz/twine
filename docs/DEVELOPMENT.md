@@ -75,4 +75,3 @@ scripts/run-gate-ci.sh
 The script starts and removes a disposable Kiri-managed PostgreSQL container
 when `DATABASE_URL` is unset. To use an existing disposable database, export
 `DATABASE_URL` before running it. Do not point it at a production database.
-
