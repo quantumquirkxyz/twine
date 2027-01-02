@@ -921,6 +921,18 @@ impl CapabilityLifecycle {
         if count == 0 {
             return Err(LifecycleReason::UnknownAction);
         }
+        let action = state
+            .actions
+            .get(action_id)
+            .ok_or(LifecycleReason::UnknownAction)?;
+        let account = action.scope.account.clone();
+        let exposure = action.exposure_minor;
+        let exposure_delta =
+            i64::try_from(exposure).map_err(|_| LifecycleReason::InvalidScope)?;
+        let current_exposure = state.exposure_by_account.get(&account).copied().unwrap_or(0);
+        let remaining_exposure = current_exposure
+            .checked_sub(exposure)
+            .ok_or(LifecycleReason::InvalidScope)?;
         let sequence = Self::next_sequence(&mut state)?;
         if count == 1 {
             state.active_actions.remove(action_id);
@@ -931,6 +943,16 @@ impl CapabilityLifecycle {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
             action_id: action_id.to_owned(),
+        });
+        state
+            .exposure_by_account
+            .insert(account.clone(), remaining_exposure);
+        let exposure_sequence = Self::next_sequence(&mut state)?;
+        state.events.push(LifecycleEvent::ExposureUpdated {
+            schema_version: LIFECYCLE_SCHEMA_VERSION,
+            sequence: exposure_sequence,
+            account,
+            delta: -exposure_delta,
         });
         Ok(())
     }
