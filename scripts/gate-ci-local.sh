@@ -24,7 +24,7 @@ if ! kiri ps --format '{{.Names}}' | grep -Fxq "$container_name"; then
     -e POSTGRES_USER=twine \
     -e POSTGRES_PASSWORD=twine \
     -e POSTGRES_DB=twine \
-    -p "${container_port}:5432" \
+    -p "127.0.0.1:${container_port}:5432" \
     postgres:16-alpine >/dev/null
 fi
 
