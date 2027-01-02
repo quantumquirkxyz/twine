@@ -2,15 +2,24 @@
 set -euo pipefail
 
 container_name="${TWINE_CI_POSTGRES_NAME:-twine-local-ci-postgres}"
-database_url="${DATABASE_URL:-postgres://twine:twine@127.0.0.1:55432/twine}"
 container_port="${TWINE_CI_POSTGRES_PORT:-55432}"
+database_url="postgres://twine:twine@127.0.0.1:${container_port}/twine"
+created_container=0
+
+if [[ -n "${DATABASE_URL:-}" && "$DATABASE_URL" != "$database_url" ]]; then
+  echo "DATABASE_URL must be unset or point to this disposable database: $database_url" >&2
+  exit 2
+fi
 
 cleanup() {
-  kiri rm -f "$container_name" >/dev/null 2>&1 || true
+  if [[ "$created_container" -eq 1 ]]; then
+    kiri rm -f "$container_name" >/dev/null 2>&1 || true
+  fi
 }
 trap cleanup EXIT
 
 if ! kiri ps --format '{{.Names}}' | grep -Fxq "$container_name"; then
+  created_container=1
   kiri run -d --name "$container_name" \
     -e POSTGRES_USER=twine \
     -e POSTGRES_PASSWORD=twine \
@@ -35,3 +44,11 @@ cargo fmt --all -- --check
 cargo test --workspace --all-targets --locked
 cargo clippy --workspace --all-targets --locked -- \
   -D clippy::correctness -D clippy::suspicious -A clippy::pedantic
+cargo test --manifest-path programs/Cargo.toml --workspace --locked
+cargo test --manifest-path examples/banking_system/Cargo.toml
+scripts/verify-paper-isolation.sh
+
+if [[ -d apps/twine-web ]]; then
+  npm ci --prefix apps/twine-web --no-audit --no-fund
+  npm run build --prefix apps/twine-web
+fi
