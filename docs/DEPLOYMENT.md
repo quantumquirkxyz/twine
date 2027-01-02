@@ -1,17 +1,28 @@
 # Deployment
 
-## Local API with Docker
+## Local API with Kiri and host processes
 
 1. Copy `.env.example` to `.env`.
 2. Set `JWT_SECRET` to a cryptographically random secret of at least 32 bytes.
 3. Set `TWINE_RPC_URL` and `TWINE_PROGRAM_ID` for the target Solana cluster.
-4. Run:
+4. Start PostgreSQL with Kiri:
 
-```sh
-docker compose up --build
+```bash
+kiri run -d --name twine-db \
+  -e POSTGRES_DB=twine \
+  -e POSTGRES_USER=twine \
+  -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+  -p 5432:5432 postgres:16-alpine
 ```
 
-The API listens on port 3000 inside the container. The default compose mapping exposes it on host port 3000; override `TWINE_API_PORT` if needed.
+5. Run the API and indexer as host processes:
+
+```bash
+cargo run -p twine-indexer &
+cargo run -p twine-api
+```
+
+The API listens on host port 3000. Kiri manages only the disposable PostgreSQL service.
 
 ## Deployment topology
 
@@ -78,7 +89,8 @@ signature; that can permanently skip history.
 - Apply least-privilege network policies and run containers as non-root (the supplied image does).
 - Back up operational configuration and document incident response.
 
-The supplied container configuration is a starting point, not a complete production security baseline.
+The local Kiri and host-process setup is a starting point, not a complete
+production security baseline.
 
 
 ## Devnet deployment procedure and release gates
