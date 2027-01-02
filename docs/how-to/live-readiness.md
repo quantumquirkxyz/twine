@@ -39,6 +39,48 @@ must pass, identify its evidence artifact, and match the package's non-live
 mode. Failed, missing, mixed-mode, expired, or tampered evidence is rejected
 closed.
 
+## Deployment and rollback rehearsal
+
+The deployment record must identify the reviewed source commit, container
+image digests, Kubernetes manifests, configuration digest, database migration
+version, and target cluster. Secrets are supplied only through the approved
+secret manager or Kubernetes Secret integration; they must not appear in
+source, images, logs, evidence artifacts, or operator chat. The record must
+also identify the secret owner, rotation interval, revocation procedure, and
+last rotation timestamp.
+
+Before a readiness decision, the operations owner rehearses and records:
+
+1. deploy the exact reviewed digests into an isolated `paper` or `shadow`
+   namespace;
+2. verify health, authorization, rate limits, audit output, metrics, and
+   alert delivery;
+3. inject a failed deployment and confirm the previous known-good digests can
+   be restored without widening authority; and
+4. revoke credentials, stop workers, and verify that queued and in-flight
+   actions cannot become live commands.
+
+Rollback is fail-closed: preserve the evidence and logs, revoke affected
+credentials, stop the affected capability, restore the last known-good
+configuration, and independently verify the resulting state. A rollback
+rehearsal that cannot prove shutdown and authority revocation fails the
+readiness package.
+
+## Incident and observability rehearsal
+
+The package must include evidence that dashboards and alerts cover API and
+worker health, authorization denials, rate limits, venue/RPC failures, stale
+state, duplicate submissions, partial fills, chain reorganizations, secret
+access, and shutdown completion. Alert ownership and escalation contacts must
+be named.
+
+The incident rehearsal must exercise a key compromise, an integrity mismatch,
+and an unresolved operational failure. For each case, record detection time,
+containment owner, escalation, credential revocation, rollback or shutdown
+result, preserved evidence, and the independent review. Any incident crossing
+the approved residual-risk boundary blocks readiness until a new package is
+approved.
+
 ## Approval and release boundary
 
 The package requires two distinct, unexpired approvals: the named project owner
