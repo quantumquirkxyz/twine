@@ -17,7 +17,7 @@ no-log-ix-name = []
 idl-build = ["anchor-lang/idl-build"]
 
 [dependencies]
-anchor-lang = "=0.32.2"
+anchor-lang = "=1.2.2"
 
 # Keep the SBF dependency graph compatible with the bundled platform-tools
 # Cargo toolchain (1.84). Newer transitive releases require edition 2024.
