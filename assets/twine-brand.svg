@@ -1,32 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 160" role="img" aria-labelledby="title desc">
-<title id="title">twine</title><desc id="desc">Animated Twine logo and wordmark</desc>
-<style>
-.logo { transform-box: fill-box; transform-origin: center; animation: spin 4s linear infinite; }
-.letter { font: 700 64px sans-serif; fill: #111; opacity: 0; animation: reveal .7s cubic-bezier(.2,.8,.2,1) forwards; }
-.letter:nth-of-type(1) { animation-delay: .15s; } .letter:nth-of-type(2) { animation-delay: .25s; } .letter:nth-of-type(3) { animation-delay: .35s; } .letter:nth-of-type(4) { animation-delay: .45s; } .letter:nth-of-type(5) { animation-delay: .55s; }
-@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-@keyframes reveal { from { opacity: 0; transform: translateX(38px) rotate(8deg); } to { opacity: 1; transform: translateX(0) rotate(0); } }
-</style>
-<g class="logo" transform="translate(10 10) scale(.112)"><g transform="translate(0.000000,1254.000000) scale(0.100000,-0.100000)"
-fill="#000000" stroke="none">
-<path d="M0 6270 l0 -6270 6270 0 6270 0 0 6270 0 6270 -6270 0 -6270 0 0
--6270z m6442 3116 c139 -27 257 -76 423 -176 503 -304 936 -558 1570 -922 235
--136 291 -175 383 -272 168 -177 269 -386 307 -636 23 -145 22 -2102 0 -2240
--61 -375 -295 -700 -640 -890 -33 -18 -123 -70 -200 -115 -77 -45 -203 -118
--280 -162 -221 -126 -588 -338 -855 -493 -459 -267 -527 -300 -693 -336 -86
--19 -285 -21 -378 -5 -151 25 -250 69 -514 224 -93 55 -368 215 -610 357
--1110 648 -1095 639 -1216 768 -117 125 -208 276 -267 444 -70 196 -66 120
--69 1308 -3 949 -2 1087 12 1178 35 225 140 439 299 609 121 130 176 167 761
-506 66 38 179 104 250 147 857 509 1083 636 1201 674 140 45 371 60 516 32z"/>
-<path d="M6125 8895 c-71 -13 -180 -54 -225 -84 -14 -10 -113 -68 -220 -131
--210 -122 -357 -208 -680 -397 -113 -66 -331 -193 -485 -283 -154 -89 -300
--177 -325 -195 -106 -78 -198 -199 -250 -329 -69 -172 -65 -95 -65 -1206 l0
--1005 22 -80 c47 -169 177 -372 295 -462 67 -52 346 -219 1258 -756 535 -315
-544 -319 680 -343 185 -31 329 3 545 131 72 43 186 110 255 150 69 39 283 163
-475 275 193 111 429 247 525 303 408 234 454 266 545 377 57 70 138 231 167
-335 l23 80 0 995 0 995 -23 80 c-12 44 -46 127 -74 185 -45 91 -64 117 -143
-196 -86 86 -104 98 -370 251 -154 89 -374 216 -490 283 -698 407 -997 577
--1048 597 -121 50 -257 63 -392 38z"/>
-</g></g>
-<text class="letter" x="188" y="103">t</text><text class="letter" x="232" y="103">w</text><text class="letter" x="292" y="103">i</text><text class="letter" x="318" y="103">n</text><text class="letter" x="376" y="103">e</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 360" role="img" aria-labelledby="title desc">
+  <title id="title">twine</title>
+  <desc id="desc">Twine logo and animated wordmark</desc>
+  <style>
+    .logo { transform-box: fill-box; transform-origin: center; animation: spin 4s linear infinite; }
+    .letter { font: 400 104px Arial, sans-serif; fill: #000; opacity: 0; animation: slide .65s cubic-bezier(.2,.8,.2,1) forwards; }
+    .letter:nth-of-type(1) { animation-delay: .15s; }
+    .letter:nth-of-type(2) { animation-delay: .25s; }
+    .letter:nth-of-type(3) { animation-delay: .35s; }
+    .letter:nth-of-type(4) { animation-delay: .45s; }
+    .letter:nth-of-type(5) { animation-delay: .55s; }
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes slide { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: translateX(0); } }
+  </style>
+  <rect width="1000" height="360" fill="#000"/>
+  <path d="M0 24H500M0 336H500" stroke="#fff" stroke-width="14"/>
+  <g class="logo" transform="translate(112 102)" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="14">
+    <path d="M88 0 164 44v88l-76 44-76-44V44z"/>
+  </g>
+  <rect x="380" y="108" width="560" height="144" rx="34" fill="#0799a8"/>
+  <text class="letter" x="458" y="210">t</text>
+  <text class="letter" x="520" y="210">w</text>
+  <text class="letter" x="630" y="210">i</text>
+  <text class="letter" x="680" y="210">n</text>
+  <text class="letter" x="790" y="210">e</text>
 </svg>
