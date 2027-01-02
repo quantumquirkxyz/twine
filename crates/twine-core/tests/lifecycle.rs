@@ -507,6 +507,34 @@ fn exposure_at_limit_is_denied() {
 }
 
 #[test]
+fn completing_an_action_releases_reserved_exposure() {
+    let lifecycle = CapabilityLifecycle::default();
+    lifecycle
+        .issue("root", "grant-1", grant(), "operator-issued")
+        .unwrap();
+    let mut first = action(ApprovalRequirement::none());
+    first.max_exposure_minor = 1;
+    first.exposure_minor = 1;
+    lifecycle.register_action("root", first).unwrap();
+    lifecycle.register_trusted_role("root", "trader").unwrap();
+
+    lifecycle
+        .authorize("action-1", "grant-1", 1_000, None, None, None, None)
+        .unwrap();
+    lifecycle.complete_action("root", "action-1").unwrap();
+
+    let mut second = action(ApprovalRequirement::none());
+    second.action_id = "action-2".to_owned();
+    second.max_exposure_minor = 1;
+    second.exposure_minor = 1;
+    lifecycle.register_action("root", second).unwrap();
+    assert_eq!(
+        lifecycle.authorize("action-2", "grant-1", 1_000, None, None, None, None),
+        Ok(())
+    );
+}
+
+#[test]
 fn concurrency_limit_is_per_action() {
     let lifecycle = CapabilityLifecycle::default();
     lifecycle
