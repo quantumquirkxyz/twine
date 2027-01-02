@@ -1,9 +1,8 @@
 use twine_core::{
     AcceptanceEvidence, AuditEvent, AuditExport, AuthorizationGrant, CapabilityGrant, Command,
-    CommandEnvelope, CommandScope, DecisionPipeline, Event, ExecutionMode, ExecutionOutcome,
-    DecisionOutcome, NonceRegistry, OrderSide, PolicyDecision, RejectionReason, RiskDecision,
-    SubmitOrder, SupportedVersions,
-    ValidationContext, CURRENT_SCHEMA_VERSION,
+    CommandEnvelope, CommandScope, DecisionOutcome, DecisionPipeline, Event, ExecutionMode,
+    ExecutionOutcome, NonceRegistry, OrderSide, PolicyDecision, RejectionReason, RiskDecision,
+    SubmitOrder, SupportedVersions, ValidationContext, CURRENT_SCHEMA_VERSION,
 };
 
 fn simulation_input(price_minor: u64) -> twine_core::PaperSimulationInput {
