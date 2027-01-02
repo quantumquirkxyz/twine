@@ -570,6 +570,7 @@ impl CapabilityLifecycle {
             || action.expires_at_epoch_seconds == 0
             || !action.approvals.is_empty()
             || !action.scope.is_bounded()
+            || i64::try_from(action.exposure_minor).is_err()
             || action.approval_requirement.allowed_roles.len() > 16
             || action
                 .approval_requirement
@@ -921,7 +922,29 @@ impl CapabilityLifecycle {
         if count == 0 {
             return Err(LifecycleReason::UnknownAction);
         }
-        let sequence = Self::next_sequence(&mut state)?;
+        let action = state
+            .actions
+            .get(action_id)
+            .ok_or(LifecycleReason::UnknownAction)?;
+        let account = action.scope.account.clone();
+        let exposure = action.exposure_minor;
+        let exposure_delta = i64::try_from(exposure).map_err(|_| LifecycleReason::InvalidScope)?;
+        let current_exposure = state
+            .exposure_by_account
+            .get(&account)
+            .copied()
+            .unwrap_or(0);
+        let remaining_exposure = current_exposure
+            .checked_sub(exposure)
+            .ok_or(LifecycleReason::InvalidScope)?;
+        let sequence = state
+            .next_sequence
+            .checked_add(1)
+            .ok_or(LifecycleReason::InvalidScope)?;
+        let exposure_sequence = sequence
+            .checked_add(1)
+            .ok_or(LifecycleReason::InvalidScope)?;
+        state.next_sequence = exposure_sequence;
         if count == 1 {
             state.active_actions.remove(action_id);
         } else {
@@ -931,6 +954,15 @@ impl CapabilityLifecycle {
             schema_version: LIFECYCLE_SCHEMA_VERSION,
             sequence,
             action_id: action_id.to_owned(),
+        });
+        state
+            .exposure_by_account
+            .insert(account.clone(), remaining_exposure);
+        state.events.push(LifecycleEvent::ExposureUpdated {
+            schema_version: LIFECYCLE_SCHEMA_VERSION,
+            sequence: exposure_sequence,
+            account,
+            delta: -exposure_delta,
         });
         Ok(())
     }
