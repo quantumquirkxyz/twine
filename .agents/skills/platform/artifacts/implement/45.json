@@ -1,0 +1,29 @@
+{
+  "status": "partial",
+  "changes": [
+    "docs/how-to/live-readiness.md"
+  ],
+  "validation": {
+    "acceptanceCriteriaMet": true,
+    "commands": [
+      "cargo test --workspace",
+      "git diff main...HEAD --check"
+    ],
+    "skipped": [
+      "gate-ci: workspace test suite is blocked by missing DATABASE_URL for apps/twine-api/tests/shared_state.rs"
+    ],
+    "notes": "Documentation acceptance criteria are met. The full workspace test command compiled successfully and most tests passed, but the database integration test could not start without the repository's disposable test database configuration."
+  },
+  "commitSha": "1b914da26500743ec1c8fdebadbcffb37c0dcc14",
+  "branch": "feat/issue-45-controlled-live-trading-readiness",
+  "nextConsumer": "publish-open-pr",
+  "blockedBy": [
+    "DATABASE_URL is not set for the PostgreSQL integration test"
+  ],
+  "riskRemaining": "No live-funds capability is enabled. CI and independent verification remain incomplete until the disposable PostgreSQL integration test is run.",
+  "qualityGateResults": {
+    "gateIde": "pass",
+    "gatePreCommit": "pass",
+    "gateCi": "fail"
+  }
+}
