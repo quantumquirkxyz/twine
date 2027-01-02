@@ -41,7 +41,7 @@ assert host["ReadonlyRootfs"] is True
 assert host["CapDrop"] == ["ALL"]
 assert "no-new-privileges" in host["SecurityOpt"]
 assert host["Binds"] in (None, [])
-assert host["Mounts"] in (None, [])
+assert config["Mounts"] in (None, [])
 assert host["PortBindings"] in (None, {})
 for value in config["Config"]["Env"]:
     assert not any(token in value.upper() for token in ("RPC_URL", "WALLET", "KEYPAIR", "PRIVATE_KEY"))
