@@ -1,7 +1,31 @@
-<p align="center">
-  <img src="assets/Logo%20-%20twine.png" alt="twine logo" width="96">
-  <strong style="font-size: 2rem; margin-left: 0.5rem;">twine</strong>
-</p>
+<style>
+  @keyframes twine-logo-float {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    50% { transform: translateY(-6px) rotate(3deg); }
+  }
+
+  .twine-brand {
+    align-items: center;
+    display: flex;
+    gap: 14px;
+    justify-content: center;
+  }
+
+  .twine-brand img {
+    animation: twine-logo-float 3s ease-in-out infinite;
+    height: 96px;
+    width: 96px;
+  }
+
+  .twine-brand strong {
+    font-size: 2rem;
+  }
+</style>
+
+<div class="twine-brand">
+  <img src="assets/Logo%20-%20twine.png" alt="twine logo">
+  <strong>twine</strong>
+</div>
 
 <p align="center">
   Auditable infrastructure for researching, testing, and deploying trading systems.
