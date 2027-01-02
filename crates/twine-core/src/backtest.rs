@@ -8,7 +8,7 @@ use std::fmt;
 use crate::contracts::{ExecutionMode, OrderSide};
 use crate::experiment::ExperimentInput;
 
-pub const BACKTEST_RESULT_SCHEMA_VERSION: u16 = 1;
+pub const BACKTEST_RESULT_SCHEMA_VERSION: u16 = 2;
 pub const MAX_SNAPSHOT_BARS: usize = 100_000;
 pub const MAX_ACTIONS_PER_BAR: usize = 1_024;
 pub const MAX_RESULT_FILLS: usize = 1_000_000;
@@ -21,15 +21,33 @@ pub struct MarketBar {
     pub price_minor: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SnapshotAvailability {
+    Available,
+    Unavailable,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DataSnapshot {
     pub snapshot_id: String,
     pub snapshot_digest: String,
     pub bars: Vec<MarketBar>,
     pub cadence_seconds: u64,
+    pub availability: SnapshotAvailability,
 }
 
 impl DataSnapshot {
+    /// Represent a source that could not provide a fixed snapshot.
+    pub fn unavailable() -> Self {
+        Self {
+            snapshot_id: String::new(),
+            snapshot_digest: String::new(),
+            bars: Vec::new(),
+            cadence_seconds: 0,
+            availability: SnapshotAvailability::Unavailable,
+        }
+    }
+
     pub fn new(snapshot_id: impl Into<String>, bars: Vec<MarketBar>, cadence_seconds: u64) -> Self {
         let bar_count = bars.len();
         let mut snapshot = Self {
@@ -37,6 +55,7 @@ impl DataSnapshot {
             snapshot_digest: String::new(),
             bars,
             cadence_seconds,
+            availability: SnapshotAvailability::Available,
         };
         snapshot.snapshot_digest = if bar_count <= MAX_SNAPSHOT_BARS {
             snapshot.computed_digest()
@@ -71,11 +90,13 @@ impl DataSnapshot {
             snapshot_id: &'a str,
             bars: &'a [MarketBar],
             cadence_seconds: u64,
+            availability: SnapshotAvailability,
         }
         let encoded = serde_json::to_vec(&DigestInput {
             snapshot_id: &self.snapshot_id,
             bars: &self.bars,
             cadence_seconds: self.cadence_seconds,
+            availability: self.availability,
         })
         .expect("backtest snapshot is serializable");
         hex_digest(encoded)
@@ -123,6 +144,7 @@ pub struct BacktestFill {
 pub struct BacktestResult {
     pub schema_version: u16,
     pub experiment_id: String,
+    pub strategy_id: String,
     pub input_digest: String,
     pub snapshot_digest: String,
     pub reproducibility: ReproducibilityMetadata,
@@ -163,6 +185,7 @@ pub enum BacktestError {
         expected_digest: String,
         actual_digest: String,
     },
+    DataUnavailable,
     EmptySnapshot,
     InvalidBar {
         index: usize,
@@ -206,6 +229,7 @@ impl fmt::Display for BacktestError {
         match self {
             Self::InvalidInput(message) => write!(formatter, "invalid experiment input: {message}"),
             Self::StaleSnapshot { .. } => write!(formatter, "data snapshot is stale"),
+            Self::DataUnavailable => write!(formatter, "data snapshot is unavailable"),
             Self::EmptySnapshot => write!(formatter, "data snapshot is empty"),
             Self::InvalidBar { index, reason } => {
                 write!(formatter, "invalid bar {index}: {reason}")
@@ -264,6 +288,20 @@ impl BacktestRunner {
                 resource: "bars",
                 limit: MAX_SNAPSHOT_BARS,
             });
+        }
+        if snapshot.snapshot_id.len() > MAX_SNAPSHOT_TEXT_BYTES
+            || snapshot
+                .bars
+                .iter()
+                .any(|bar| bar.instrument.len() > MAX_SNAPSHOT_TEXT_BYTES)
+        {
+            return Err(BacktestError::ResourceLimitExceeded {
+                resource: "snapshot text",
+                limit: MAX_SNAPSHOT_TEXT_BYTES,
+            });
+        }
+        if snapshot.availability == SnapshotAvailability::Unavailable {
+            return Err(BacktestError::DataUnavailable);
         }
         Self::validate_snapshot(input, snapshot)?;
 
@@ -328,6 +366,7 @@ impl BacktestRunner {
         let mut result = BacktestResult {
             schema_version: BACKTEST_RESULT_SCHEMA_VERSION,
             experiment_id: input.experiment_id.clone(),
+            strategy_id: input.strategy_id.clone(),
             input_digest: input.input_digest.clone(),
             snapshot_digest: snapshot.snapshot_digest.clone(),
             reproducibility: ReproducibilityMetadata {
@@ -461,6 +500,7 @@ impl BacktestResult {
         struct DigestInput<'a> {
             schema_version: u16,
             experiment_id: &'a str,
+            strategy_id: &'a str,
             input_digest: &'a str,
             snapshot_digest: &'a str,
             reproducibility: &'a ReproducibilityMetadata,
@@ -472,6 +512,7 @@ impl BacktestResult {
         let encoded = serde_json::to_vec(&DigestInput {
             schema_version: self.schema_version,
             experiment_id: &self.experiment_id,
+            strategy_id: &self.strategy_id,
             input_digest: &self.input_digest,
             snapshot_digest: &self.snapshot_digest,
             reproducibility: &self.reproducibility,
@@ -493,6 +534,10 @@ impl BacktestResult {
             .iter()
             .all(|fill| !fill.instrument.is_empty() && fill.quantity > 0);
         self.schema_version == BACKTEST_RESULT_SCHEMA_VERSION
+            && !self.experiment_id.is_empty()
+            && !self.strategy_id.is_empty()
+            && !self.input_digest.is_empty()
+            && !self.snapshot_digest.is_empty()
             && self.bars_processed <= MAX_SNAPSHOT_BARS as u64
             && self.fills.len() <= MAX_RESULT_FILLS
             && fills_are_valid

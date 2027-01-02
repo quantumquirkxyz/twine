@@ -169,9 +169,14 @@ provenance before execution.
 
 Each action is filled at the current bar's integer price and receives the
 experiment's integer commission, slippage, and fixed costs. `BacktestResult`
-contains the input and snapshot identities, embedded clock/seed/cost/assumption/
-provenance metadata, fills, explicit ordering/leakage checks, and a deterministic
-output digest. `BacktestResult::equivalent_to` is the replay equivalence rule:
+Version 2 of `BacktestResult` contains the experiment and `strategy_id`, input
+and snapshot identities,
+embedded clock/seed/cost/assumption/provenance metadata, fills, explicit
+ordering/leakage checks, and a deterministic output digest. An unavailable
+snapshot is represented by `DataSnapshot::unavailable` and fails with
+`BacktestError::DataUnavailable`; oversized snapshots fail with
+`ResourceLimitExceeded`. `BacktestResult::equivalent_to` is the replay
+equivalence rule:
 both results must validate and every versioned field, including the canonical
 output digest, must match exactly. Snapshots, actions, and fills have explicit
 resource bounds. The `Strategy` trait receives domain data only; venue and

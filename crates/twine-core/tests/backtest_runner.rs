@@ -86,9 +86,10 @@ fn fixed_snapshot_replays_to_the_same_result_digest() {
 
     assert_eq!(first, second);
     assert!(first.equivalent_to(&second));
+    assert_eq!(first.strategy_id, "test-strategy");
     assert_eq!(
         first.output_digest,
-        "ef92b4e93f954664974d854ed55f16d716cb677dc7a8f4fe5f7f32d783ba1166"
+        "11c600609f4a90873326fd3d8325bd4700cfb18b7f8759a5960ea4459dcba663"
     );
     assert!(first.validate());
     assert_eq!(first.bars_processed, 2);
@@ -116,6 +117,74 @@ fn stale_snapshot_is_rejected_before_strategy_execution() {
     assert!(matches!(
         BacktestRunner::run(&experiment, &changed, "fixture", &mut BuyOnFirstBar),
         Err(BacktestError::StaleSnapshot { .. })
+    ));
+}
+
+#[test]
+fn unavailable_snapshot_fails_explicitly_before_strategy_execution() {
+    let data = snapshot();
+    let experiment = input(&data);
+
+    assert!(matches!(
+        BacktestRunner::run(
+            &experiment,
+            &DataSnapshot::unavailable(),
+            "fixture",
+            &BuyOnFirstBar
+        ),
+        Err(BacktestError::DataUnavailable)
+    ));
+}
+
+#[test]
+fn malformed_empty_digest_is_not_treated_as_unavailable() {
+    let data = snapshot();
+    let experiment = input(&data);
+    let mut malformed = data.clone();
+    malformed.snapshot_digest.clear();
+
+    assert!(matches!(
+        BacktestRunner::run(&experiment, &malformed, "fixture", &BuyOnFirstBar),
+        Err(BacktestError::StaleSnapshot { .. })
+    ));
+}
+
+#[test]
+fn oversized_snapshot_is_rejected_as_a_resource_limit() {
+    let data = DataSnapshot::new(
+        "bars-too-large",
+        vec![
+            MarketBar {
+                epoch_seconds: 100,
+                instrument: "BTC".to_owned(),
+                price_minor: 10_000,
+            };
+            100_001
+        ],
+        100,
+    );
+    let experiment = input(&snapshot());
+
+    assert!(matches!(
+        BacktestRunner::run(&experiment, &data, "fixture", &BuyOnFirstBar),
+        Err(BacktestError::ResourceLimitExceeded {
+            resource: "bars",
+            ..
+        })
+    ));
+}
+
+#[test]
+fn oversized_snapshot_identity_is_rejected_as_a_resource_limit() {
+    let data = DataSnapshot::new("x".repeat(257), Vec::new(), 100);
+    let experiment = input(&snapshot());
+
+    assert!(matches!(
+        BacktestRunner::run(&experiment, &data, "fixture", &BuyOnFirstBar),
+        Err(BacktestError::ResourceLimitExceeded {
+            resource: "snapshot text",
+            ..
+        })
     ));
 }
 
@@ -197,6 +266,12 @@ fn invalid_input_and_schema_versions_fail_closed() {
     invalid_fill_result.fills[0].quantity = 0;
     invalid_fill_result.output_digest = invalid_fill_result.computed_output_digest();
     assert!(!invalid_fill_result.validate());
+
+    let mut invalid_identity_result =
+        BacktestRunner::run(&input(&data), &data, "fixture", &BuyOnFirstBar).unwrap();
+    invalid_identity_result.strategy_id.clear();
+    invalid_identity_result.output_digest = invalid_identity_result.computed_output_digest();
+    assert!(!invalid_identity_result.validate());
 }
 
 #[test]
