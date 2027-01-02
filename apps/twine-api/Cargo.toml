@@ -10,7 +10,7 @@ description = "Twine HTTP API"
 [dependencies]
 twine-core = { path = "../../crates/twine-core" }
 twine-chain = { path = "../../crates/twine-chain" }
-axum = "0.7"
+axum = "0.8"
 jsonwebtoken = "9"
 rand = "0.8"
 serde = { version = "1", features = ["derive"] }
