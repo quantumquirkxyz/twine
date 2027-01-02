@@ -27,6 +27,8 @@ jobs:
         uses: actions/checkout@v7
       - name: Install Kiri
         env:
+          # Kiri 0.3.4 release installer SHA-256, verified against the
+          # release checksum record.
           KIRI_VERSION: 0.3.4
         run: |
           curl -fsSL https://runkiri.com/install.sh -o /tmp/kiri-install.sh
@@ -74,6 +76,9 @@ jobs:
           TWINE_PAPER_IMAGE: alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
           TWINE_TRUSTED_AUDIT_DIGEST: ci-fixture-digest
         run: scripts/verify-paper-isolation.sh
+      - name: Stop PostgreSQL with Kiri
+        if: always()
+        run: kiri rm -f twine-ci-postgres || true
 
   web:
     name: Wallet web client

@@ -28,6 +28,6 @@ kiri run --rm --name "$name" --network none --read-only \
   -e TWINE_EXECUTION_MODE=paper \
   -e "TWINE_TRUSTED_AUDIT_DIGEST=$TWINE_TRUSTED_AUDIT_DIGEST" \
   "$TWINE_PAPER_IMAGE" sh -c \
-  'command -v wget >/dev/null && ! wget -q -T 2 -O /dev/null http://example.com'
+  'if command -v wget >/dev/null; then probe="wget -q -T 2 -O /dev/null"; elif command -v busybox >/dev/null; then probe="busybox wget -q -T 2 -O /dev/null"; else echo "network probe unavailable" >&2; exit 1; fi; ! sh -c "$probe http://example.com"'
 
 printf '%s\n' "paper runtime isolation profile: pass (Kiri network boundary)"
