@@ -23,11 +23,31 @@ name="twine-paper-isolation-$$"
 cleanup() { kiri rm -f "$name" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
-kiri run --rm --name "$name" --network none --read-only \
+kiri run -d --name "$name" --network none --read-only \
   --cap-drop ALL --security-opt no-new-privileges \
   -e TWINE_EXECUTION_MODE=paper \
   -e "TWINE_TRUSTED_AUDIT_DIGEST=$TWINE_TRUSTED_AUDIT_DIGEST" \
-  "$TWINE_PAPER_IMAGE" sh -c \
+  "$TWINE_PAPER_IMAGE" sleep 30 >/dev/null
+
+inspect_json="$(kiri inspect "$name")"
+INSPECT_JSON="$inspect_json" python3 - <<'PY'
+import json
+import os
+
+config = json.loads(os.environ["INSPECT_JSON"])[0]
+host = config["HostConfig"]
+assert host["NetworkMode"] == "none"
+assert host["ReadonlyRootfs"] is True
+assert host["CapDrop"] == ["ALL"]
+assert "no-new-privileges" in host["SecurityOpt"]
+assert host["Binds"] in (None, [])
+assert host["Mounts"] in (None, [])
+assert host["PortBindings"] in (None, {})
+for value in config["Config"]["Env"]:
+    assert not any(token in value.upper() for token in ("RPC_URL", "WALLET", "KEYPAIR", "PRIVATE_KEY"))
+PY
+
+kiri exec "$name" sh -c \
   'if command -v wget >/dev/null; then probe="wget -q -T 2 -O /dev/null"; elif command -v busybox >/dev/null; then probe="busybox wget -q -T 2 -O /dev/null"; else echo "network probe unavailable" >&2; exit 1; fi; ! sh -c "$probe http://example.com"'
 
 printf '%s\n' "paper runtime isolation profile: pass (Kiri network boundary)"
