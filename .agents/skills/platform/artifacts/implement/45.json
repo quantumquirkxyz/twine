@@ -1,0 +1,30 @@
+{
+  "status": "completed",
+  "changes": [
+    "docs/how-to/live-readiness.md"
+  ],
+  "validation": {
+    "acceptanceCriteriaMet": true,
+    "commands": [
+      "scripts/run-gate-ci.sh",
+      "cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic",
+      "npm ci --no-audit --no-fund && npm run build",
+      "scripts/verify-paper-isolation.sh",
+      "git diff main...HEAD --check"
+    ],
+    "skipped": [
+      "Anchor host/local-validator tests were not run locally."
+    ],
+    "notes": "The local Rust gate provisions disposable PostgreSQL automatically. CI formatting and workspace checks are now reproducible locally."
+  },
+  "commitSha": "539eade8fb039c64bcbb1ea0e1ddf1f3173ed11b",
+  "branch": "feat/issue-45-controlled-live-trading-readiness",
+  "nextConsumer": "publish-open-pr",
+  "blockedBy": [],
+  "riskRemaining": "No live-funds capability is enabled. Existing compiler and dependency warnings remain.",
+  "qualityGateResults": {
+    "gateIde": "pass",
+    "gatePreCommit": "pass",
+    "gateCi": "pass"
+  }
+}
