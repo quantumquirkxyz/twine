@@ -26,7 +26,11 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
       - name: Install Kiri
-        run: curl -fsSL https://runkiri.com/install.sh | bash
+        env:
+          KIRI_VERSION: 0.3.4
+        run: |
+          curl -fsSL https://runkiri.com/install.sh | bash
+          kiri --version | grep -F "kiri ${KIRI_VERSION}"
       - name: Start PostgreSQL with Kiri
         run: |
           kiri run -d --name twine-ci-postgres \
@@ -64,6 +68,9 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic
 
       - name: Verify paper isolation profile
+        env:
+          TWINE_PAPER_IMAGE: alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+          TWINE_TRUSTED_AUDIT_DIGEST: ci-fixture-digest
         run: scripts/verify-paper-isolation.sh
 
   web:

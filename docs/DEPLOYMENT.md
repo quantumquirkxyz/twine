@@ -3,7 +3,8 @@
 ## Local API with Kiri and host processes
 
 1. Copy `.env.example` to `.env`.
-2. Set `JWT_SECRET` to a cryptographically random secret of at least 32 bytes.
+2. Set `JWT_SECRET` to a cryptographically random secret of at least 32 bytes and
+   set a non-empty `POSTGRES_PASSWORD`.
 3. Set `TWINE_RPC_URL` and `TWINE_PROGRAM_ID` for the target Solana cluster.
 4. Start PostgreSQL with Kiri:
 
@@ -90,7 +91,8 @@ signature; that can permanently skip history.
 - Back up operational configuration and document incident response.
 
 The local Kiri and host-process setup is a starting point, not a complete
-production security baseline.
+production security baseline. Kiri-managed services must run with least
+privilege and explicit network policy.
 
 
 ## Devnet deployment procedure and release gates
