@@ -93,3 +93,20 @@ Any future live implementation or release requires a separate approved change,
 independent review, and fail-closed release decision. Revoke or roll back when a
 key compromise, failed shutdown, integrity mismatch, or unresolved incident
 crosses the approved risk boundary.
+
+## Decision record
+
+The final review records one of these outcomes against the package digest:
+
+- **Not ready** — required evidence, approvals, rehearsals, or risk ownership
+  are missing, failed, expired, or inconsistent.
+- **Ready for scoped non-live rehearsal** — all evidence and approvals pass for
+  the named strategy, account, venue, deployment, and `paper`/`shadow` mode.
+- **Revoked** — a previously accepted package is no longer valid because its
+  expiry, evidence, approval, or risk boundary was crossed.
+
+Every decision records the package digest, fixed source commit, scope, mode,
+maximum test notional, evidence identifiers, approval identities and expiries,
+residual-risk owners and expiries, decision timestamp, decision owner, and
+next review date. The decision is reversible and must state its revocation
+trigger. There is no `ready for live funds` outcome in this process.
