@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/twine-brand.svg" alt="twine logo and wordmark" width="420">
+  <img src="assets/twine-brand.svg" alt="twine logo and animated wordmark" width="520">
 </div>
 
 <p align="center">
