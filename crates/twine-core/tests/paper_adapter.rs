@@ -1,7 +1,8 @@
 use twine_core::{
     AcceptanceEvidence, AuditEvent, AuditExport, AuthorizationGrant, CapabilityGrant, Command,
     CommandEnvelope, CommandScope, DecisionPipeline, Event, ExecutionMode, ExecutionOutcome,
-    NonceRegistry, OrderSide, PolicyDecision, RiskDecision, SubmitOrder, SupportedVersions,
+    DecisionOutcome, NonceRegistry, OrderSide, PolicyDecision, RejectionReason, RiskDecision,
+    SubmitOrder, SupportedVersions,
     ValidationContext, CURRENT_SCHEMA_VERSION,
 };
 
@@ -189,6 +190,27 @@ fn paper_adapter_rejects_non_paper_mode() {
         .expect_err("paper adapter must reject non-paper mode");
 
     assert_eq!(error, twine_core::PaperAdapterError::WrongExecutionMode);
+}
+
+#[test]
+fn paper_adapter_rejects_policy_denied_proposal_before_simulation() {
+    let (mut evaluation, registry) = approved_evaluation();
+    evaluation.decision.outcome = DecisionOutcome::Rejected {
+        reason: RejectionReason::PolicyDenied,
+    };
+
+    let error = twine_core::SolanaPaperAdapter::new()
+        .execute(
+            &evaluation,
+            &registry,
+            1_900_000_001,
+            simulation_input(14_500),
+            "unused-trusted-digest",
+            false,
+        )
+        .expect_err("policy-denied paper proposal must not simulate");
+
+    assert_eq!(error, twine_core::PaperAdapterError::InvalidDecision);
 }
 
 #[test]
