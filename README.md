@@ -2,7 +2,7 @@
   <p align="center">
     <img src="assets/Logo%20-%20twine.png" alt="twine logo" width="112" align="middle">
     &nbsp;&nbsp;
-    <font color="#8B5CF6" size="6"><strong>twine</strong></font>
+    <font color="#8B5CF6" size="7"><strong>twine</strong></font>
   </p>
 </div>
 
