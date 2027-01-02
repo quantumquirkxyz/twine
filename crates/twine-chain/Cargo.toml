@@ -9,7 +9,7 @@ description = "Solana RPC and PDA integration for Twine"
 
 [dependencies]
 twine-core = { path = "../twine-core" }
-solana-client = "2.1.21"
+solana-client = "4.5.2"
 solana-sdk = "2.1.21"
 sha2 = "0.11"
 tokio = { version = "1", features = ["rt", "sync", "macros"] }
