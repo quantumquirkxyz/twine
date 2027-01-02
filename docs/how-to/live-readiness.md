@@ -8,7 +8,7 @@ not a deployment instruction and it cannot grant live-funds authority.
 The normative scope and gate contract are defined in
 [ADR 0018](../adr/0018-scoped-readiness-evidence-package.md). In short, every
 package covers one strategy, one account, and one venue in an isolated
- self-hosted Linux Kubernetes deployment, and remains `paper` or `shadow`.
+self-hosted Linux Kubernetes deployment, and remains `paper` or `shadow`.
 
 ## Authority and approval boundary
 
