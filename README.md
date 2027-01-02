@@ -1,4 +1,11 @@
-# Twine
+<p align="center">
+  <img src="assets/Logo%20-%20twine.png" alt="twine logo" width="96">
+  <strong style="font-size: 2rem; margin-left: 0.5rem;">twine</strong>
+</p>
+
+<p align="center">
+  Auditable infrastructure for researching, testing, and deploying trading systems.
+</p>
 
 Twine's Rust core includes a versioned deterministic experiment-input contract
 for reproducible backtest and paper research identities. It records provenance,
