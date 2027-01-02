@@ -3,7 +3,7 @@
   "loopId": "review-fix-loop-pr-87",
   "ledgerRef": "pr-87-review-fix-loop",
   "fixedPoint": "main",
-  "revisionFence": "8a5ac0cc",
+  "revisionFence": "b51f957d",
   "branch": "feat/issue-41-reproducible-strategy-backtesting-loop",
   "pr": 87,
   "progressEvidence": {
@@ -24,6 +24,6 @@
   "deferredFindings": [],
   "nextConsumer": "ship-subissue",
   "recoveryPolicy": "bounded; stop after three repeated blockers",
-  "operationId": "review-fix-loop-pr-87-8a5ac0cc",
+  "operationId": "review-fix-loop-pr-87-b51f957d",
   "dryRun": false
 }
