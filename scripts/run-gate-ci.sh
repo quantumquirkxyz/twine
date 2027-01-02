@@ -26,7 +26,7 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
     -e POSTGRES_USER=twine \
     -e POSTGRES_PASSWORD=twine \
     -e POSTGRES_DB=twine \
-    -p 5432:5432 \
+    -p 127.0.0.1:5432:5432 \
     postgres:16-alpine >/dev/null
   started_container=1
 
