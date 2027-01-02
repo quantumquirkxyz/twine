@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-declare_id!("Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGpZ6rZ6b");
+declare_id!("Gp8p362pE9yVxeUb9bjNwxom49QJN5LToXAypqoFahu3");
 
 pub const MAX_SKU_BYTES: usize = 32;
 pub const MAX_PRODUCT_NAME_BYTES: usize = 64;

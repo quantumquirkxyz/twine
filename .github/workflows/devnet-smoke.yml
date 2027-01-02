@@ -1,0 +1,76 @@
+name: Devnet deployment and smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: "Exact reviewed commit SHA"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: twine-devnet
+  cancel-in-progress: false
+
+jobs:
+  deploy-and-smoke:
+    name: Deploy and verify Devnet
+    runs-on: ubuntu-latest
+    environment: devnet
+    timeout-minutes: 45
+    env:
+      TWINE_RPC_URL: ${{ secrets.DEVNET_RPC_URL }}
+      TWINE_PROGRAM_ID: ${{ vars.DEVNET_PROGRAM_ID }}
+      TWINE_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+      TWINE_CLUSTER: devnet
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.expected_commit }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.12.0
+      - name: Install Solana CLI
+        run: |
+          sh -c "$(curl -sSfL https://release.anza.xyz/v2.3.0/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      - name: Install Anchor CLI
+        run: |
+          cargo install --git https://github.com/coral-xyz/anchor --rev bcc23b3d avm --locked --force
+          avm install 0.32.2
+          avm use 0.32.2
+      - name: Configure deployer
+        env:
+          DEPLOYER_KEYPAIR_B64: ${{ secrets.DEVNET_DEPLOYER_KEYPAIR_B64 }}
+        run: |
+          test -n "$DEPLOYER_KEYPAIR_B64"
+          mkdir -p "$HOME/.config/solana"
+          printf '%s' "$DEPLOYER_KEYPAIR_B64" | base64 --decode > "$HOME/.config/solana/twine-devnet-deployer.json"
+          chmod 600 "$HOME/.config/solana/twine-devnet-deployer.json"
+          solana config set --url "$TWINE_RPC_URL"
+          solana config set --keypair "$HOME/.config/solana/twine-devnet-deployer.json"
+      - name: Build reviewed commit
+        working-directory: programs
+        run: |
+          anchor build
+          test -f target/idl/twine_program.json
+      - name: Run Anchor smoke against deployed Devnet program
+        working-directory: programs
+        env:
+          ANCHOR_PROVIDER_URL: ${{ env.TWINE_RPC_URL }}
+          ANCHOR_WALLET: ${{ env.HOME }}/.config/solana/twine-devnet-deployer.json
+        run: anchor test --skip-local-validator
+      - name: Run Devnet smoke checks
+        run: scripts/devnet-smoke.sh
+      - name: Upload release evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: devnet-release-evidence-${{ github.run_id }}
+          path: |
+            programs/target/idl/twine_program.json
+            programs/target/deploy/twine_program.so

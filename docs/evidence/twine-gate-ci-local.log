@@ -1,0 +1,1218 @@
+warning: use of deprecated module `solana_sdk::system_program`: Use `solana_system_interface::program` instead
+ --> apps/twine-cli/src/main.rs:8:5
+  |
+8 |     system_program,
+  |     ^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(deprecated)]` on by default
+
+warning: unused import: `PgPool`
+  --> apps/twine-indexer/src/main.rs:11:17
+   |
+11 |     Connection, PgPool, Postgres, Transaction,
+   |                 ^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: struct `PostgresLifecycleAuditStore` is never constructed
+ --> apps/twine-indexer/src/audit_store.rs:7:12
+  |
+7 | pub struct PostgresLifecycleAuditStore {
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `new`, `append`, and `replay_into` are never used
+  --> apps/twine-indexer/src/audit_store.rs:13:12
+   |
+12 | impl PostgresLifecycleAuditStore {
+   | -------------------------------- associated items in this implementation
+13 |     pub fn new(pool: PgPool, anchor_id: impl Into<String>) -> Self {
+   |            ^^^
+...
+20 |     pub async fn append(&self, event: &LifecycleEvent) -> Result<()> {
+   |                  ^^^^^^
+...
+69 |     pub async fn replay_into(&self, store: &LifecycleAuditStore) -> Result<()> {
+   |                  ^^^^^^^^^^^
+
+warning: function `sha256_hex` is never used
+   --> apps/twine-indexer/src/audit_store.rs:107:4
+    |
+107 | fn sha256_hex(bytes: &[u8]) -> String {
+    |    ^^^^^^^^^^
+
+warning: function `find_sequence` is never used
+   --> apps/twine-indexer/src/audit_store.rs:115:4
+    |
+115 | fn find_sequence(value: &serde_json::Value) -> Option<u64> {
+    |    ^^^^^^^^^^^^^
+
+warning: `twine-cli` (bin "twine" test) generated 1 warning
+warning: `twine-indexer` (bin "twine-indexer" test) generated 1 warning (run `cargo fix --bin "twine-indexer" -p twine-indexer --tests` to apply 1 suggestion)
+warning: `twine-indexer` (bin "twine-indexer") generated 5 warnings (1 duplicate)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.99s
+     Running unittests src/main.rs (target/debug/build/twine-api/63b66e9a67fd0749/out/twine_api-63b66e9a67fd0749)
+
+running 15 tests
+test tests::csv_export_quotes_fields_and_escapes_embedded_quotes ... ok
+test tests::csv_export_neutralizes_spreadsheet_formula_fields ... ok
+test tests::api_inventory_values_serialize_as_decimal_strings_without_u64_loss ... ok
+test tests::issuing_a_challenge_replaces_an_expired_wallet_challenge ... ok
+test tests::issuing_a_challenge_reuses_an_unexpired_wallet_challenge ... ok
+test tests::expired_challenges_are_rejected_without_consuming_newer_challenges ... ok
+test tests::invalid_wallet_signature_does_not_consume_active_challenge ... ok
+test tests::malformed_store_account_is_rejected ... ok
+test tests::rate_limit_peer_ignores_ephemeral_source_port ... ok
+test tests::pagination_validates_limits_and_clamps_offsets ... ok
+test tests::jwt_identity_is_signed_and_expiration_is_enforced ... ok
+test tests::store_account_must_match_its_owner_pda_and_discriminator ... ok
+test tests::missing_and_expired_bearer_tokens_are_rejected ... ok
+test tests::store_role_is_decoded_from_current_account_data ... ok
+test tests::wallet_signature_verification_accepts_only_the_signing_wallet ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/shared_state.rs (target/debug/build/twine-api/62885b732dc1a844/out/shared_state-62885b732dc1a844)
+
+running 1 test
+test shared_challenges_are_single_use_and_rate_limits_are_atomic ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+
+     Running unittests src/lib.rs (target/debug/build/twine-chain/0709d2a4a8c59ba9/out/twine_chain-0709d2a4a8c59ba9)
+
+running 7 tests
+test account::tests::rejects_oversized_product_accounts_and_strings ... ok
+test account::tests::decodes_anchor_product_layout_and_zero_padding ... ok
+test account::tests::rejects_wrong_discriminator_and_truncated_data ... ok
+test account::tests::validates_product_pda_bump_and_domain_constraints ... ok
+test pda::tests::different_skus_produce_different_addresses ... ok
+test pda::tests::product_pda_uses_normalized_sku_bytes ... ok
+test client::tests::rpc_transport_errors_are_wrapped_in_chain_error ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.00s
+
+     Running unittests src/main.rs (target/debug/build/twine-cli/351c0c1fb14f574f/out/twine-351c0c1fb14f574f)
+
+running 4 tests
+test tests::borsh_string_encoding_is_length_prefixed_utf8 ... ok
+test tests::transaction_commands_require_a_keypair_path ... ok
+test tests::anchor_instruction_uses_expected_discriminator ... ok
+test tests::clap_parses_sku_and_transaction_commands ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/twine-core/1a94e70bc268ad8e/out/twine_core-1a94e70bc268ad8e)
+
+running 46 tests
+test adapter::tests::adapter_request_carries_retry_policy ... ok
+test adapter::tests::content_negotiation_v1_uses_json ... ok
+test adapter::tests::rate_limited_and_unavailable_are_retryable ... ok
+test adapter::tests::negotiates_minor_versions_within_same_major ... ok
+test adapter::tests::retry_policy_defaults_to_single_attempt ... ok
+test adapter::tests::submit_endpoint_is_post_to_v1_adapters_submit ... ok
+test adapter::tests::wire_error_from_adapter_error_preserves_retry_after ... ok
+test adapter::tests::capability_mismatch_has_stable_wire_code ... ok
+test adapter::tests::credentials_debug_output_is_redacted ... ok
+test adapter::tests::request_validation_rejects_missing_identity_and_retry_budget ... ok
+test contracts::tests::command_validation_rejects_expired_replayed_and_denied_commands ... ok
+test contracts::tests::command_validation_rejects_integrity_and_policy_failures ... ok
+test contracts::tests::command_validation_rejects_revocation_authorization_and_stale_snapshot ... ok
+test contracts::tests::command_validation_rejects_unbounded_external_input ... ok
+test contracts::tests::command_round_trips_as_a_versioned_fixture ... ok
+test contracts::tests::contracts_cannot_select_live_execution ... ok
+test contracts::tests::audit_validation_matches_rejected_decision_to_rejection_event ... ok
+test contracts::tests::concurrent_nonce_reservation_allows_only_one_registration ... ok
+test contracts::tests::decision_validation_rejects_expiry_and_tampering ... ok
+test contracts::tests::historical_expiry_requires_past_evaluation_evidence ... ok
+test contracts::tests::historical_capability_and_authorization_denials_require_evidence ... ok
+test contracts::tests::nonce_registry_rejects_duplicate_scope_nonce ... ok
+test contracts::tests::policy_pipeline_validates_reserves_and_audits_an_approved_command ... ok
+test contracts::tests::proposal_and_decision_preserve_the_correlation_chain ... ok
+test contracts::tests::rejection_event_preserves_correlation_and_reason ... ok
+test contracts::tests::version_negotiation_fails_closed_for_unknown_versions ... ok
+test inventory::tests::add_stock_overflow_does_not_mutate_inventory ... ok
+test inventory::tests::duplicate_sku_is_rejected ... ok
+test inventory::tests::insufficient_removal_does_not_mutate_inventory ... ok
+test inventory::tests::stock_changes_are_checked_and_deletion_requires_zero_stock ... ok
+test inventory::tests::zero_quantity_is_rejected ... ok
+test product::tests::enforces_product_name_utf8_byte_limit ... ok
+test product::tests::product_name_limit_counts_utf8_bytes_after_trimming ... ok
+test product::tests::rejects_zero_price ... ok
+test report::tests::report_aggregates_products_in_deterministic_sku_order ... ok
+test report::tests::report_rejects_aggregate_valuation_overflow ... ok
+test report::tests::report_rejects_total_unit_overflow ... ok
+test report::tests::report_rejects_valuation_overflow ... ok
+test sku::tests::enforces_utf8_byte_limit ... ok
+test sku::tests::normalization_is_idempotent_and_respects_the_byte_contract ... ok
+test sku::tests::rejects_empty_and_control_characters ... ok
+test sku::tests::unicode_uppercase_expansion_is_bounded_after_normalization ... ok
+test store::tests::manager_can_be_removed ... ok
+test store::tests::manager_cap_is_sixteen ... ok
+test sku::tests::normalizes_sku_to_uppercase ... ok
+test store::tests::owner_is_authorized_but_cannot_be_a_manager ... ok
+
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/adapter_contract.rs (target/debug/build/twine-core/adbb554dff301b3e/out/adapter_contract-adbb554dff301b3e)
+
+running 7 tests
+test credentials_never_leak_through_debug_evidence ... ok
+test paper_adapter_accepts_valid_request_and_emits_command_accepted ... ok
+test incompatible_major_version_is_rejected_with_supported_range ... ok
+test paper_adapter_has_no_live_network_or_credential_boundary ... ok
+test paper_adapter_rejects_unsupported_major_version ... ok
+test idempotency_conflicts_preserve_the_client_key ... ok
+test paper_adapter_reports_current_versions ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/audit_store.rs (target/debug/build/twine-core/5021a494c10a53f7/out/audit_store-5021a494c10a53f7)
+
+running 3 tests
+test audit_store_fails_closed_for_unauthorized_and_out_of_order_writes ... ok
+test audit_store_rejects_export_when_authoritative_events_are_tampered ... ok
+test audit_store_replays_authoritative_order_and_redacts_at_export_boundary ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/backtest_runner.rs (target/debug/build/twine-core/16f5ad54a68927f3/out/backtest_runner-16f5ad54a68927f3)
+
+running 14 tests
+test each_instrument_must_cover_the_experiment_clock ... ok
+test future_bars_are_not_visible_to_strategy ... ok
+test invalid_or_mutated_results_are_not_replay_equivalent ... ok
+test fixed_snapshot_replays_to_the_same_result_digest ... ok
+test mismatched_adapter_fixture_is_rejected ... ok
+test invalid_input_and_schema_versions_fail_closed ... ok
+test malformed_empty_digest_is_not_treated_as_unavailable ... ok
+test missing_cadence_is_rejected ... ok
+test out_of_order_and_duplicate_bars_fail_closed ... ok
+test missing_cadence_is_rejected_per_instrument_when_bars_are_interleaved ... ok
+test oversized_snapshot_identity_is_rejected_as_a_resource_limit ... ok
+test stale_snapshot_is_rejected_before_strategy_execution ... ok
+test unavailable_snapshot_fails_explicitly_before_strategy_execution ... ok
+test oversized_snapshot_is_rejected_as_a_resource_limit ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/contracts_pipeline.rs (target/debug/build/twine-core/d469caced2d1a4e6/out/contracts_pipeline-d469caced2d1a4e6)
+
+running 15 tests
+test audit_export_rejects_expired_approved_decisions ... ok
+test audit_export_rejects_duplicate_event_ids ... ok
+test audit_export_preserves_rejected_failure_evidence ... ok
+test audit_export_rejects_revocation_after_approval ... ok
+test audit_export_rejects_truncated_approved_history ... ok
+test decision_pipeline_fails_closed_and_derives_matching_rejection_event ... ok
+test decision_pipeline_derives_auditable_acceptance_from_one_input ... ok
+test decision_pipeline_fixture_keeps_scope_bound_grants ... ok
+test decision_pipeline_fails_closed_for_integrity_and_authority_failures ... ok
+test decision_pipeline_rejection_event_preserves_audit_correlation ... ok
+test decision_pipeline_rejects_unsupported_versions_and_duplicate_nonces ... ok
+test complete_policy_pipeline_replays_deterministically ... ok
+test rejected_policy_pipeline_produces_auditable_decision ... ok
+test fixed_contract_fixture_is_reproducible_across_json_round_trips ... ok
+test audit_export_replays_and_rejects_tampering ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/experiment_contract.rs (target/debug/build/twine-core/d64a3292671b19ba/out/experiment_contract-d64a3292671b19ba)
+
+running 7 tests
+test error_variants_and_input_size_limit_are_json_safe ... ok
+test changed_provenance_or_seed_invalidates_the_digest ... ok
+test fixed_input_round_trips_with_the_same_identity ... ok
+test empty_and_boundary_fields_are_rejected ... ok
+test schema_changes_are_rejected_even_with_a_recomputed_digest ... ok
+test invalid_clock_and_unordered_assumptions_fail_explicitly ... ok
+test assumption_count_boundary_is_enforced ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/lifecycle.rs (target/debug/build/twine-core/9325faa1994f7ace/out/lifecycle-9325faa1994f7ace)
+
+running 21 tests
+test delegation_cannot_expand_scope_or_lifetime ... ok
+test concurrent_authorizations_use_the_configured_action_limit ... ok
+test concurrency_limit_is_per_action ... ok
+test completing_an_action_releases_reserved_exposure ... ok
+test duplicate_action_and_unbounded_capability_fail_closed ... ok
+test exposure_that_cannot_be_released_is_rejected_at_registration ... ok
+test exposure_at_limit_is_denied ... ok
+test kill_switch_blocks_retry_after_activation ... ok
+test leverage_above_limit_is_denied ... ok
+test lifecycle_export_can_be_redacted_and_revalidated ... ok
+test lifecycle_export_rejects_empty_events ... ok
+test lifecycle_export_requires_trusted_operator_and_bounded_export_id ... ok
+test lifecycle_export_validates_digest_and_schema_version ... ok
+test lifecycle_failure_injection_rejects_tampered_retry_and_records_telemetry ... ok
+test loss_above_limit_is_denied ... ok
+test slippage_above_limit_is_denied ... ok
+test revocation_and_kill_switch_block_retries_and_emit_evidence ... ok
+test scoped_lifecycle_requires_approval_and_records_reasoned_rejection ... ok
+test slippage_at_or_below_limit_is_allowed ... ok
+test stale_data_above_max_age_is_denied ... ok
+test lifecycle_export_fails_closed_when_retention_bound_is_exceeded ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/paper_adapter.rs (target/debug/build/twine-core/004b39e0c485d64a/out/paper_adapter-004b39e0c485d64a)
+
+running 10 tests
+test paper_adapter_has_no_live_network_or_credential_boundary ... ok
+test paper_adapter_rejects_non_paper_mode ... ok
+test paper_adapter_rejects_limit_price_and_malformed_decision ... ok
+test paper_adapter_rejects_policy_denied_proposal_before_simulation ... ok
+test paper_adapter_rejects_incorrect_trusted_digest ... ok
+test approved_solana_paper_proposal_produces_simulated_fill_and_audit ... ok
+test paper_adapter_rejects_revoked_adapter ... ok
+test paper_replay_equivalence_rejects_tampered_audit_evidence ... ok
+test paper_executions_require_equivalent_replay_evidence ... ok
+test paper_scenario_replays_audit_export_and_rejects_tampering ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/readiness.rs (target/debug/build/twine-core/6946f38687b5c59a/out/readiness-6946f38687b5c59a)
+
+running 15 tests
+test readiness_gate_rejects_expired_residual_risk ... ok
+test readiness_gate_rejects_expired_package ... ok
+test readiness_gate_rejects_failed_or_missing_rehearsals ... ok
+test readiness_gate_accepts_paper_and_shadow_rehearsals ... ok
+test readiness_gate_rejects_mixed_modes_and_unlinked_evidence ... ok
+test readiness_gate_rejects_tampered_public_evaluation ... ok
+test readiness_gate_requires_linked_evidence ... ok
+test readiness_gate_rejects_rehearsals_outside_package_mode ... ok
+test readiness_gate_rejects_rehearsal_evidence_without_artifact_identity ... ok
+test readiness_gate_rejects_unbounded_evidence_category ... ok
+test readiness_gate_requires_one_scoped_strategy_account_and_venue ... ok
+test readiness_gate_requires_two_person_quorum ... ok
+test readiness_package_digest_detects_tampering ... ok
+test readiness_release_decision_is_fail_closed ... ok
+test readiness_release_decision_requires_separate_approval ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/build/twine-ethereum/132ad4b351a91e99/out/twine_ethereum-132ad4b351a91e99)
+
+running 10 tests
+test tests::capability_boundary_has_no_live_funds_authority ... ok
+test tests::invalid_quantity_is_rejected ... ok
+test tests::malformed_json_is_reported_as_auditable_failure ... ok
+test tests::malformed_market_data_result_is_audited ... ok
+test tests::malformed_result_shape_is_audited ... ok
+test tests::numeric_overflow_is_audited ... ok
+test tests::rpc_error_is_not_treated_as_market_data ... ok
+test tests::transport_timeout_preserves_timeout_budget ... ok
+test tests::unsupported_capability_is_rejected_before_transport ... ok
+test tests::unsupported_request_is_rejected_before_transport ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/build/twine-indexer/a8534c396a4e7b2f/out/twine_indexer-a8534c396a4e7b2f)
+
+running 10 tests
+test tests::borsh_decoder_rejects_oversized_strings_before_allocation ... ok
+test tests::bounded_discovery_retains_oldest_prefix_in_processing_order ... ok
+test tests::initial_backfill_includes_the_configured_start_slot ... ok
+test tests::event_parser_ignores_nested_program_data ... ok
+test tests::rejects_unknown_movement_schema_and_trailing_bytes ... ok
+test tests::signature_cycle_limit_has_safe_bounds ... ok
+test tests::product_account_decoder_validates_layout_and_pda ... ok
+test tests::decodes_versioned_movement_event_and_reason ... ok
+test tests::unknown_top_level_events_fail_but_cpi_data_is_ignored ... ok
+test audit_store::tests::postgres_round_trip_replays_after_store_restart ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running tests/projection.rs (target/debug/build/twine-indexer/4c60ea43b735a298/out/projection-4c60ea43b735a298)
+
+running 3 tests
+test advisory_lease_allows_only_one_indexer_for_a_cluster_program_pair ... ok
+test migration_and_event_identity_are_idempotent ... ok
+test terminating_lease_backend_rolls_back_projection_and_allows_takeover ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+warning: this function has too many arguments (8/7)
+   --> crates/twine-core/src/experiment.rs:117:5
+    |
+117 | /     pub fn new(
+118 | |         experiment_id: impl Into<String>,
+119 | |         strategy_id: impl Into<String>,
+120 | |         mode: ExecutionMode,
+...   |
+125 | |         assumptions: Vec<ExperimentAssumption>,
+126 | |     ) -> Self {
+    | |_____________^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#too_many_arguments
+    = note: `-W clippy::too-many-arguments` implied by `-W clippy::all`
+    = help: to override `-W clippy::all` add `#[allow(clippy::too_many_arguments)]`
+
+warning: this function has too many arguments (8/7)
+   --> crates/twine-core/src/lifecycle.rs:731:5
+    |
+731 | /     pub fn authorize(
+732 | |         &self,
+733 | |         action_id: &str,
+734 | |         grant_id: &str,
+...   |
+739 | |         data_age_seconds: Option<u64>,
+740 | |     ) -> Result<(), LifecycleReason> {
+    | |____________________________________^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#too_many_arguments
+
+warning: this function has too many arguments (9/7)
+   --> crates/twine-core/src/lifecycle.rs:753:5
+    |
+753 | /     pub fn authorize_attempt(
+754 | |         &self,
+755 | |         action_id: &str,
+756 | |         attempt_id: &str,
+...   |
+762 | |         data_age_seconds: Option<u64>,
+763 | |     ) -> Result<(), LifecycleReason> {
+    | |____________________________________^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#too_many_arguments
+
+warning: this function has too many arguments (9/7)
+   --> crates/twine-core/src/lifecycle.rs:780:5
+    |
+780 | /     fn authorize_internal(
+781 | |         &self,
+782 | |         action_id: &str,
+783 | |         replay_key: &str,
+...   |
+789 | |         data_age_seconds: Option<u64>,
+790 | |     ) -> Result<(), LifecycleReason> {
+    | |____________________________________^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#too_many_arguments
+
+warning: you seem to be trying to use `match` to destructure a single infallible pattern
+   --> crates/twine-core/src/paper.rs:151:9
+    |
+151 | /         let order = match &evaluation.proposal.command.command {
+152 | |             Command::SubmitOrder(order) => order,
+153 | |         };
+    | |__________^ help: consider using `let`: `let Command::SubmitOrder(order) = &evaluation.proposal.command.command;`
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#infallible_destructuring_match
+    = note: `-W clippy::infallible-destructuring-match` implied by `-W clippy::all`
+    = help: to override `-W clippy::all` add `#[allow(clippy::infallible_destructuring_match)]`
+
+warning: this function has too many arguments (8/7)
+   --> crates/twine-core/src/readiness.rs:183:5
+    |
+183 | /     pub fn new(
+184 | |         package_id: impl Into<String>,
+185 | |         scope: ReadinessScope,
+186 | |         evidence: EvidenceChecklist,
+...   |
+191 | |         expires_at_epoch_seconds: u64,
+192 | |     ) -> Self {
+    | |_____________^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#too_many_arguments
+
+warning: `twine-core` (lib) generated 6 warnings (run `cargo clippy --fix --lib -p twine-core -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic` to apply 1 suggestion)
+warning: the `Err`-variant returned from this closure is very large
+  --> crates/twine-chain/src/client.rs:40:37
+   |
+40 |         tokio::task::spawn_blocking(move || rpc.get_account(&address))
+   |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 264 bytes
+   |
+   = help: try reducing the size of `solana_client::client_error::ClientError`, for example by boxing large elements or replacing it with `Box<solana_client::client_error::ClientError>`
+   = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#result_large_err
+   = note: `-W clippy::result-large-err` implied by `-W clippy::all`
+   = help: to override `-W clippy::all` add `#[allow(clippy::result_large_err)]`
+
+warning: the `Err`-variant returned from this closure is very large
+  --> crates/twine-chain/src/client.rs:48:37
+   |
+48 |         tokio::task::spawn_blocking(move || rpc.get_latest_blockhash())
+   |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 264 bytes
+   |
+   = help: try reducing the size of `solana_client::client_error::ClientError`, for example by boxing large elements or replacing it with `Box<solana_client::client_error::ClientError>`
+   = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#result_large_err
+
+warning: the `Err`-variant returned from this closure is very large
+  --> crates/twine-chain/src/client.rs:59:37
+   |
+59 |         tokio::task::spawn_blocking(move || rpc.send_and_confirm_transaction(&transaction))
+   |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 264 bytes
+   |
+   = help: try reducing the size of `solana_client::client_error::ClientError`, for example by boxing large elements or replacing it with `Box<solana_client::client_error::ClientError>`
+   = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#result_large_err
+
+warning: the `Err`-variant returned from this closure is very large
+  --> crates/twine-chain/src/client.rs:74:37
+   |
+74 |           tokio::task::spawn_blocking(move || {
+   |  _____________________________________^
+75 | |             let config = RpcProgramAccountsConfig {
+76 | |                 filters: Some(vec![RpcFilterType::Memcmp(Memcmp::new_raw_bytes(
+77 | |                     8,
+...  |
+82 | |             rpc.get_program_accounts_with_config(&program_id, config)
+83 | |         })
+   | |_________^ the `Err`-variant is at least 264 bytes
+   |
+   = help: try reducing the size of `solana_client::client_error::ClientError`, for example by boxing large elements or replacing it with `Box<solana_client::client_error::ClientError>`
+   = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#result_large_err
+
+warning: `twine-chain` (lib) generated 4 warnings
+warning: needless call to `as_bytes`
+   --> apps/twine-api/src/main.rs:231:8
+    |
+231 |     if jwt_secret.as_bytes().len() < 32 {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: `len()` can be called directly on strings: `jwt_secret.len()`
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#needless_as_bytes
+    = note: `-W clippy::needless-as-bytes` implied by `-W clippy::all`
+    = help: to override `-W clippy::all` add `#[allow(clippy::needless_as_bytes)]`
+
+warning: `twine-api` (bin "twine-api" test) generated 1 warning (run `cargo clippy --fix --bin "twine-api" -p twine-api --tests -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic` to apply 1 suggestion)
+warning: unused import: `PgPool`
+  --> apps/twine-indexer/src/main.rs:11:17
+   |
+11 |     Connection, PgPool, Postgres, Transaction,
+   |                 ^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: struct `PostgresLifecycleAuditStore` is never constructed
+ --> apps/twine-indexer/src/audit_store.rs:7:12
+  |
+7 | pub struct PostgresLifecycleAuditStore {
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `new`, `append`, and `replay_into` are never used
+  --> apps/twine-indexer/src/audit_store.rs:13:12
+   |
+12 | impl PostgresLifecycleAuditStore {
+   | -------------------------------- associated items in this implementation
+13 |     pub fn new(pool: PgPool, anchor_id: impl Into<String>) -> Self {
+   |            ^^^
+...
+20 |     pub async fn append(&self, event: &LifecycleEvent) -> Result<()> {
+   |                  ^^^^^^
+...
+69 |     pub async fn replay_into(&self, store: &LifecycleAuditStore) -> Result<()> {
+   |                  ^^^^^^^^^^^
+
+warning: function `sha256_hex` is never used
+   --> apps/twine-indexer/src/audit_store.rs:107:4
+    |
+107 | fn sha256_hex(bytes: &[u8]) -> String {
+    |    ^^^^^^^^^^
+
+warning: function `find_sequence` is never used
+   --> apps/twine-indexer/src/audit_store.rs:115:4
+    |
+115 | fn find_sequence(value: &serde_json::Value) -> Option<u64> {
+    |    ^^^^^^^^^^^^^
+
+warning: needless call to `as_bytes`
+   --> apps/twine-indexer/src/main.rs:892:12
+    |
+892 |         || sku.as_bytes().len() > 32
+    |            ^^^^^^^^^^^^^^^^^^^^ help: `len()` can be called directly on strings: `sku.len()`
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#needless_as_bytes
+    = note: `-W clippy::needless-as-bytes` implied by `-W clippy::all`
+    = help: to override `-W clippy::all` add `#[allow(clippy::needless_as_bytes)]`
+
+warning: needless call to `as_bytes`
+   --> apps/twine-indexer/src/main.rs:898:12
+    |
+898 |         || name.as_bytes().len() > 64
+    |            ^^^^^^^^^^^^^^^^^^^^^ help: `len()` can be called directly on strings: `name.len()`
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#needless_as_bytes
+
+warning: `twine-api` (bin "twine-api") generated 1 warning (1 duplicate)
+warning: `twine-indexer` (bin "twine-indexer") generated 7 warnings (run `cargo clippy --fix --bin "twine-indexer" -p twine-indexer -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic` to apply 3 suggestions)
+warning: use of deprecated module `solana_sdk::system_program`: Use `solana_system_interface::program` instead
+ --> apps/twine-cli/src/main.rs:8:5
+  |
+8 |     system_program,
+  |     ^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(deprecated)]` on by default
+
+warning: needless call to `as_bytes`
+   --> apps/twine-cli/src/main.rs:276:24
+    |
+276 |                     if name.as_bytes().len() > 64 {
+    |                        ^^^^^^^^^^^^^^^^^^^^^ help: `len()` can be called directly on strings: `name.len()`
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#needless_as_bytes
+    = note: `-W clippy::needless-as-bytes` implied by `-W clippy::all`
+    = help: to override `-W clippy::all` add `#[allow(clippy::needless_as_bytes)]`
+
+warning: needless call to `as_bytes`
+   --> apps/twine-cli/src/main.rs:311:24
+    |
+311 |                     if name.as_bytes().len() > 64 {
+    |                        ^^^^^^^^^^^^^^^^^^^^^ help: `len()` can be called directly on strings: `name.len()`
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#needless_as_bytes
+
+warning: needless call to `as_bytes`
+   --> apps/twine-cli/src/main.rs:420:59
+    |
+420 |                         if reference.trim().is_empty() || reference.as_bytes().len() > 64 {
+    |                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^ help: `len()` can be called directly on strings: `reference.len()`
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#needless_as_bytes
+
+warning: `twine-cli` (bin "twine") generated 4 warnings (run `cargo clippy --fix --bin "twine" -p twine-cli -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic` to apply 3 suggestions)
+warning: `twine-cli` (bin "twine" test) generated 4 warnings (4 duplicates)
+warning: `twine-indexer` (bin "twine-indexer" test) generated 3 warnings (3 duplicates)
+warning: useless use of `vec!`
+   --> crates/twine-chain/src/account.rs:241:32
+    |
+241 |         data.extend_from_slice(&vec![b'A'; MAX_SKU_BYTES + 1]);
+    |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: you can use a slice directly: `&[b'A'; MAX_SKU_BYTES + 1]`
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#useless_vec
+    = note: `-W clippy::useless-vec` implied by `-W clippy::all`
+    = help: to override `-W clippy::all` add `#[allow(clippy::useless_vec)]`
+
+warning: the function `BacktestRunner::run` doesn't need a mutable reference
+  --> crates/twine-core/tests/backtest_runner.rs:84:68
+   |
+84 |     let first = BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar).unwrap();
+   |                                                                    ^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#unnecessary_mut_passed
+   = note: `-W clippy::unnecessary-mut-passed` implied by `-W clippy::all`
+   = help: to override `-W clippy::all` add `#[allow(clippy::unnecessary_mut_passed)]`
+help: remove this `mut`
+   |
+84 -     let first = BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar).unwrap();
+84 +     let first = BacktestRunner::run(&experiment, &data, "fixture", &BuyOnFirstBar).unwrap();
+   |
+
+warning: the function `BacktestRunner::run` doesn't need a mutable reference
+  --> crates/twine-core/tests/backtest_runner.rs:85:69
+   |
+85 |     let second = BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar).unwrap();
+   |                                                                     ^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+   |
+85 -     let second = BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar).unwrap();
+85 +     let second = BacktestRunner::run(&experiment, &data, "fixture", &BuyOnFirstBar).unwrap();
+   |
+
+warning: the function `BacktestRunner::run` doesn't need a mutable reference
+   --> crates/twine-core/tests/backtest_runner.rs:118:63
+    |
+118 |         BacktestRunner::run(&experiment, &changed, "fixture", &mut BuyOnFirstBar),
+    |                                                               ^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+118 -         BacktestRunner::run(&experiment, &changed, "fixture", &mut BuyOnFirstBar),
+118 +         BacktestRunner::run(&experiment, &changed, "fixture", &BuyOnFirstBar),
+    |
+
+warning: the function `BacktestRunner::run` doesn't need a mutable reference
+   --> crates/twine-core/tests/backtest_runner.rs:197:70
+    |
+197 |         BacktestRunner::run(&experiment, &data, "different-fixture", &mut BuyOnFirstBar),
+    |                                                                      ^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+197 -         BacktestRunner::run(&experiment, &data, "different-fixture", &mut BuyOnFirstBar),
+197 +         BacktestRunner::run(&experiment, &data, "different-fixture", &BuyOnFirstBar),
+    |
+
+warning: the function `BacktestRunner::run` doesn't need a mutable reference
+   --> crates/twine-core/tests/backtest_runner.rs:210:68
+    |
+210 |         BacktestRunner::run(&experiment, &out_of_order, "fixture", &mut BuyOnFirstBar),
+    |                                                                    ^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+210 -         BacktestRunner::run(&experiment, &out_of_order, "fixture", &mut BuyOnFirstBar),
+210 +         BacktestRunner::run(&experiment, &out_of_order, "fixture", &BuyOnFirstBar),
+    |
+
+warning: the function `BacktestRunner::run` doesn't need a mutable reference
+   --> crates/twine-core/tests/backtest_runner.rs:219:65
+    |
+219 |         BacktestRunner::run(&experiment, &duplicate, "fixture", &mut BuyOnFirstBar),
+    |                                                                 ^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+219 -         BacktestRunner::run(&experiment, &duplicate, "fixture", &mut BuyOnFirstBar),
+219 +         BacktestRunner::run(&experiment, &duplicate, "fixture", &BuyOnFirstBar),
+    |
+
+warning: the function `BacktestRunner::run` doesn't need a mutable reference
+   --> crates/twine-core/tests/backtest_runner.rs:245:69
+    |
+245 |     let result = BacktestRunner::run(&experiment, &data, "fixture", &mut VisibilityProbe).unwrap();
+    |                                                                     ^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+245 -     let result = BacktestRunner::run(&experiment, &data, "fixture", &mut VisibilityProbe).unwrap();
+245 +     let result = BacktestRunner::run(&experiment, &data, "fixture", &VisibilityProbe).unwrap();
+    |
+
+warning: the function `BacktestRunner::run` doesn't need a mutable reference
+   --> crates/twine-core/tests/backtest_runner.rs:255:60
+    |
+255 |         BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar),
+    |                                                            ^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+255 -         BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar),
+255 +         BacktestRunner::run(&experiment, &data, "fixture", &BuyOnFirstBar),
+    |
+
+warning: the function `BacktestRunner::run` doesn't need a mutable reference
+   --> crates/twine-core/tests/backtest_runner.rs:259:71
+    |
+259 |     let result = BacktestRunner::run(&input(&data), &data, "fixture", &mut BuyOnFirstBar).unwrap();
+    |                                                                       ^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+259 -     let result = BacktestRunner::run(&input(&data), &data, "fixture", &mut BuyOnFirstBar).unwrap();
+259 +     let result = BacktestRunner::run(&input(&data), &data, "fixture", &BuyOnFirstBar).unwrap();
+    |
+
+warning: the function `BacktestRunner::run` doesn't need a mutable reference
+   --> crates/twine-core/tests/backtest_runner.rs:298:60
+    |
+298 |         BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar),
+    |                                                            ^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+298 -         BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar),
+298 +         BacktestRunner::run(&experiment, &data, "fixture", &BuyOnFirstBar),
+    |
+
+warning: the function `BacktestRunner::run` doesn't need a mutable reference
+   --> crates/twine-core/tests/backtest_runner.rs:332:60
+    |
+332 |         BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar),
+    |                                                            ^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#unnecessary_mut_passed
+help: remove this `mut`
+    |
+332 -         BacktestRunner::run(&experiment, &data, "fixture", &mut BuyOnFirstBar),
+332 +         BacktestRunner::run(&experiment, &data, "fixture", &BuyOnFirstBar),
+    |
+
+warning: `twine-chain` (lib test) generated 5 warnings (4 duplicates) (run `cargo clippy --fix --lib -p twine-chain --tests -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic` to apply 1 suggestion)
+warning: `twine-core` (test "backtest_runner") generated 11 warnings (run `cargo clippy --fix --test "backtest_runner" -p twine-core -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic` to apply 11 suggestions)
+warning: using `map_err` over `inspect_err`
+   --> crates/twine-ethereum/src/lib.rs:232:48
+    |
+232 |         let chain_id = parse_quantity(&result).map_err(|error| {
+    |                                                ^^^^^^^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#manual_inspect
+    = note: `-W clippy::manual-inspect` implied by `-W clippy::all`
+    = help: to override `-W clippy::all` add `#[allow(clippy::manual_inspect)]`
+help: try
+    |
+232 ~         let chain_id = parse_quantity(&result).inspect_err(|error| {
+233 ~             self.record_failure("eth_chainId", "invalid_quantity");
+    |
+
+warning: using `map_err` over `inspect_err`
+   --> crates/twine-ethereum/src/lib.rs:256:72
+    |
+256 |             parse_quantity(&self.call("eth_blockNumber", Vec::new())?).map_err(|error| {
+    |                                                                        ^^^^^^^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#manual_inspect
+help: try
+    |
+256 ~             parse_quantity(&self.call("eth_blockNumber", Vec::new())?).inspect_err(|error| {
+257 ~                 self.record_failure("eth_blockNumber", "invalid_quantity");
+    |
+
+warning: using `map_err` over `inspect_err`
+   --> crates/twine-ethereum/src/lib.rs:278:10
+    |
+278 |         .map_err(|error| {
+    |          ^^^^^^^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#manual_inspect
+help: try
+    |
+278 ~         .inspect_err(|error| {
+279 ~             self.record_failure("eth_getBalance", "invalid_quantity");
+    |
+
+warning: using `map_err` over `inspect_err`
+   --> crates/twine-ethereum/src/lib.rs:289:47
+    |
+289 |         validate_hex_data(address, "address").map_err(|error| {
+    |                                               ^^^^^^^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#manual_inspect
+help: try
+    |
+289 ~         validate_hex_data(address, "address").inspect_err(|error| {
+290 ~             self.record_failure("eth_call", "invalid_address");
+    |
+
+warning: using `map_err` over `inspect_err`
+   --> crates/twine-ethereum/src/lib.rs:293:45
+    |
+293 |         validate_hex_data(data, "calldata").map_err(|error| {
+    |                                             ^^^^^^^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#manual_inspect
+help: try
+    |
+293 ~         validate_hex_data(data, "calldata").inspect_err(|error| {
+294 ~             self.record_failure("eth_call", "invalid_calldata");
+    |
+
+warning: using `map_err` over `inspect_err`
+   --> crates/twine-ethereum/src/lib.rs:320:56
+    |
+320 |         validate_hex_data(&value, "market-data value").map_err(|error| {
+    |                                                        ^^^^^^^
+    |
+    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#manual_inspect
+help: try
+    |
+320 ~         validate_hex_data(&value, "market-data value").inspect_err(|error| {
+321 ~             self.record_failure("eth_call", "invalid_market_data");
+    |
+
+warning: `twine-ethereum` (lib test) generated 6 warnings (run `cargo clippy --fix --lib -p twine-ethereum --tests -- -D clippy::correctness -D clippy::suspicious -A clippy::pedantic` to apply 6 suggestions)
+warning: `twine-ethereum` (lib) generated 6 warnings (6 duplicates)
+warning: `twine-core` (lib test) generated 6 warnings (6 duplicates)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.31s
+warning: unexpected `cfg` condition value: `custom-heap`
+  --> programs/twine-program/src/lib.rs:11:1
+   |
+11 | #[program]
+   | ^^^^^^^^^^
+   |
+   = note: expected values for `feature` are: `cpi`, `default`, `idl-build`, `no-entrypoint`, `no-idl`, and `no-log-ix-name`
+   = note: using a cfg inside a macro will use the cfgs from the destination crate and not the ones from the defining crate
+   = help: try referring to `$crate::custom_heap_default` crate for guidance on how handle this unexpected cfg
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+   = note: this warning originates in the macro `$crate::custom_heap_default` which comes from the expansion of the attribute macro `program` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unexpected `cfg` condition value: `solana`
+  --> programs/twine-program/src/lib.rs:11:1
+   |
+11 | #[program]
+   | ^^^^^^^^^^
+   |
+   = note: expected values for `target_os` are: `aix`, `amdhsa`, `android`, `cuda`, `cygwin`, `dragonfly`, `emscripten`, `espidf`, `freebsd`, `fuchsia`, `haiku`, `helenos`, `hermit`, `horizon`, `hurd`, `hyperlight`, `illumos`, `ios`, `l4re`, `linux`, `lynxos178`, `macos`, `managarm`, `motor`, `netbsd`, `none`, `nto`, `nuttx`, `openbsd`, `ps3`, `psp`, `psx`, `qnx`, `qtee`, and `qurt` and 18 more
+   = note: using a cfg inside a macro will use the cfgs from the destination crate and not the ones from the defining crate
+   = help: try referring to `$crate::custom_heap_default` crate for guidance on how handle this unexpected cfg
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: this warning originates in the macro `$crate::custom_heap_default` which comes from the expansion of the attribute macro `program` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unexpected `cfg` condition value: `custom-panic`
+  --> programs/twine-program/src/lib.rs:11:1
+   |
+11 | #[program]
+   | ^^^^^^^^^^
+   |
+   = note: expected values for `feature` are: `cpi`, `default`, `idl-build`, `no-entrypoint`, `no-idl`, and `no-log-ix-name`
+   = note: using a cfg inside a macro will use the cfgs from the destination crate and not the ones from the defining crate
+   = help: try referring to `$crate::custom_panic_default` crate for guidance on how handle this unexpected cfg
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: this warning originates in the macro `$crate::custom_panic_default` which comes from the expansion of the attribute macro `program` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unexpected `cfg` condition value: `solana`
+  --> programs/twine-program/src/lib.rs:11:1
+   |
+11 | #[program]
+   | ^^^^^^^^^^
+   |
+   = note: expected values for `target_os` are: `aix`, `amdhsa`, `android`, `cuda`, `cygwin`, `dragonfly`, `emscripten`, `espidf`, `freebsd`, `fuchsia`, `haiku`, `helenos`, `hermit`, `horizon`, `hurd`, `hyperlight`, `illumos`, `ios`, `l4re`, `linux`, `lynxos178`, `macos`, `managarm`, `motor`, `netbsd`, `none`, `nto`, `nuttx`, `openbsd`, `ps3`, `psp`, `psx`, `qnx`, `qtee`, and `qurt` and 18 more
+   = note: using a cfg inside a macro will use the cfgs from the destination crate and not the ones from the defining crate
+   = help: try referring to `$crate::custom_panic_default` crate for guidance on how handle this unexpected cfg
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: this warning originates in the macro `$crate::custom_panic_default` which comes from the expansion of the attribute macro `program` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unexpected `cfg` condition value: `anchor-debug`
+  --> programs/twine-program/src/lib.rs:11:1
+   |
+11 | #[program]
+   | ^^^^^^^^^^
+   |
+   = note: expected values for `feature` are: `cpi`, `default`, `idl-build`, `no-entrypoint`, `no-idl`, and `no-log-ix-name`
+   = note: using a cfg inside a attribute macro will use the cfgs from the destination crate and not the ones from the defining crate
+   = help: try referring to `program` crate for guidance on how handle this unexpected cfg
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: this warning originates in the attribute macro `program` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unexpected `cfg` condition value: `anchor-debug`
+  --> programs/twine-program/src/lib.rs:11:1
+   |
+11 | #[program]
+   | ^^^^^^^^^^
+   |
+   = note: expected values for `feature` are: `cpi`, `default`, `idl-build`, `no-entrypoint`, `no-idl`, and `no-log-ix-name`
+   = note: using a cfg inside a derive macro will use the cfgs from the destination crate and not the ones from the defining crate
+   = help: try referring to `Accounts` crate for guidance on how handle this unexpected cfg
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: this warning originates in the derive macro `Accounts` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unexpected `cfg` condition value: `anchor-debug`
+   --> programs/twine-program/src/lib.rs:261:10
+    |
+261 | #[derive(Accounts)]
+    |          ^^^^^^^^
+    |
+    = note: expected values for `feature` are: `cpi`, `default`, `idl-build`, `no-entrypoint`, `no-idl`, and `no-log-ix-name`
+    = note: using a cfg inside a derive macro will use the cfgs from the destination crate and not the ones from the defining crate
+    = help: try referring to `Accounts` crate for guidance on how handle this unexpected cfg
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+    = note: this warning originates in the derive macro `Accounts` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unexpected `cfg` condition value: `anchor-debug`
+   --> programs/twine-program/src/lib.rs:270:10
+    |
+270 | #[derive(Accounts)]
+    |          ^^^^^^^^
+    |
+    = note: expected values for `feature` are: `cpi`, `default`, `idl-build`, `no-entrypoint`, `no-idl`, and `no-log-ix-name`
+    = note: using a cfg inside a derive macro will use the cfgs from the destination crate and not the ones from the defining crate
+    = help: try referring to `Accounts` crate for guidance on how handle this unexpected cfg
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+    = note: this warning originates in the derive macro `Accounts` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unexpected `cfg` condition value: `anchor-debug`
+   --> programs/twine-program/src/lib.rs:277:10
+    |
+277 | #[derive(Accounts)]
+    |          ^^^^^^^^
+    |
+    = note: expected values for `feature` are: `cpi`, `default`, `idl-build`, `no-entrypoint`, `no-idl`, and `no-log-ix-name`
+    = note: using a cfg inside a derive macro will use the cfgs from the destination crate and not the ones from the defining crate
+    = help: try referring to `Accounts` crate for guidance on how handle this unexpected cfg
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+    = note: this warning originates in the derive macro `Accounts` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unexpected `cfg` condition value: `anchor-debug`
+   --> programs/twine-program/src/lib.rs:289:10
+    |
+289 | #[derive(Accounts)]
+    |          ^^^^^^^^
+    |
+    = note: expected values for `feature` are: `cpi`, `default`, `idl-build`, `no-entrypoint`, `no-idl`, and `no-log-ix-name`
+    = note: using a cfg inside a derive macro will use the cfgs from the destination crate and not the ones from the defining crate
+    = help: try referring to `Accounts` crate for guidance on how handle this unexpected cfg
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+    = note: this warning originates in the derive macro `Accounts` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unexpected `cfg` condition value: `anchor-debug`
+   --> programs/twine-program/src/lib.rs:298:10
+    |
+298 | #[derive(Accounts)]
+    |          ^^^^^^^^
+    |
+    = note: expected values for `feature` are: `cpi`, `default`, `idl-build`, `no-entrypoint`, `no-idl`, and `no-log-ix-name`
+    = note: using a cfg inside a derive macro will use the cfgs from the destination crate and not the ones from the defining crate
+    = help: try referring to `Accounts` crate for guidance on how handle this unexpected cfg
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+    = note: this warning originates in the derive macro `Accounts` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: `twine-program` (lib) generated 16 warnings (5 duplicates)
+warning: `twine-program` (lib test) generated 16 warnings (16 duplicates)
+warning: unused dependency `base64ct`
+  --> programs/twine-program/Cargo.toml:26:1
+   |
+26 | base64ct = "=1.7.3"
+   | ^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `base64ct`
+warning: unused dependency `blake3`
+  --> programs/twine-program/Cargo.toml:24:1
+   |
+24 | blake3 = "=1.8.2"
+   | ^^^^^^
+   |
+help: consider removing the dependency on `blake3`
+warning: unused dependency `constant_time_eq`
+  --> programs/twine-program/Cargo.toml:25:1
+   |
+25 | constant_time_eq = "=0.6.2"
+   | ^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `constant_time_eq`
+warning: `twine-program` (manifest) generated 3 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running unittests src/lib.rs (programs/target/debug/build/twine-program/cfecd1f472770487/out/twine_program-cfecd1f472770487)
+
+running 7 tests
+test test_id ... ok
+test tests::external_reference_is_optional_nonempty_and_utf8_bounded ... ok
+test tests::account_allocations_match_serialized_layouts ... ok
+test tests::movement_reason_must_match_delta_direction ... ok
+test tests::manager_rules_enforce_owner_exclusion_uniqueness_and_capacity ... ok
+test tests::sku_validation_enforces_normalized_utf8_bytes ... ok
+test tests::store_authorization_respects_owner_and_manager_set ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests twine_program
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling banking-system-example v0.1.0 (/home/quantumquirkxyz/twine/examples/banking_system)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.51s
+     Running unittests src/lib.rs (examples/banking_system/target/debug/build/banking-system-example/d85a1f5a20f2fda4/out/twine-d85a1f5a20f2fda4)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (examples/banking_system/target/debug/build/banking-system-example/ac23e63da3801bf7/out/banking_system_example-ac23e63da3801bf7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/banking_tests.rs (examples/banking_system/target/debug/build/banking-system-example/08bee82993fa665d/out/banking_tests-08bee82993fa665d)
+
+running 7 tests
+test bank_propagates_results_and_reports_unknown_accounts ... ok
+test successful_deposit_increases_balance_and_returns_ok ... ok
+test overdraft_is_rejected_and_balance_unchanged ... ok
+test non_positive_withdrawal_is_rejected ... ok
+test balance_reflects_a_sequence_of_operations ... ok
+test successful_withdrawal_decreases_balance_and_returns_ok ... ok
+test zero_or_negative_deposit_is_rejected ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests twine
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+wget: bad address 'example.com'
+paper runtime isolation profile: pass (Kiri network boundary)
+npm WARN ERESOLVE overriding peer dependency
+npm WARN While resolving: @solana/wallet-adapter-base@0.9.28
+npm WARN Found: @solana/web3.js@1.98.4
+npm WARN node_modules/@solana/web3.js
+npm WARN   @solana/web3.js@"1.98.4" from the root project
+npm WARN   7 more (...)
+npm WARN
+npm WARN Could not resolve dependency:
+npm WARN peer @solana/web3.js@"^1.99.0" from @solana/wallet-adapter-base@0.9.28
+npm WARN node_modules/@solana/wallet-adapter-phantom/node_modules/@solana/wallet-adapter-base
+npm WARN   @solana/wallet-adapter-base@"^0.9.27" from @solana/wallet-adapter-phantom@0.9.28
+npm WARN   node_modules/@solana/wallet-adapter-phantom
+npm WARN
+npm WARN Conflicting peer dependency: @solana/web3.js@1.99.0
+npm WARN node_modules/@solana/web3.js
+npm WARN   peer @solana/web3.js@"^1.99.0" from @solana/wallet-adapter-base@0.9.28
+npm WARN   node_modules/@solana/wallet-adapter-phantom/node_modules/@solana/wallet-adapter-base
+npm WARN     @solana/wallet-adapter-base@"^0.9.27" from @solana/wallet-adapter-phantom@0.9.28
+npm WARN     node_modules/@solana/wallet-adapter-phantom
+npm WARN ERESOLVE overriding peer dependency
+npm WARN While resolving: @solana/wallet-adapter-base@0.9.28
+npm WARN Found: @solana/web3.js@1.98.4
+npm WARN node_modules/@solana/web3.js
+npm WARN   @solana/web3.js@"1.98.4" from the root project
+npm WARN   7 more (...)
+npm WARN
+npm WARN Could not resolve dependency:
+npm WARN peer @solana/web3.js@"^1.99.0" from @solana/wallet-adapter-base@0.9.28
+npm WARN node_modules/@solana/wallet-adapter-react-ui/node_modules/@solana/wallet-adapter-base
+npm WARN   @solana/wallet-adapter-base@"^0.9.27" from @solana/wallet-adapter-react-ui@0.9.39
+npm WARN   node_modules/@solana/wallet-adapter-react-ui
+npm WARN   3 more (@solana/wallet-adapter-react, ...)
+npm WARN
+npm WARN Conflicting peer dependency: @solana/web3.js@1.99.0
+npm WARN node_modules/@solana/web3.js
+npm WARN   peer @solana/web3.js@"^1.99.0" from @solana/wallet-adapter-base@0.9.28
+npm WARN   node_modules/@solana/wallet-adapter-react-ui/node_modules/@solana/wallet-adapter-base
+npm WARN     @solana/wallet-adapter-base@"^0.9.27" from @solana/wallet-adapter-react-ui@0.9.39
+npm WARN     node_modules/@solana/wallet-adapter-react-ui
+npm WARN     3 more (@solana/wallet-adapter-react, ...)
+npm WARN ERESOLVE overriding peer dependency
+npm WARN While resolving: @solana/wallet-adapter-base-ui@0.1.7
+npm WARN Found: @solana/web3.js@1.98.4
+npm WARN node_modules/@solana/web3.js
+npm WARN   @solana/web3.js@"1.98.4" from the root project
+npm WARN   7 more (...)
+npm WARN
+npm WARN Could not resolve dependency:
+npm WARN peer @solana/web3.js@"^1.99.0" from @solana/wallet-adapter-base-ui@0.1.7
+npm WARN node_modules/@solana/wallet-adapter-react-ui/node_modules/@solana/wallet-adapter-base-ui
+npm WARN   @solana/wallet-adapter-base-ui@"^0.1.6" from @solana/wallet-adapter-react-ui@0.9.39
+npm WARN   node_modules/@solana/wallet-adapter-react-ui
+npm WARN
+npm WARN Conflicting peer dependency: @solana/web3.js@1.99.0
+npm WARN node_modules/@solana/web3.js
+npm WARN   peer @solana/web3.js@"^1.99.0" from @solana/wallet-adapter-base-ui@0.1.7
+npm WARN   node_modules/@solana/wallet-adapter-react-ui/node_modules/@solana/wallet-adapter-base-ui
+npm WARN     @solana/wallet-adapter-base-ui@"^0.1.6" from @solana/wallet-adapter-react-ui@0.9.39
+npm WARN     node_modules/@solana/wallet-adapter-react-ui
+npm WARN ERESOLVE overriding peer dependency
+npm WARN While resolving: @solana/wallet-adapter-base@0.9.28
+npm WARN Found: @solana/web3.js@1.98.4
+npm WARN node_modules/@solana/web3.js
+npm WARN   @solana/web3.js@"1.98.4" from the root project
+npm WARN   7 more (...)
+npm WARN
+npm WARN Could not resolve dependency:
+npm WARN peer @solana/web3.js@"^1.99.0" from @solana/wallet-adapter-base@0.9.28
+npm WARN node_modules/@solana/wallet-adapter-react/node_modules/@solana/wallet-adapter-base
+npm WARN   @solana/wallet-adapter-base@"^0.9.27" from @solana/wallet-adapter-react@0.15.39
+npm WARN   node_modules/@solana/wallet-adapter-react
+npm WARN   2 more (@solana-mobile/wallet-adapter-mobile, @solana/wallet-standard-wallet-adapter-react)
+npm WARN
+npm WARN Conflicting peer dependency: @solana/web3.js@1.99.0
+npm WARN node_modules/@solana/web3.js
+npm WARN   peer @solana/web3.js@"^1.99.0" from @solana/wallet-adapter-base@0.9.28
+npm WARN   node_modules/@solana/wallet-adapter-react/node_modules/@solana/wallet-adapter-base
+npm WARN     @solana/wallet-adapter-base@"^0.9.27" from @solana/wallet-adapter-react@0.15.39
+npm WARN     node_modules/@solana/wallet-adapter-react
+npm WARN     2 more (@solana-mobile/wallet-adapter-mobile, @solana/wallet-standard-wallet-adapter-react)
+npm WARN ERESOLVE overriding peer dependency
+npm WARN While resolving: react-native@0.84.1
+npm WARN Found: react@18.3.1
+npm WARN node_modules/react
+npm WARN   react@"18.3.1" from the root project
+npm WARN   9 more (@solana/wallet-adapter-react, ...)
+npm WARN
+npm WARN Could not resolve dependency:
+npm WARN peer react@"^19.2.3" from react-native@0.84.1
+npm WARN node_modules/@solana/wallet-adapter-react/node_modules/react-native
+npm WARN   peer react-native@"^0.0.0-0 || >=0.60 <1.0" from @react-native-async-storage/async-storage@1.24.0
+npm WARN   node_modules/@solana/wallet-adapter-react/node_modules/@react-native-async-storage/async-storage
+npm WARN   3 more (@solana-mobile/mobile-wallet-adapter-protocol, ...)
+npm WARN
+npm WARN Conflicting peer dependency: react@19.3.1
+npm WARN node_modules/react
+npm WARN   peer react@"^19.2.3" from react-native@0.84.1
+npm WARN   node_modules/@solana/wallet-adapter-react/node_modules/react-native
+npm WARN     peer react-native@"^0.0.0-0 || >=0.60 <1.0" from @react-native-async-storage/async-storage@1.24.0
+npm WARN     node_modules/@solana/wallet-adapter-react/node_modules/@react-native-async-storage/async-storage
+npm WARN     3 more (@solana-mobile/mobile-wallet-adapter-protocol, ...)
+npm WARN ERESOLVE overriding peer dependency
+npm WARN While resolving: @solana/wallet-adapter-base@0.9.28
+npm WARN Found: @solana/web3.js@1.98.4
+npm WARN node_modules/@solana/web3.js
+npm WARN   @solana/web3.js@"1.98.4" from the root project
+npm WARN   7 more (...)
+npm WARN
+npm WARN Could not resolve dependency:
+npm WARN peer @solana/web3.js@"^1.99.0" from @solana/wallet-adapter-base@0.9.28
+npm WARN node_modules/@solana/wallet-standard-wallet-adapter-base/node_modules/@solana/wallet-adapter-base
+npm WARN   @solana/wallet-adapter-base@"^0.9.24" from @solana/wallet-standard-wallet-adapter-base@1.1.7
+npm WARN   node_modules/@solana/wallet-standard-wallet-adapter-base
+npm WARN
+npm WARN Conflicting peer dependency: @solana/web3.js@1.99.0
+npm WARN node_modules/@solana/web3.js
+npm WARN   peer @solana/web3.js@"^1.99.0" from @solana/wallet-adapter-base@0.9.28
+npm WARN   node_modules/@solana/wallet-standard-wallet-adapter-base/node_modules/@solana/wallet-adapter-base
+npm WARN     @solana/wallet-adapter-base@"^0.9.24" from @solana/wallet-standard-wallet-adapter-base@1.1.7
+npm WARN     node_modules/@solana/wallet-standard-wallet-adapter-base
+npm WARN ERESOLVE overriding peer dependency
+npm WARN While resolving: @solana/wallet-adapter-react@0.15.40
+npm WARN Found: @solana/web3.js@1.98.4
+npm WARN node_modules/@solana/web3.js
+npm WARN   @solana/web3.js@"1.98.4" from the root project
+npm WARN   7 more (...)
+npm WARN
+npm WARN Could not resolve dependency:
+npm WARN peer @solana/web3.js@"^1.99.0" from @solana/wallet-adapter-react@0.15.40
+npm WARN node_modules/@solana/wallet-adapter-react-ui/node_modules/@solana/wallet-adapter-base-ui/node_modules/@solana/wallet-adapter-react
+npm WARN   @solana/wallet-adapter-react@"^0.15.40" from @solana/wallet-adapter-base-ui@0.1.7
+npm WARN   node_modules/@solana/wallet-adapter-react-ui/node_modules/@solana/wallet-adapter-base-ui
+npm WARN
+npm WARN Conflicting peer dependency: @solana/web3.js@1.99.0
+npm WARN node_modules/@solana/web3.js
+npm WARN   peer @solana/web3.js@"^1.99.0" from @solana/wallet-adapter-react@0.15.40
+npm WARN   node_modules/@solana/wallet-adapter-react-ui/node_modules/@solana/wallet-adapter-base-ui/node_modules/@solana/wallet-adapter-react
+npm WARN     @solana/wallet-adapter-react@"^0.15.40" from @solana/wallet-adapter-base-ui@0.1.7
+npm WARN     node_modules/@solana/wallet-adapter-react-ui/node_modules/@solana/wallet-adapter-base-ui
+npm WARN ERESOLVE overriding peer dependency
+npm WARN While resolving: react-native@0.84.1
+npm WARN Found: react@18.3.1
+npm WARN node_modules/react
+npm WARN   react@"18.3.1" from the root project
+npm WARN   9 more (@solana/wallet-adapter-react, ...)
+npm WARN
+npm WARN Could not resolve dependency:
+npm WARN peer react@"^19.2.3" from react-native@0.84.1
+npm WARN node_modules/@solana/wallet-adapter-react-ui/node_modules/@solana/wallet-adapter-base-ui/node_modules/@solana/wallet-adapter-react/node_modules/react-native
+npm WARN   peer react-native@"^0.0.0-0 || >=0.60 <1.0" from @react-native-async-storage/async-storage@1.24.0
+npm WARN   node_modules/@solana/wallet-adapter-react-ui/node_modules/@solana/wallet-adapter-base-ui/node_modules/@solana/wallet-adapter-react/node_modules/@react-native-async-storage/async-storage
+npm WARN   3 more (@solana-mobile/mobile-wallet-adapter-protocol, ...)
+npm WARN
+npm WARN Conflicting peer dependency: react@19.3.1
+npm WARN node_modules/react
+npm WARN   peer react@"^19.2.3" from react-native@0.84.1
+npm WARN   node_modules/@solana/wallet-adapter-react-ui/node_modules/@solana/wallet-adapter-base-ui/node_modules/@solana/wallet-adapter-react/node_modules/react-native
+npm WARN     peer react-native@"^0.0.0-0 || >=0.60 <1.0" from @react-native-async-storage/async-storage@1.24.0
+npm WARN     node_modules/@solana/wallet-adapter-react-ui/node_modules/@solana/wallet-adapter-base-ui/node_modules/@solana/wallet-adapter-react/node_modules/@react-native-async-storage/async-storage
+npm WARN     3 more (@solana-mobile/mobile-wallet-adapter-protocol, ...)
+npm WARN deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+npm WARN deprecated rimraf@3.0.2: Rimraf versions prior to v4 are no longer supported
+npm WARN deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm WARN deprecated rpc-websockets@9.3.10: This version is deprecated. Please upgrade to rpc-websockets@10.
+npm WARN deprecated uuid@8.3.2: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+
+added 631 packages in 45s
+
+> twine-web@0.1.0 build
+> tsc -b && vite build
+
+vite v6.1.0 building for production...
+transforming...
+✓ 388 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.41 kB │ gzip:   0.28 kB
+dist/assets/index-0UiZpFS9.css    8.70 kB │ gzip:   2.59 kB
+dist/assets/index-D9B5GJle.js   624.33 kB │ gzip: 192.72 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 6.28s

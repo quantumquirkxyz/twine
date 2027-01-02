@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "1.0",
+  "traceId": "swarm-20270101-devnet-prep-003",
+  "status": "blocked",
+  "swarmPlan": {
+    "mode": "sequential",
+    "mergeOwner": "orchestrator",
+    "roles": ["artifact-review", "smoke-review", "operations-review"],
+    "authority": "repository preparation only; no secrets, deployment, or Mainnet"
+  },
+  "roleResults": [
+    {"roleId": "artifact-review", "status": "succeeded", "summary": "Devnet configuration locations audited"},
+    {"roleId": "smoke-review", "status": "succeeded", "summary": "Existing Anchor integration test is reusable for Devnet smoke"},
+    {"roleId": "operations-review", "status": "succeeded", "summary": "Release checklist and fail-closed boundaries identified"}
+  ],
+  "evidence": [
+    ".github/workflows/devnet-smoke.yml",
+    "scripts/devnet-smoke.sh",
+    "docs/DEPLOYMENT.md",
+    ".env.example",
+    "git diff --check passed",
+    "bash -n scripts/devnet-smoke.sh passed"
+  ],
+  "conflicts": [
+    "Deployment was intentionally not implemented in the workflow; Devnet deploy remains a separately approved operator action."
+  ],
+  "mergedOutput": {
+    "prepared": true,
+    "credentialsNeeded": ["DEVNET_RPC_URL", "DEVNET_DEPLOYER_KEYPAIR_B64", "DEVNET_PROGRAM_ID"],
+    "deployment": "not-run",
+    "mainnet": "denied"
+  },
+  "validation": {
+    "statusMapping": {"blocked": "blocked"},
+    "independentVerification": "three read-only audits completed before implementation"
+  },
+  "nextConsumer": "repository maintainer/operator"
+}

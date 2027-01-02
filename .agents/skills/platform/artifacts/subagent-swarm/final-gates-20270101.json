@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "1.0",
+  "traceId": "swarm-20270101-final-gates-001",
+  "status": "blocked",
+  "swarmPlan": {
+    "mode": "parallel",
+    "mergeOwner": "orchestrator",
+    "roles": ["tester", "operational-reviewer", "release-hygiene-reviewer"],
+    "authority": "read-only; no deployment or external mutation"
+  },
+  "roleResults": [
+    {"roleId": "tester", "status": "succeeded", "summary": "Local CI gate passed; global release matrix incomplete", "evidenceRefs": ["/tmp/opencode/twine-gate-ci-local.log"]},
+    {"roleId": "operational-reviewer", "status": "blocked", "summary": "No Devnet deployment, smoke, rollback, or production evidence", "evidenceRefs": ["docs/ROADMAP.md", "docs/DEPLOYMENT.md"]},
+    {"roleId": "release-hygiene-reviewer", "status": "blocked", "summary": "Generated artifacts present and release documentation references missing automation/files", "evidenceRefs": ["docs/how-to/release.md", ".gitignore"]}
+  ],
+  "evidence": [
+    "scripts/gate-ci-local.sh returned RC=0",
+    "cargo fmt, workspace tests, Clippy, Anchor tests, banking tests, paper isolation, and web build passed",
+    "Devnet and operational gates have no linked evidence"
+  ],
+  "conflicts": [],
+  "mergedOutput": {
+    "localGate": "pass",
+    "releaseCandidate": "incomplete",
+    "devnet": "not evidenced",
+    "production": "blocked"
+  },
+  "validation": {
+    "statusMapping": {"PASS": "succeeded", "BLOCKED_FOR_DECISION": "blocked"},
+    "independentVerification": "three independent read-only roles completed"
+  },
+  "nextConsumer": "maintainer/release owner"
+}

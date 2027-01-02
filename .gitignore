@@ -7,3 +7,11 @@
 !.env.example
 .anchor/
 .DS_Store
+
+# Local/generated artifacts
+apps/twine-web/node_modules/
+apps/twine-web/dist/
+apps/twine-web/tsconfig.tsbuildinfo
+examples/banking_system/target/
+examples/banking_system/Cargo.lock
+.opencode/

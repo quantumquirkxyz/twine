@@ -107,7 +107,11 @@ privilege and explicit network policy.
 
 ## Devnet deployment procedure and release gates
 
-This is an operator runbook, not evidence that a deployment has occurred. The checked-in program ID is a Localnet placeholder. CI does not deploy to Devnet or Mainnet.
+This is an operator runbook, not evidence that a deployment has occurred. The
+checked-in program ID is a Localnet placeholder. The manual
+`.github/workflows/devnet-smoke.yml` workflow is prepared for Devnet, but remains
+disabled until the `devnet` environment has an approved `DEVNET_RPC_URL` secret
+and `DEVNET_DEPLOYER_KEYPAIR_B64` secret plus a `DEVNET_PROGRAM_ID` variable.
 
 Before deploying, require passing workspace tests, Clippy, web build, PostgreSQL integration tests, Anchor host tests, and Anchor local-validator tests on the exact release commit. Run a full Localnet scenario covering Store initialization, manager lifecycle, product create/update/delete, reason-coded stock movements, authorization failures, indexed history, and Product PDA reconciliation. Verify the generated IDL and program ID match the binary.
 
@@ -133,6 +137,13 @@ solana program show <PROGRAM_ID>
 
 Capture source commit, program ID, deployment slot, binary hash, IDL hash, and migration version in the release record. Do not commit keypairs or secrets. IDL publication or upgrade-authority changes are separate reviewed operations.
 
+The workflow is intentionally limited to Devnet and requires the exact reviewed
+commit as a manual input. It performs `anchor build`, deploys with the protected
+environment wallet, runs `scripts/devnet-smoke.sh`, and stores the generated IDL
+and binary as evidence. It does not perform rollback automatically: rollback
+must be an explicitly reviewed redeploy of the previously approved binary and
+must record the resulting slot and program hash.
+
 ### Runtime configuration
 
 Configure secrets through the deployment environment or a secret manager, never by committing `.env`:
@@ -154,6 +165,19 @@ Configure secrets through the deployment environment or a secret manager, never 
 - `VITE_SOLANA_RPC_URL`, `VITE_TWINE_PROGRAM_ID`, and `VITE_TWINE_API_URL`: browser build-time values.
 
 The indexer enforces one active poller per (cluster, program ID) with a PostgreSQL session advisory lease and exits if its lease connection is lost. Reconciliation currently uses a full filtered `getProgramAccounts` response. Validate that the RPC provider supports this response size before onboarding large stores. The API rate limiter uses the direct TCP peer IP; expose it only behind a trusted ingress configured to prevent direct untrusted access.
+
+### Devnet release checklist
+
+- [ ] Exact reviewed commit recorded; generated binary and IDL come from that commit.
+- [ ] `declare_id!`, `Anchor.toml`, IDL, and `solana program show` report the same program ID.
+- [ ] `TWINE_CLUSTER=devnet`, RPC, program ID, and indexer start slot are verified.
+- [ ] No keypair, `.env`, token, or secret is present in the repository, image, artifact, or logs.
+- [ ] Database migrations and schema version are validated before API/indexer startup.
+- [ ] Operator, approver, timestamp, slot, binary hash, IDL hash, and migration version are recorded.
+- [ ] Devnet smoke covers program access, authorization failure, indexed history, and reconciliation.
+- [ ] Exactly one indexer owns the cluster/program lease.
+- [ ] Rollback owner and approver are named; ambiguous remote state is reconciled before retry.
+- [ ] The workflow used is the protected Devnet workflow, never Localnet CI or a generic release workflow.
 
 ### Mainnet gate
 
